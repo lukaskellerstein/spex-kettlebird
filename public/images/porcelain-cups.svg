@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300" width="400" height="300">
+  <rect width="400" height="300" fill="#f1ede6"/>
+  <ellipse cx="200" cy="250" rx="130" ry="12" fill="#000" opacity="0.1"/>
+  <path d="M95 160 L110 245 L180 245 L195 160 Z" fill="#fdfdfb" stroke="#c9c3b5" stroke-width="3"/>
+  <path d="M205 160 L220 245 L290 245 L305 160 Z" fill="#fdfdfb" stroke="#c9c3b5" stroke-width="3"/>
+  <ellipse cx="145" cy="160" rx="50" ry="8" fill="#c79a4a"/>
+  <ellipse cx="255" cy="160" rx="50" ry="8" fill="#c79a4a"/>
+  <text x="200" y="60" text-anchor="middle" font-family="Georgia, serif" font-size="26" fill="#2b2a26">Porcelain Cups</text>
+</svg>

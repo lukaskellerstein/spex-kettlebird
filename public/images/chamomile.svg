@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300" width="400" height="300">
+  <rect width="400" height="300" fill="#f7f3dc"/>
+  <g transform="translate(140 180)">
+    <ellipse cx="0" cy="-22" rx="9" ry="20" fill="#ffffff" transform="rotate(0)"/><ellipse cx="0" cy="-22" rx="9" ry="20" fill="#ffffff" transform="rotate(45)"/><ellipse cx="0" cy="-22" rx="9" ry="20" fill="#ffffff" transform="rotate(90)"/><ellipse cx="0" cy="-22" rx="9" ry="20" fill="#ffffff" transform="rotate(135)"/><ellipse cx="0" cy="-22" rx="9" ry="20" fill="#ffffff" transform="rotate(180)"/><ellipse cx="0" cy="-22" rx="9" ry="20" fill="#ffffff" transform="rotate(225)"/><ellipse cx="0" cy="-22" rx="9" ry="20" fill="#ffffff" transform="rotate(270)"/><ellipse cx="0" cy="-22" rx="9" ry="20" fill="#ffffff" transform="rotate(315)"/>
+    <circle r="12" fill="#e8b62c"/>
+  </g>
+  <g transform="translate(210 160)">
+    <ellipse cx="0" cy="-22" rx="9" ry="20" fill="#ffffff" transform="rotate(0)"/><ellipse cx="0" cy="-22" rx="9" ry="20" fill="#ffffff" transform="rotate(45)"/><ellipse cx="0" cy="-22" rx="9" ry="20" fill="#ffffff" transform="rotate(90)"/><ellipse cx="0" cy="-22" rx="9" ry="20" fill="#ffffff" transform="rotate(135)"/><ellipse cx="0" cy="-22" rx="9" ry="20" fill="#ffffff" transform="rotate(180)"/><ellipse cx="0" cy="-22" rx="9" ry="20" fill="#ffffff" transform="rotate(225)"/><ellipse cx="0" cy="-22" rx="9" ry="20" fill="#ffffff" transform="rotate(270)"/><ellipse cx="0" cy="-22" rx="9" ry="20" fill="#ffffff" transform="rotate(315)"/>
+    <circle r="12" fill="#e8b62c"/>
+  </g>
+  <g transform="translate(270 200)">
+    <ellipse cx="0" cy="-22" rx="9" ry="20" fill="#ffffff" transform="rotate(0)"/><ellipse cx="0" cy="-22" rx="9" ry="20" fill="#ffffff" transform="rotate(45)"/><ellipse cx="0" cy="-22" rx="9" ry="20" fill="#ffffff" transform="rotate(90)"/><ellipse cx="0" cy="-22" rx="9" ry="20" fill="#ffffff" transform="rotate(135)"/><ellipse cx="0" cy="-22" rx="9" ry="20" fill="#ffffff" transform="rotate(180)"/><ellipse cx="0" cy="-22" rx="9" ry="20" fill="#ffffff" transform="rotate(225)"/><ellipse cx="0" cy="-22" rx="9" ry="20" fill="#ffffff" transform="rotate(270)"/><ellipse cx="0" cy="-22" rx="9" ry="20" fill="#ffffff" transform="rotate(315)"/>
+    <circle r="12" fill="#e8b62c"/>
+  </g>
+  <text x="200" y="60" text-anchor="middle" font-family="Georgia, serif" font-size="26" fill="#2b2a26">Chamomile</text>
+</svg>

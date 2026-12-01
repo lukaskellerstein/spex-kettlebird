@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300" width="400" height="300">
+  <rect width="400" height="300" fill="#f6ead8"/>
+  <ellipse cx="200" cy="230" rx="130" ry="28" fill="#000" opacity="0.08"/>
+  <g fill="#9b6b3a">
+    <ellipse cx="150" cy="175" rx="48" ry="20" transform="rotate(-25 150 175)"/>
+    <ellipse cx="215" cy="160" rx="52" ry="22" transform="rotate(15 215 160)"/>
+    <ellipse cx="260" cy="200" rx="44" ry="18" transform="rotate(-10 260 200)"/>
+    <ellipse cx="185" cy="210" rx="46" ry="19" transform="rotate(30 185 210)"/>
+  </g>
+  <text x="200" y="60" text-anchor="middle" font-family="Georgia, serif" font-size="26" fill="#2b2a26">Oriental Beauty</text>
+</svg>

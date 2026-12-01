@@ -1,0 +1,98 @@
+[
+  {
+    "kind": "green",
+    "name": "Sencha Yamato",
+    "description": "Steamed Japanese green tea with a fresh, grassy taste and a sweet finish.",
+    "image": "sencha.svg",
+    "price_halere": 32000,
+    "stock": 18
+  },
+  {
+    "kind": "green",
+    "name": "Dragon Well",
+    "description": "Flat pan-fired leaves from Hangzhou. Toasty, nutty and very smooth.",
+    "image": "dragon-well.svg",
+    "price_halere": 45000,
+    "stock": 7
+  },
+  {
+    "kind": "green",
+    "name": "Gunpowder",
+    "description": "Rolled green tea with a light smoky note. Good for mint tea, too.",
+    "image": "gunpowder.svg",
+    "price_halere": 19000,
+    "stock": 0
+  },
+  {
+    "kind": "black",
+    "name": "Assam Breakfast",
+    "description": "Strong and malty black tea from India. Takes milk well.",
+    "image": "assam.svg",
+    "price_halere": 24000,
+    "stock": 25
+  },
+  {
+    "kind": "black",
+    "name": "Darjeeling First Flush",
+    "description": "Light spring harvest with a floral, muscatel aroma.",
+    "image": "darjeeling.svg",
+    "price_halere": 52000,
+    "stock": 4
+  },
+  {
+    "kind": "oolong",
+    "name": "Tie Guan Yin",
+    "description": "Rolled oolong from Fujian. Orchid scent, creamy and sweet.",
+    "image": "tie-guan-yin.svg",
+    "price_halere": 48000,
+    "stock": 9
+  },
+  {
+    "kind": "oolong",
+    "name": "Oriental Beauty",
+    "description": "Taiwanese oolong with notes of honey and ripe fruit.",
+    "image": "oriental-beauty.svg",
+    "price_halere": 69000,
+    "stock": 0
+  },
+  {
+    "kind": "herbal",
+    "name": "Chamomile Flowers",
+    "description": "Whole chamomile flowers. Calm, soft and good before sleep.",
+    "image": "chamomile.svg",
+    "price_halere": 15000,
+    "stock": 30
+  },
+  {
+    "kind": "herbal",
+    "name": "Peppermint",
+    "description": "Cut peppermint leaves from Czech farms. Cool and clean.",
+    "image": "peppermint.svg",
+    "price_halere": 12000,
+    "stock": 22
+  },
+  {
+    "kind": "teaware",
+    "name": "Cast Iron Teapot",
+    "description": "Japanese-style teapot, 0.8 l, with a steel strainer inside.",
+    "image": "cast-iron-teapot.svg",
+    "price_halere": 129000,
+    "stock": 3
+  },
+  {
+    "kind": "teaware",
+    "name": "Glass Teapot",
+    "description": "Clear glass teapot, 0.6 l. Watch the leaves open.",
+    "image": "glass-teapot.svg",
+    "price_halere": 64900,
+    "stock": 6
+  },
+  {
+    "kind": "teaware",
+    "name": "Porcelain Cups (set of 2)",
+    "description": "Two small white porcelain cups, 120 ml each.",
+    "image": "porcelain-cups.svg",
+    "price_halere": 34950,
+    "stock": 12
+  }
+]

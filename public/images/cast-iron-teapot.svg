@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300" width="400" height="300">
+  <rect width="400" height="300" fill="#ece8e2"/>
+  <ellipse cx="200" cy="255" rx="110" ry="14" fill="#000" opacity="0.1"/>
+  <path d="M120 170 Q120 250 200 250 Q280 250 280 170 Z" fill="#3a3a3a"/>
+  <rect x="125" y="150" width="150" height="25" rx="10" fill="#3a3a3a"/>
+  <ellipse cx="200" cy="145" rx="45" ry="12" fill="#3a3a3a"/>
+  <circle cx="200" cy="128" r="9" fill="#3a3a3a"/>
+  <path d="M280 185 Q330 175 340 140" stroke="#3a3a3a" stroke-width="14" fill="none" stroke-linecap="round"/>
+  <path d="M120 180 Q75 185 85 220 Q95 240 125 225" stroke="#3a3a3a" stroke-width="12" fill="none"/>
+  <text x="200" y="60" text-anchor="middle" font-family="Georgia, serif" font-size="26" fill="#2b2a26">Cast Iron Teapot</text>
+</svg>

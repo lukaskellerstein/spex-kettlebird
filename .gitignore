@@ -16,6 +16,14 @@ node_modules/
 dist/
 build/
 
+# Store data (one SQLite file; back it up by copying)
+data/
+
+# Playwright output
+test-results/
+playwright-report/
+blob-report/
+
 # Editor / OS
 .DS_Store
 *.swp
