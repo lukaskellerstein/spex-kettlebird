@@ -1,0 +1,162 @@
+# Kettlebird
+
+The online store of Kettlebird, a small family tea business (see `IDEA.md`).
+
+- **Store** (in Czech) for customers: teas grouped by kind (green, black,
+  oolong, herbal), teapots and cups. Each tea comes in 50 g, 100 g and 250 g,
+  each size with its own price and stock. A basket, a checkout without an
+  account, online payment, and a confirmation email. Shipping inside Czechia
+  only, a flat 99 Kč per order.
+- **Back office** at `/admin` for the two owners: add and edit products and
+  photos, change prices and stock, hide a product, see new orders, mark an
+  order as shipped, change your password, download a backup.
+
+It is one Node.js process and one SQLite data file. There is no build step and
+no runtime dependency: Node runs the TypeScript directly, and SQLite is built
+into Node.
+
+## Run it
+
+You need Node.js 24 or newer (tested on 26.1).
+
+```sh
+npm install      # only the type checker and Node types, for development
+npm run seed     # optional: 12 demo products, so there is something to click
+npm start
+```
+
+Open <http://localhost:3000>. The store listens on `127.0.0.1` only, so other
+computers cannot reach it.
+
+### First setup
+
+On the first start, the terminal prints a one-time setup code:
+
+```
+  No owner accounts yet. Open the back office and use this one-time setup code:
+      ABCD-EFGH
+```
+
+Open <http://localhost:3000/admin>, type the code, and create both owner
+accounts. Each owner types their own password (at least 10 characters). After
+that, the setup page is gone, and each owner signs in with their email and
+password. A new code is printed on each start until the setup is done.
+
+## Where things are
+
+| What | Where |
+|:--|:--|
+| All data: products, photos, orders, accounts | `data/kettlebird.db` (one file) |
+| Every email the store sends | `outbox/*.eml` — open with any mail program |
+| Backups made with `npm run backup` | `backups/` |
+
+All three folders are ignored by git.
+
+## Payments (test mode)
+
+There is no real payment provider yet. A fake provider runs inside the app,
+offline, and moves no money. At checkout the customer goes to a page marked
+**TESTOVACÍ REŽIM** and picks the outcome: pay, fail, or cancel.
+
+How the store treats an order:
+
+1. The order is created, and its items leave the stock at once. So two
+   customers cannot buy the last piece.
+2. **Paid** → the customer gets a confirmation email, the owners get a "new
+   order" email, and the order shows under *K odeslání* in the back office.
+3. **Failed or cancelled** → the order is cancelled, the stock comes back, and
+   the customer gets the basket back for a new try.
+4. **No payment in 30 minutes** → the same as failed. The payment is also
+   closed at the provider, so it cannot be paid later.
+5. If money still arrives for a cancelled order, the order becomes paid again
+   and gets a red **Pozor** note for the owners (check the stock).
+
+### Add a real provider later
+
+The store talks to payments only through `PaymentProvider` in
+`src/payments/provider.ts`. To use a real one (GoPay, Comgate, Stripe, …):
+
+1. Write a class that implements `PaymentProvider` (create a payment, read its
+   status, cancel it, read the payment id from a notification call).
+2. Pick it in `src/payments/index.ts`.
+3. Set `BASE_URL` to the public address, so the provider can call
+   `/platba/notifikace` and send customers back.
+
+The store never trusts the browser or the notification body. It always asks the
+provider for the status.
+
+## Email
+
+The store writes each email as an `.eml` file into `outbox/`, through the
+`Mailer` interface in `src/mail/mailer.ts`. To send real email later, write a
+second class with the same `send()` method (SMTP or a mail API) and use it in
+`src/app.ts`. Emails that go out:
+
+- order confirmation → customer (after payment)
+- new order → the shop address (`SHOP_EMAIL`)
+- order shipped → customer
+
+## Backup and restore
+
+Everything is in `data/kettlebird.db`. Two ways to copy it while the store runs:
+
+- Back office → *Účet a záloha* → **Stáhnout zálohu**
+- `npm run backup` (or `npm run backup -- /path/to/folder`)
+
+Keep copies off this computer. To restore: stop the store, replace
+`data/kettlebird.db` with the backup file, and start the store again.
+
+Do not copy `data/kettlebird.db` with the file manager while the store runs.
+The two ways above make a copy that is always consistent.
+
+## Settings
+
+All are optional environment variables.
+
+| Variable | Default | Meaning |
+|:--|:--|:--|
+| `PORT` | `3000` | Port of the web server |
+| `HOST` | `127.0.0.1` | Network interface |
+| `BASE_URL` | `http://localhost:PORT` | Address in email links and for the payment return |
+| `DATA_DIR` | `data` | Folder of the data file |
+| `OUTBOX_DIR` | `outbox` | Folder for outgoing emails |
+| `SHOP_EMAIL` | `obchod@kettlebird.example` | Sender of emails, receiver of "new order" emails |
+| `UNPAID_ORDER_MINUTES` | `30` | How long an unpaid order holds its stock |
+
+## Development
+
+```sh
+npm run dev        # restarts on file change
+npm run check      # type check + all tests
+```
+
+```
+src/
+  main.ts            start the server
+  app.ts             wire everything together
+  config.ts          settings
+  db.ts              SQLite, schema migrations, backup
+  catalog.ts         products, sizes, photos
+  orders.ts          orders, stock hold and release
+  services.ts        payment flow, expiry of unpaid orders, emails
+  format.ts          money (stored as haléře) and dates
+  http/              tiny router, HTML templates with escaping
+  shop/              store pages and basket
+  admin/             back office pages, sign-in, sessions
+  payments/          PaymentProvider interface and the fake provider
+  mail/              Mailer interface, outbox mailer, email texts
+public/              CSS and icons
+scripts/             seed and backup
+test/                unit tests and end-to-end flows over HTTP
+```
+
+Money is stored as integer haléře (1 Kč = 100 haléřů). Prices are final prices
+for the customer.
+
+## Not built yet
+
+- Legal pages that a Czech e-shop needs before it goes live: terms and
+  conditions (obchodní podmínky), the 14-day return right, privacy (GDPR), and
+  the seller's identity (IČO, address).
+- Invoices and VAT.
+- A real payment provider, real email, hosting, and a domain.
