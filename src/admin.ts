@@ -23,7 +23,7 @@ import {
   type Session,
 } from './sessions.ts';
 import { readProductForm } from './product-form.ts';
-import { paidOrders, readPaidOrder } from './orders.ts';
+import { markShipped, paidOrders, readPaidOrder } from './orders.ts';
 import { addProduct, adminProduct, allProducts, setHidden, updateProduct } from './products.ts';
 import { clearFailures, isBlocked, recordFailure } from './sign-in-limit.ts';
 import { t } from './texts.ts';
@@ -175,6 +175,12 @@ export async function handleAdmin(db: DatabaseSync, req: IncomingMessage, res: S
     const product = url.pathname.match(/^\/admin\/products\/(\d{1,15})$/);
     if (product) {
       saveProduct(db, session, Number(product[1]), form, files.get('photo'), res);
+      return true;
+    }
+    const shipped = url.pathname.match(/^\/admin\/orders\/(\d{4}-\d{4,9})\/shipped$/);
+    if (shipped) {
+      if (markShipped(db, shipped[1]!)) redirect(res, `/admin/orders/${shipped[1]}`);
+      else sendHtml(res, 404, adminNotFoundPage(session));
       return true;
     }
     const hide = url.pathname.match(/^\/admin\/products\/(\d{1,15})\/(hide|show)$/);

@@ -225,6 +225,18 @@ export function paidOrders(db: DatabaseSync): OrderRow[] {
     }));
 }
 
+/**
+ * The "shipped" button: a new paid order becomes shipped, and keeps the date (spec 004, A3). It works
+ * once: a shipped order keeps its first date. Returns false if there is no such paid order.
+ */
+export function markShipped(db: DatabaseSync, number: string, now = new Date()): boolean {
+  db.prepare("UPDATE orders SET shipped_at = ? WHERE number = ? AND status = 'paid' AND shipped_at IS NULL").run(
+    now.toISOString(),
+    number,
+  );
+  return db.prepare("SELECT 1 FROM orders WHERE number = ? AND status = 'paid'").get(number) !== undefined;
+}
+
 /** A pending order whose payment did not go through. A paid order never changes back. */
 export function endUnpaid(db: DatabaseSync, orderId: number, status: 'cancelled' | 'failed'): void {
   db.prepare("UPDATE orders SET status = ? WHERE id = ? AND status = 'pending'").run(status, orderId);

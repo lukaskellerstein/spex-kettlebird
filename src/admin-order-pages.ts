@@ -1,4 +1,4 @@
-import { adminPage } from './admin-pages.ts';
+import { adminPage, csrfField } from './admin-pages.ts';
 import { esc } from './html.ts';
 import type { Order, OrderRow } from './orders.ts';
 import type { Session } from './sessions.ts';
@@ -37,10 +37,15 @@ export function orderPage(order: Order & { number: string; paidAt: string }, ses
   const sum = (cls: string, label: string, koruny: number) =>
     `<tr class="${cls}"><th colspan="3">${esc(label)}</th><td class="money">${esc(t.price(koruny))}</td></tr>`;
   const title = a.orderTitle(order.number);
+  // A new order has the "shipped" button. A shipped one shows the date instead (spec 004, A3).
+  const shipped = order.shippedAt
+    ? `<p>${esc(a.orderShippedAt(t.dateTime(order.shippedAt)))}</p>`
+    : `<form method="post" action="/admin/orders/${esc(order.number)}/shipped">${csrfField(session.csrf)}<button>${esc(a.markShipped)}</button></form>`;
   return adminPage(
     title,
     `<h2>${esc(title)}</h2>
 <p>${esc(a.orderPaidAt(t.dateTime(order.paidAt)))}<br>${esc(a.orderState(order.shippedAt ? a.orderShipped : a.orderNew))}</p>
+${shipped}
 <table class="basket"><thead><tr><th>${esc(a.orderItems)}</th><th>${esc(a.orderAmount)}</th><th class="money">${esc(a.orderPrice)}</th><th class="money">${esc(a.orderLineTotal)}</th></tr></thead>
 <tbody>
 ${items}

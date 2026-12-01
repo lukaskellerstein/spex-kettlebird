@@ -6,7 +6,7 @@ import { openDb } from '../src/db.ts';
 import { createPendingOrder, endUnpaid, markPaid } from '../src/orders.ts';
 import { addProduct } from '../src/products.ts';
 import { t } from '../src/texts.ts';
-import { goodAddress, owner, serve, Visitor } from './helpers.ts';
+import { csrfOf, goodAddress, owner, serve, Visitor } from './helpers.ts';
 
 type OrderInput = {
   name?: string;
@@ -231,6 +231,107 @@ test('the order page escapes what the customer typed', async () => {
     const html = await (await owner(db, url)).page(`/admin/orders/${number}`);
     assert.doesNotMatch(html, /<b>Jana|<i>Čaj/);
     assert.match(html, /&lt;b&gt;Jana/);
+  } finally {
+    await close();
+  }
+});
+
+function shippedAtOf(db: DatabaseSync, number: string): string | null {
+  const value = db.prepare('SELECT shipped_at FROM orders WHERE number = ?').get(number)?.shipped_at;
+  return value === null || value === undefined ? null : String(value);
+}
+
+/** Presses "Odesláno" on the order page, as a browser does. */
+async function pressShipped(visitor: Visitor, number: string): Promise<Response> {
+  const page = await visitor.page(`/admin/orders/${number}`);
+  return visitor.post(`/admin/orders/${number}/shipped`, { csrf: csrfOf(page) });
+}
+
+test('"Odesláno" moves an order from new to shipped and keeps the date', async () => {
+  const db = openDb(':memory:');
+  const number = paidOrder(db, { name: 'Petr Malý' });
+  const { url, close } = await serve(db);
+  try {
+    const visitor = await owner(db, url);
+    const before = await visitor.page(`/admin/orders/${number}`);
+    assert.match(before, new RegExp(`action="/admin/orders/${number}/shipped"`));
+    assert.ok(before.includes(`<button>${t.admin.markShipped}</button>`));
+
+    const start = new Date().toISOString();
+    const res = await pressShipped(visitor, number);
+    const end = new Date().toISOString();
+    assert.equal(res.status, 303);
+    assert.equal(res.headers.get('location'), `/admin/orders/${number}`);
+
+    const shippedAt = shippedAtOf(db, number);
+    assert.ok(shippedAt && shippedAt >= start && shippedAt <= end, `shipped_at ${shippedAt}`);
+    const after = await visitor.page(`/admin/orders/${number}`);
+    assert.ok(after.includes(t.admin.orderState(t.admin.orderShipped)));
+    assert.ok(after.includes(t.admin.orderShippedAt(t.dateTime(shippedAt))));
+    assert.doesNotMatch(after, /\/shipped"/);
+  } finally {
+    await close();
+  }
+});
+
+test('"Odesláno" works once: a second try changes nothing', async () => {
+  const db = openDb(':memory:');
+  const number = paidOrder(db);
+  const { url, close } = await serve(db);
+  try {
+    const visitor = await owner(db, url);
+    const page = await visitor.page(`/admin/orders/${number}`);
+    await visitor.post(`/admin/orders/${number}/shipped`, { csrf: csrfOf(page) });
+    const first = shippedAtOf(db, number);
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    const again = await visitor.post(`/admin/orders/${number}/shipped`, { csrf: csrfOf(page) });
+    assert.equal(again.status, 303);
+    assert.equal(shippedAtOf(db, number), first);
+  } finally {
+    await close();
+  }
+});
+
+test('a shipped order stays in the list, after the new ones', async () => {
+  const db = openDb(':memory:');
+  const older = paidOrder(db, { name: 'Starší', at: '2026-03-01T10:00:00Z' });
+  const newer = paidOrder(db, { name: 'Novější', at: '2026-03-02T10:00:00Z' });
+  const { url, close } = await serve(db);
+  try {
+    const visitor = await owner(db, url);
+    await pressShipped(visitor, newer);
+    const rows = orderRows(await visitor.page('/admin/orders'));
+    assert.deepEqual(
+      rows.map(([number, , , , state]) => [number, state]),
+      [
+        [older, t.admin.orderNew],
+        [newer, t.admin.orderShipped],
+      ],
+    );
+  } finally {
+    await close();
+  }
+});
+
+test('"Odesláno" needs sign-in and the CSRF token, and an unknown order answers 404', async () => {
+  const db = openDb(':memory:');
+  const number = paidOrder(db);
+  const { url, close } = await serve(db);
+  try {
+    const stranger = await new Visitor(url).post(`/admin/orders/${number}/shipped`, { csrf: 'x' });
+    assert.equal(stranger.status, 303);
+    assert.equal(stranger.headers.get('location'), '/admin/sign-in');
+
+    const visitor = await owner(db, url);
+    const noToken = await visitor.post(`/admin/orders/${number}/shipped`, {});
+    assert.equal(noToken.status, 403);
+    const wrongToken = await visitor.post(`/admin/orders/${number}/shipped`, { csrf: 'wrong' });
+    assert.equal(wrongToken.status, 403);
+    assert.equal(shippedAtOf(db, number), null);
+
+    const page = await visitor.page(`/admin/orders/${number}`);
+    const missing = await visitor.post('/admin/orders/1999-0001/shipped', { csrf: csrfOf(page) });
+    assert.equal(missing.status, 404);
   } finally {
     await close();
   }

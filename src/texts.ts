@@ -189,6 +189,8 @@ export const t = {
     orderPaidAt: (date: string) => `Zaplaceno: ${date}`,
     orderState: (state: string) => `Stav: ${state}`,
     backToOrders: 'Zpět na objednávky',
+    markShipped: 'Odesláno',
+    orderShippedAt: (date: string) => `Odesláno: ${date}`,
   },
 
   account: {
