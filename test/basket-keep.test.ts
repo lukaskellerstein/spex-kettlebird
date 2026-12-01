@@ -269,6 +269,49 @@ test("what the customer added after the checkout stays in the basket", async () 
   assert.equal(orderCount(t), 2);
 });
 
+test("the first step after paying is a form post: the page after it says why the basket changed", async () => {
+  const t = makeTestApp();
+  const [sencha, assam] = threeTeas(t, 5);
+  const c = t.client();
+  await c.post("/basket/add", { variant: sencha!, quantity: 1 });
+  await paidByWebhook(t, await startCheckout(t, c));
+
+  // Add to basket, in a product tab that was open before the payment. A double click: two posts.
+  for (const click of [1, 2]) {
+    const res = await c.post("/basket/add", { variant: assam!, quantity: 1 });
+    assert.equal(res.headers.get("location"), "/basket?msg=added");
+    const placed = res.headers.getSetCookie().filter((h) => h.startsWith("kb_placed="));
+    assert.equal(placed.length, 1, `click ${click}: one cookie`);
+    assert.match(placed[0]!, /^kb_placed=[^;]+; Path=\/; Max-Age=300; HttpOnly; SameSite=Lax$/, `click ${click}: passes the notice on`);
+  }
+  const basket = await c.page("/basket?msg=added");
+  assert.match(basket, /Your order KB-\d+ is placed, so its items are no longer in your basket/);
+  assert.match(basket, /Added to your basket/);
+  assert.equal(c.cookies.get("kb_basket"), `${assam}:2`);
+  assert.equal(c.cookies.get("kb_placed"), undefined, "the page took the notice");
+  assert.doesNotMatch(await c.page("/basket"), /is placed/, "it shows once");
+});
+
+test("the placed-order notice goes only to store pages, and only for a placed order", async () => {
+  const t = makeTestApp();
+  const [sencha] = threeTeas(t, 5);
+  const c = t.client();
+  await c.post("/basket/add", { variant: sencha!, quantity: 1 });
+  const order = await startCheckout(t, c);
+  await paidByWebhook(t, order);
+
+  // An old checkout tab goes to the order page. That page shows the order, so no notice waits for later.
+  const res = await c.post("/checkout", CUSTOMER);
+  assert.equal(res.headers.get("location"), `/order/${order.token}?from=payment`);
+  assert.equal(c.cookies.get("kb_placed"), undefined);
+  assert.doesNotMatch(await c.page("/"), /is placed/);
+
+  // A cookie with a token that is not a placed order shows nothing, and goes away.
+  c.cookies.set("kb_placed", "not-a-token");
+  assert.doesNotMatch(await c.page("/"), /is placed/);
+  assert.equal(c.cookies.get("kb_placed"), undefined);
+});
+
 test("an order that expired unpaid: the store forgets it, and the basket stays", async () => {
   const t = makeTestApp();
   const [tea] = threeTeas(t, 5);

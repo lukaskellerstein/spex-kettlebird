@@ -77,19 +77,60 @@ export function takeOrderFromBasket(ctx: Ctx, order: Order): void {
 /**
  * Before a store page, look at the last checkout in this browser.
  * - Placed: the customer paid, but did not see the thank-you page. Take the order out of
- *   the basket, so they cannot order it a second time, and say so on this page.
+ *   the basket, so they cannot order it a second time, and say so on this page (or, after
+ *   a form post, on the page that it redirects to).
  * - Cancelled, or gone: forget it. The basket stays as it is.
  * - Waiting for payment: keep it. It holds the customer's items.
  */
 export function settleLastOrder(ctx: Ctx): void {
+  takeCarriedNotice(ctx);
   if (!ctx.cookies.has(ORDER_COOKIE)) return;
   const order = rememberedOrder(ctx);
   if (order && isPlaced(order)) {
     takeOrderFromBasket(ctx, order);
     ctx.placedOrder = order;
+    ctx.placedNotice = order;
   } else if (!order || order.status !== "pending") {
     forgetOrder(ctx);
   }
+}
+
+// The "your order is placed" notice, on its way through a redirect.
+//
+// A form post (for example Add to basket) answers with a redirect. If that post took a placed
+// order out of the basket, the customer sees the next page, not this one. This short cookie
+// takes the notice there. It holds the order's token, like ORDER_COOKIE.
+
+export const PLACED_COOKIE = "kb_placed";
+const PLACED_COOKIE_SECONDS = 5 * 60;
+
+/** A form post just before this request took a placed order out of the basket. Say so on this page. */
+function takeCarriedNotice(ctx: Ctx): void {
+  const token = ctx.cookies.get(PLACED_COOKIE);
+  if (token === undefined) return;
+  setPlacedCookie(ctx, "", 0);
+  const order = token ? getOrderByToken(ctx.deps.db, token) : null;
+  if (order && isPlaced(order)) ctx.placedNotice = order;
+}
+
+/**
+ * After a store request. If it redirects to another store page, that page tells the customer
+ * about the placed order. The order's own page needs no notice: it shows the order.
+ */
+export function passOnPlacedNotice(ctx: Ctx, res: Response): void {
+  const order = ctx.placedNotice;
+  const next = res.headers.get("location");
+  if (!order || !next || res.status < 300 || res.status > 399) return;
+  if (!next.startsWith("/") || next.startsWith("//") || next.startsWith("/order/")) return;
+  setPlacedCookie(ctx, order.token, PLACED_COOKIE_SECONDS);
+}
+
+/** One Set-Cookie for this name: passing the notice on replaces the delete from takeCarriedNotice. */
+function setPlacedCookie(ctx: Ctx, value: string, maxAgeSeconds: number): void {
+  const earlier = ctx.setCookies.findIndex((c) => c.startsWith(`${PLACED_COOKIE}=`));
+  if (earlier >= 0) ctx.setCookies.splice(earlier, 1);
+  ctx.setCookies.push(serializeCookie(PLACED_COOKIE, value, { maxAgeSeconds, secure: ctx.deps.config.production }));
+  if (maxAgeSeconds === 0) ctx.cookies.delete(PLACED_COOKIE);
 }
 
 /**

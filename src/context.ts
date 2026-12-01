@@ -33,6 +33,11 @@ export type Ctx = {
   /** Set-Cookie values to add to the response. */
   setCookies: string[];
   admin: AdminSession | null;
-  /** The customer's last checkout, which this request found placed and took out of the basket. The page says so. */
+  /** The customer's last checkout, which this request found placed and took out of the basket. */
   placedOrder: Order | null;
+  /**
+   * A placed order that left the basket in this request, or in the form post just before it.
+   * The page tells the customer, so they know why the basket changed.
+   */
+  placedNotice: Order | null;
 };

@@ -7,7 +7,7 @@ import { errorPage } from "./views/layout.ts";
 import { errorInfo } from "./log.ts";
 import { registerStoreRoutes } from "./store/routes.ts";
 import { registerAdminRoutes } from "./admin/routes.ts";
-import { settleLastOrder } from "./store/ownOrder.ts";
+import { passOnPlacedNotice, settleLastOrder } from "./store/ownOrder.ts";
 
 export type Handler = (ctx: Ctx, params: Record<string, string>) => Response | Promise<Response>;
 export type AppRouter = Router<Ctx>;
@@ -63,7 +63,9 @@ export function createApp(deps: Deps): App {
     // The customer can pay and close the tab before the thank-you page. Every page that
     // shows or changes the basket checks first if the last checkout is placed.
     if (usesBasket(url.pathname)) settleLastOrder(ctx);
-    return await found.handler(ctx, found.params);
+    const res = await found.handler(ctx, found.params);
+    passOnPlacedNotice(ctx, res);
+    return res;
   }
 
   return {
@@ -78,6 +80,7 @@ export function createApp(deps: Deps): App {
         setCookies: [],
         admin: null,
         placedOrder: null,
+        placedNotice: null,
       };
       let res: Response;
       try {
