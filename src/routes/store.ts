@@ -65,7 +65,8 @@ export function storeRoutes(router: Router, shop: Shop): void {
     const order = orderByToken(shop, token);
     if (order?.status === 'pending') return order;
     forgetCheckout(ctx);
-    if (order && order.status !== 'cancelled') {
+    // A refunded order was paid first, so its basket is done too.
+    if (order && (order.status !== 'cancelled' || order.refunded_at)) {
       delete ctx.cookies[BASKET_COOKIE];
       saveBasket(ctx, new Map());
     }

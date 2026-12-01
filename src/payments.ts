@@ -19,6 +19,10 @@ export interface PaymentProvider {
   /** Closes the payment so it cannot be paid any more. Returns 'paid' or
    *  'processing' if the customer paid already. */
   cancel(ref: string): Promise<'cancelled' | 'paid' | 'processing'>;
+  /** Gives `amount` of a paid payment back to the customer. Returns the
+   *  refund id. A second call with the same `key` gives back the same refund,
+   *  so a double click never pays back twice. Throws if the refund failed. */
+  refund(ref: string, amount: number, key: string): Promise<string>;
 }
 
 // ---- Fake payments, for local testing only ----
@@ -44,6 +48,9 @@ export function fakeProvider(): FakeProvider {
       if (states.get(ref) === 'paid') return 'paid';
       states.set(ref, 'expired');
       return 'cancelled';
+    },
+    async refund(ref) {
+      return `${ref}_refund`;
     },
     setState(ref, state) {
       states.set(ref, state);
@@ -126,6 +133,26 @@ export function stripeProvider(config: Config, fetchFn: FetchFn = fetch): Paymen
       const state = await this.check(ref);
       if (state === 'paid' || state === 'processing') return state;
       if (state === 'expired') return 'cancelled';
+      throw new Error(`Stripe ${r.status}: ${r.json?.error?.message ?? 'unknown error'}`);
+    },
+    async refund(ref, amount, key) {
+      // A Checkout session holds the payment intent; the refund goes against that.
+      const s = await call('GET', `/checkout/sessions/${encodeURIComponent(ref)}`);
+      if (!s.ok) throw new Error(`Stripe ${s.status}: ${s.json?.error?.message ?? 'unknown error'}`);
+      const paymentIntent = s.json.payment_intent;
+      if (typeof paymentIntent !== 'string') throw new Error('Stripe has no payment for this order. Look it up in the Stripe dashboard.');
+      const r = await call('POST', '/refunds', stripeForm({ payment_intent: paymentIntent, amount }), key);
+      if (r.ok) {
+        if (r.json.status === 'failed' || r.json.status === 'canceled') throw new Error(`Stripe: refund ${r.json.id} ${r.json.status}.`);
+        return String(r.json.id);
+      }
+      // An earlier try refunded it, but we did not get to write that down
+      // (the idempotency key lasts only 24 hours). Find that refund.
+      if (r.json?.error?.code === 'charge_already_refunded') {
+        const list = await call('GET', `/refunds?payment_intent=${encodeURIComponent(paymentIntent)}&limit=1`);
+        const id = list.ok ? list.json?.data?.[0]?.id : undefined;
+        if (typeof id === 'string') return id;
+      }
       throw new Error(`Stripe ${r.status}: ${r.json?.error?.message ?? 'unknown error'}`);
     },
   };

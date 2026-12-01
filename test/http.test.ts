@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import { after, before, describe, it } from 'node:test';
-import { markPaid, orderById, orderByToken, placeOrder, setPaymentRef } from '../src/orders.ts';
+import { markPaid, orderById, orderByToken, placeOrder, refundOrder, setPaymentRef } from '../src/orders.ts';
 import type { PaymentProvider } from '../src/payments.ts';
 import { addAdmin, addDemoProducts, type Client, CUSTOMER, makeShop, startServer, stockOf } from './helpers.ts';
 
@@ -164,6 +164,17 @@ describe('the basket stays until its order is paid', () => {
     await c.get(`/order/${again.token}`);
     assert.equal(c.cookies.has('kb_basket'), false);
   });
+
+  it('empties the basket when we refund the paid order before the customer comes back', async () => {
+    const c = srv.client();
+    await c.post('/basket/add', { variant: String(ids.pot), qty: '1' });
+    const order = await checkout(c);
+    t.fake.setState(order.payment_ref!, 'paid');
+    markPaid(t.shop, order.id); // the customer closed the tab on the payment page
+    assert.equal(await refundOrder(t.shop, order.id), true);
+    await c.get('/');
+    assert.equal(c.cookies.has('kb_basket'), false);
+  });
 });
 
 describe('back office', () => {
@@ -281,6 +292,49 @@ describe('back office', () => {
     assert.ok(t.transport.sent.some((m) => /on its way/.test(m.subject) && /PKG-42/.test(m.text)));
   });
 
+  it('cancels a paid order and refunds it, after a tick in the confirm box', async () => {
+    const c = srv.client();
+    const csrf = await c.login(admin.email, admin.password);
+    const order = placeOrder(t.shop, new Map([[ids.tea50, 2]]), CUSTOMER);
+    const { ref } = await t.fake.start(order, []);
+    setPaymentRef(t.shop, order.id, ref);
+    t.fake.setState(ref, 'paid');
+    markPaid(t.shop, order.id);
+    const stock = stockOf(t.shop, ids.tea50);
+
+    let r = await c.get(`/admin/orders/${order.id}`);
+    assert.match(r.text, /Cancel and refund this order/);
+
+    r = await c.post(`/admin/orders/${order.id}/refund`, { _csrf: csrf });
+    assert.equal(r.status, 400);
+    assert.match(r.text, /Tick the box to confirm/);
+    assert.match(r.text, /<details class="refund" open>/, 'the form stays open');
+    assert.equal(orderById(t.shop, order.id)!.status, 'paid', 'no tick, no refund');
+
+    r = await c.post(`/admin/orders/${order.id}/refund`, { _csrf: csrf, confirm: '1' });
+    assert.equal(r.status, 303);
+    assert.equal(r.location, `/admin/orders/${order.id}?n=refunded`);
+    const refunded = orderById(t.shop, order.id)!;
+    assert.equal(refunded.status, 'cancelled');
+    assert.equal(refunded.refund_ref, `${ref}_refund`);
+    assert.equal(stockOf(t.shop, ids.tea50), stock + 2);
+
+    r = await c.get(r.location);
+    assert.match(r.text, /Cancelled, refunded/);
+    assert.doesNotMatch(r.text, /Mark as shipped|Cancel and refund this order/, 'nothing left to do');
+    assert.doesNotMatch((await c.get('/admin/orders')).text, new RegExp(`/admin/orders/${order.id}"`), 'gone from "To ship"');
+    const total = t.shop.fmt.money(order.total);
+    assert.ok((await srv.client().get(`/order/${order.token}`)).text.includes(`we gave back the full amount, ${total}.`));
+
+    await t.shop.mailer.kick();
+    const email = t.transport.sent.find((m) => /is cancelled/.test(m.subject))!;
+    assert.equal(email.to, CUSTOMER.email);
+    assert.ok(email.text.includes(`full amount: ${total}.`));
+
+    r = await c.post(`/admin/orders/${order.id}/refund`, { _csrf: csrf, confirm: '1' });
+    assert.equal(r.location, `/admin/orders/${order.id}`, 'a second refund does nothing');
+  });
+
   it('saves settings and adds a category', async () => {
     const c = srv.client();
     const csrf = await c.login(admin.email, admin.password);
@@ -324,6 +378,9 @@ describe('Stripe webhook', () => {
     },
     async cancel() {
       return 'cancelled';
+    },
+    async refund() {
+      return 're_test_1';
     },
   };
   const t = makeShop({ payments: 'stripe', stripeWebhookSecret: secret }, offline);

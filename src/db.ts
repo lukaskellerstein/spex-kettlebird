@@ -150,6 +150,13 @@ Write to us at any time. We answer every email ourselves.
 
 Replace this text in the back office, under Settings: who you are, how to reach you, how long shipping takes, and how a customer can return an order.');
   `,
+
+  // 2: cancel a paid order. It becomes 'cancelled' with refunded_at set:
+  // the money went back to the customer, and so did the stock.
+  `
+  ALTER TABLE orders ADD COLUMN refunded_at TEXT;
+  ALTER TABLE orders ADD COLUMN refund_ref  TEXT;
+  `,
 ];
 
 export class Db {

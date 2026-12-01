@@ -30,7 +30,7 @@ import {
 import type { Html } from '../html.ts';
 import { type Ctx, cookie, field, type Handler, HttpError, intField, page, redirect, type Res, type Router, text } from '../http.ts';
 import { emailsForOrder, retryEmail } from '../mail.ts';
-import { listOrders, markShipped, orderById, orderCounts, orderItems, type OrderStatus } from '../orders.ts';
+import { listOrders, markShipped, type Order, orderById, orderCounts, orderItems, type OrderStatus, refundOrder } from '../orders.ts';
 import type { Shop } from '../shop.ts';
 import * as v from '../views/admin.ts';
 import { adminLayout } from '../views/layout.ts';
@@ -42,6 +42,7 @@ const SAVED: Record<string, string> = {
   saved: 'Saved.',
   added: 'Added.',
   shipped: 'Marked as shipped. The customer gets an email.',
+  refunded: 'Cancelled and refunded. The stock is back, and the customer gets an email.',
   retry: 'The email goes out again in a moment.',
 };
 
@@ -136,16 +137,20 @@ export function adminRoutes(router: Router, shop: Shop): void {
     }),
   );
 
+  const orderRender = (s: Session, order: Order, msgs: string[], error = '', status = 200): Res =>
+    render(
+      s,
+      `Order ${order.id}`,
+      v.orderDetailPage(order, orderItems(shop, order.id), emailsForOrder(db, order.id), fmt, s.csrf, msgs, error),
+      status,
+    );
+
   router.get(
     '/admin/orders/:id',
     guard((ctx, s) => {
       const order = orderById(shop, Number(ctx.params.id));
       if (!order) throw new HttpError(404, 'There is no such order.');
-      return render(
-        s,
-        `Order ${order.id}`,
-        v.orderDetailPage(order, orderItems(shop, order.id), emailsForOrder(db, order.id), fmt, s.csrf, messages(ctx)),
-      );
+      return orderRender(s, order, messages(ctx));
     }),
   );
 
@@ -154,8 +159,27 @@ export function adminRoutes(router: Router, shop: Shop): void {
     guard(async (ctx) => {
       const id = Number(ctx.params.id);
       const form = await ctx.form();
-      markShipped(shop, id, field(form, 'tracking', 300));
-      return redirect(`/admin/orders/${id}?n=shipped`);
+      const shipped = markShipped(shop, id, field(form, 'tracking', 300));
+      return redirect(`/admin/orders/${id}${shipped ? '?n=shipped' : ''}`);
+    }),
+  );
+
+  router.post(
+    '/admin/orders/:id/refund',
+    guard(async (ctx, s) => {
+      const order = orderById(shop, Number(ctx.params.id));
+      if (!order) throw new HttpError(404, 'There is no such order.');
+      const form = await ctx.form();
+      if (form.get('confirm') !== '1') return orderRender(s, order, [], 'Tick the box to confirm. Nothing was refunded.', 400);
+      let refunded;
+      try {
+        refunded = await refundOrder(shop, order.id);
+      } catch (err) {
+        const why = err instanceof Error ? err.message : String(err);
+        console.error(`refund of order ${order.id} failed:`, why);
+        return orderRender(s, order, [], `The refund did not work, so nothing changed. ${why}`, 502);
+      }
+      return redirect(`/admin/orders/${order.id}${refunded ? '?n=refunded' : ''}`);
     }),
   );
 

@@ -86,3 +86,23 @@ ${config.shopName}
 `,
   };
 }
+
+export function refundedEmail(order: Order, items: OrderItem[], fmt: Formatter, config: Config): Email {
+  return {
+    subject: `Your ${config.shopName} order ${orderNumber(order.id)} is cancelled`,
+    body: `Hello ${order.name},
+
+your order ${orderNumber(order.id)} is cancelled. We did not ship it.
+We gave back the full amount: ${fmt.money(order.total)}.
+
+${itemsBlock(order, items, fmt)}
+
+The money goes back the way you paid. Your bank can take
+5 to 10 working days to show it.
+
+If you have a question, just reply to this email.
+
+${config.shopName}
+`,
+  };
+}

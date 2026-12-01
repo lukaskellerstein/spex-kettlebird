@@ -43,6 +43,7 @@ the terminal instead of sent.
 |:--|:--|
 | See new orders | Back office → **Orders** → "To ship" (oldest first) |
 | Ship an order | Open the order → write the tracking number (optional) → **Mark as shipped**. The customer gets an email. |
+| Cancel an order that you will not ship | Open the order → **Cancel and refund this order** → tick the box → **Cancel the order and refund**. The customer gets the full amount back, and an email. The stock goes back. |
 | Add a tea | **Products** → choose the category → **Add**. Fill in the price and stock for each size. |
 | Not sell one size | Untick **Sell** next to that size. |
 | Change a price or stock | **Products** → click the product → change → **Save** |
@@ -58,6 +59,10 @@ Good to know:
   order is cancelled by itself and the stock goes back.
 - **Stock edits are safe while customers buy.** If the page showed 10, you type
   15, and a customer bought 2 in the meantime, the stock becomes 13.
+- **Refunds.** The store refunds only the full amount, and only for an order
+  that is not shipped yet. For a part of the money, or for a parcel that comes
+  back, refund it in the Stripe dashboard. The store does not see refunds made
+  there, so the order stays as it was.
 - Prices include VAT. The store does not split out VAT.
 - You get an email for every paid order (to `SHOP_EMAIL`).
 
@@ -89,8 +94,8 @@ Set it up once:
 
 ## Email
 
-The store sends three emails: the order confirmation, the "on its way" email,
-and the new-order alert to you. Your mail provider (the one that hosts your
+The store sends four emails: the order confirmation, the "on its way" email,
+the "order cancelled" email after a refund, and the new-order alert to you. Your mail provider (the one that hosts your
 domain's email) gives you **SMTP settings**. Put them into `SMTP_URL`, like
 this: `smtps://user%40yourdomain:password@smtp.provider.example:465`
 (write `@` in the user name as `%40`).
@@ -188,6 +193,7 @@ The store updates the data file by itself when it starts.
 - `src/main.ts` starts everything. `src/app.ts` wires the parts.
 - `src/db.ts` holds the schema as migrations. Add new ones at the end.
 - `src/orders.ts` has the order life: pending → paid → shipped, or cancelled.
+  A refunded order is cancelled too, with `refunded_at` set.
 - Money is always whole cents (integers).
 - `npm run check` runs the typecheck and all tests (`node --test`, no network).
 - Node runs the TypeScript directly (type stripping): no build step. Use only

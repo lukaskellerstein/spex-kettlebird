@@ -6,11 +6,14 @@
 //   paid      -> paid       confirmation to the customer, alert to the shop
 //   no payment-> cancelled  the reserved stock goes back
 //   we ship   -> shipped    "on its way" email to the customer
+//   we refund -> cancelled  only a paid order that is not shipped yet: the
+//                           whole payment and the stock go back, refunded_at
+//                           is set, "cancelled" email to the customer
 
 import crypto from 'node:crypto';
 import { type Basket, priceBasket } from './basket.ts';
 import { now } from './db.ts';
-import { confirmationEmail, newOrderAlert, shippedEmail } from './emails.ts';
+import { confirmationEmail, newOrderAlert, refundedEmail, shippedEmail } from './emails.ts';
 import { enqueueEmail } from './mail.ts';
 import type { Shop } from './shop.ts';
 
@@ -41,6 +44,8 @@ export interface Order {
   paid_at: string | null;
   shipped_at: string | null;
   cancelled_at: string | null;
+  refunded_at: string | null;
+  refund_ref: string | null;
 }
 
 export interface OrderItem {
@@ -170,9 +175,9 @@ export function setPaymentRef(shop: Shop, orderId: number, ref: string): void {
   shop.db.run('UPDATE orders SET payment_ref = ? WHERE id = ?', ref, orderId);
 }
 
-function queueOrderEmail(shop: Shop, order: Order, kind: 'confirmation' | 'alert' | 'shipped'): void {
+function queueOrderEmail(shop: Shop, order: Order, kind: 'confirmation' | 'alert' | 'shipped' | 'refunded'): void {
   const items = orderItems(shop, order.id);
-  const make = { confirmation: confirmationEmail, alert: newOrderAlert, shipped: shippedEmail }[kind];
+  const make = { confirmation: confirmationEmail, alert: newOrderAlert, shipped: shippedEmail, refunded: refundedEmail }[kind];
   const { subject, body } = make(order, items, shop.fmt, shop.config);
   const to = kind === 'alert' ? shop.config.shopEmail : order.email;
   enqueueEmail(shop.db, { orderId: order.id, kind, to, subject, body });
@@ -182,7 +187,8 @@ function queueOrderEmail(shop: Shop, order: Order, kind: 'confirmation' | 'alert
 export function markPaid(shop: Shop, orderId: number): boolean {
   const changed = shop.db.tx(() => {
     const order = orderById(shop, orderId);
-    if (!order || order.status === 'paid' || order.status === 'shipped') return false;
+    // A refunded order was paid before. Stripe can send the same "paid" event again.
+    if (!order || order.status === 'paid' || order.status === 'shipped' || order.refunded_at) return false;
     if (order.status === 'cancelled') {
       // Rare: the payment came after we gave the stock back. Take it again,
       // even below zero, and tell the shop to check the shelf.
@@ -218,6 +224,7 @@ export function cancelOrder(shop: Shop, orderId: number): boolean {
 }
 
 export function markShipped(shop: Shop, orderId: number, tracking: string): boolean {
+  if (refundsRunning(shop).has(orderId)) return false;
   const changed = shop.db.tx(() => {
     const r = shop.db.run(
       `UPDATE orders SET status = 'shipped', shipped_at = ?, tracking = ? WHERE id = ? AND status = 'paid'`,
@@ -231,6 +238,63 @@ export function markShipped(shop: Shop, orderId: number, tracking: string): bool
   });
   if (changed) void shop.mailer.kick();
   return changed;
+}
+
+// The orders whose refund runs now. One process runs the store, so this is
+// enough to stop a double click, or a "mark as shipped" while the refund runs.
+const running = new WeakMap<Shop, Set<number>>();
+function refundsRunning(shop: Shop): Set<number> {
+  let ids = running.get(shop);
+  if (!ids) running.set(shop, (ids = new Set()));
+  return ids;
+}
+
+/** We cancel a paid order that we did not ship: the whole payment goes back
+ *  to the customer, the stock goes back, and the customer gets an email.
+ *  Returns false if the order is not paid (any more), or its refund runs
+ *  already. Throws if the payment provider refuses; then nothing changed. */
+export async function refundOrder(shop: Shop, orderId: number): Promise<boolean> {
+  const order = orderById(shop, orderId);
+  const busy = refundsRunning(shop);
+  if (!order || order.status !== 'paid' || busy.has(orderId)) return false;
+  if (!order.payment_ref) throw new Error('This order has no payment to refund.');
+  if (order.payment_provider !== shop.payments.name) {
+    throw new Error(`This order was paid with ${order.payment_provider} payments, but the store now runs ${shop.payments.name} payments.`);
+  }
+  busy.add(orderId);
+  try {
+    const refundRef = await shop.payments.refund(order.payment_ref, order.total, `refund-${order.token}`);
+    const changed = shop.db.tx(() => {
+      const at = now();
+      const r = shop.db.run(
+        `UPDATE orders SET status = 'cancelled', cancelled_at = ?, refunded_at = ?, refund_ref = ? WHERE id = ? AND status = 'paid'`,
+        at,
+        at,
+        refundRef,
+        orderId,
+      );
+      if (r.changes !== 1) {
+        // Should not happen. If it does, the money went back all the same: write it down.
+        shop.db.run(
+          'UPDATE orders SET refunded_at = ?, refund_ref = ?, problem = ? WHERE id = ?',
+          at,
+          refundRef,
+          'We refunded this order, but its status changed at the same time. Check it.',
+          orderId,
+        );
+        return false;
+      }
+      for (const item of orderItems(shop, orderId)) {
+        if (item.variant_id) shop.db.run('UPDATE variants SET stock = stock + ? WHERE id = ?', item.quantity, item.variant_id);
+      }
+      queueOrderEmail(shop, orderById(shop, orderId)!, 'refunded');
+      return true;
+    });
+    if (changed) void shop.mailer.kick();
+    return changed;
+  } finally {
+    busy.delete(orderId);
+  }
 }
 
 /** Asks the payment provider about a pending order and updates the order. */

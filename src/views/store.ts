@@ -191,7 +191,11 @@ export function orderPage(order: Order, items: OrderItem[], fmt: Formatter): Htm
       We will email you again when the parcel is on its way.</p>`,
     shipped: html`<h1>Your order is on its way</h1>
       <p>We shipped it on ${order.shipped_at ? fmt.date(order.shipped_at) : ''}.${order.tracking ? html` Tracking: <strong>${order.tracking}</strong>` : ''}</p>`,
-    cancelled: html`<h1>This order was cancelled</h1>
+    cancelled: order.refunded_at
+      ? html`<h1>This order was cancelled</h1>
+      <p>We did not ship it, and we gave back the full amount, ${fmt.money(order.total)}.
+      The money goes back the way you paid. Your bank can take 5 to 10 working days to show it.</p>`
+      : html`<h1>This order was cancelled</h1>
       <p>The payment was not finished, so we did not take any money. Your basket is still here: <a href="/basket">go to the basket</a>.</p>`,
   }[order.status];
   return html`<div class="order-page">

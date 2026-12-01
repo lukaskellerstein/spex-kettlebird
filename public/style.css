@@ -160,6 +160,10 @@ address.copy { background: var(--card); border: 1px solid var(--line); border-ra
 .note { white-space: pre-wrap; background: #fdf8e8; border-radius: 8px; padding: 0.6rem 0.9rem; }
 form.ship { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 1.25rem; margin-top: 2rem; max-width: none; }
 form.ship h2 { margin-top: 0; }
+details.refund { margin-top: 1.25rem; }
+details.refund summary { cursor: pointer; color: var(--red); }
+details.refund form { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 1.25rem; margin-top: 0.75rem; max-width: none; }
+button.danger { background: var(--red); border-color: var(--red); color: #fff; font-weight: 600; }
 .history { padding-left: 1.2rem; }
 .product-edit { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 2.5rem; align-items: start; }
 .product-edit .form { max-width: none; }
@@ -180,6 +184,6 @@ form.ship h2 { margin-top: 0; }
 }
 
 @media print {
-  header.site, footer.site, form.ship, .crumbs, .tabs, script { display: none !important; }
+  header.site, footer.site, form.ship, details.refund, .crumbs, .tabs, script { display: none !important; }
   body, .list, .card { background: #fff; }
 }

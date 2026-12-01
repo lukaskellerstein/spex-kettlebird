@@ -8,11 +8,11 @@ import { hashPassword, LoginLimiter, verifyPassword } from '../src/auth.ts';
 import { dailyBackup } from '../src/backup.ts';
 import { parseBasket, serializeBasket } from '../src/basket.ts';
 import { imageType } from '../src/catalog.ts';
-import { ConfigError, loadConfig } from '../src/config.ts';
+import { ConfigError, loadConfig, testConfig } from '../src/config.ts';
 import { Db } from '../src/db.ts';
 import { makeFormatter, slugify } from '../src/format.ts';
 import { html, paragraphs, raw } from '../src/html.ts';
-import { stripeForm, verifyStripeSignature } from '../src/payments.ts';
+import { stripeForm, stripeProvider, verifyStripeSignature } from '../src/payments.ts';
 
 describe('html', () => {
   it('escapes values and keeps nested html', () => {
@@ -115,6 +115,47 @@ describe('stripe', () => {
   it('encodes nested form fields the way Stripe wants', () => {
     const f = stripeForm({ mode: 'payment', line_items: { 0: { quantity: 2, price_data: { currency: 'eur' } } }, skip: undefined });
     assert.equal(decodeURIComponent(f.toString()), 'mode=payment&line_items[0][quantity]=2&line_items[0][price_data][currency]=eur');
+  });
+
+  /** A Stripe that answers from a table: "POST /refunds" -> [status, json]. Records each call. */
+  const fakeStripe = (replies: Record<string, [number, object]>) => {
+    const calls: { call: string; body: string; key: string }[] = [];
+    const fetchFn = (async (url: string | URL | Request, init?: RequestInit) => {
+      const call = `${init?.method ?? 'GET'} ${String(url).replace('https://api.stripe.com/v1', '')}`;
+      const headers = (init?.headers ?? {}) as Record<string, string>;
+      calls.push({ call, body: String(init?.body ?? ''), key: headers['Idempotency-Key'] ?? '' });
+      const [status, json] = replies[call] ?? [404, { error: { message: `no reply for ${call}` } }];
+      return new Response(JSON.stringify(json), { status });
+    }) as typeof fetch;
+    return { stripe: stripeProvider(testConfig({ stripeSecretKey: 'sk_test_x' }), fetchFn), calls };
+  };
+  const session: [number, object] = [200, { id: 'cs_1', payment_intent: 'pi_1' }];
+
+  it('refunds the payment intent of the Checkout session, with an idempotency key', async () => {
+    const { stripe, calls } = fakeStripe({
+      'GET /checkout/sessions/cs_1': session,
+      'POST /refunds': [200, { id: 're_1', status: 'pending' }],
+    });
+    assert.equal(await stripe.refund('cs_1', 1790, 'refund-tok'), 're_1');
+    assert.deepEqual(calls.at(-1), { call: 'POST /refunds', body: 'payment_intent=pi_1&amount=1790', key: 'refund-tok' });
+  });
+
+  it('finds an earlier refund, and reports a refused one', async () => {
+    const already = fakeStripe({
+      'GET /checkout/sessions/cs_1': session,
+      'POST /refunds': [400, { error: { code: 'charge_already_refunded', message: 'Charge ch_1 has already been refunded.' } }],
+      'GET /refunds?payment_intent=pi_1&limit=1': [200, { data: [{ id: 're_old' }] }],
+    });
+    assert.equal(await already.stripe.refund('cs_1', 1790, 'refund-tok'), 're_old');
+
+    const refused = fakeStripe({
+      'GET /checkout/sessions/cs_1': session,
+      'POST /refunds': [400, { error: { code: 'amount_too_large', message: 'Refund amount is greater than unrefunded amount.' } }],
+    });
+    await assert.rejects(refused.stripe.refund('cs_1', 1790, 'refund-tok'), /Stripe 400: Refund amount is greater/);
+
+    const failed = fakeStripe({ 'GET /checkout/sessions/cs_1': session, 'POST /refunds': [200, { id: 're_2', status: 'failed' }] });
+    await assert.rejects(failed.stripe.refund('cs_1', 1790, 'refund-tok'), /refund re_2 failed/);
   });
 });
 

@@ -10,11 +10,24 @@ import {
   markShipped,
   orderById,
   placeOrder,
+  refundOrder,
   setPaymentRef,
   sweepPendingOrders,
   validateCustomer,
 } from '../src/orders.ts';
+import type { FakeProvider } from '../src/payments.ts';
+import type { Shop } from '../src/shop.ts';
 import { addDemoProducts, CUSTOMER, makeShop, stockOf } from './helpers.ts';
+
+/** A paid order for 3 × Sencha 50 g and a teapot, through the test payments. */
+async function paidOrder(shop: Shop, fake: FakeProvider, ids: ReturnType<typeof addDemoProducts>) {
+  const order = placeOrder(shop, new Map([[ids.tea50, 3], [ids.pot, 1]]), CUSTOMER);
+  const { ref } = await fake.start(order, []);
+  setPaymentRef(shop, order.id, ref);
+  fake.setState(ref, 'paid');
+  markPaid(shop, order.id);
+  return orderById(shop, order.id)!;
+}
 
 describe('basket pricing', () => {
   it('prices from the database, cuts to stock, drops sold-out and hidden items', () => {
@@ -164,6 +177,79 @@ describe('orders', () => {
     fake.setState(ref, 'paid');
     assert.equal(await abandonPayment(shop, orderById(shop, order.id)!), 'paid');
     assert.equal(orderById(shop, order.id)!.status, 'paid');
+  });
+});
+
+describe('refunds', () => {
+  it('refunds a paid order: the money, the stock and an email go back', async () => {
+    const { shop, fake, transport } = makeShop();
+    const ids = addDemoProducts(shop);
+    const asked: [string, number, string][] = [];
+    const realRefund = fake.refund;
+    fake.refund = async (ref, amount, key) => {
+      asked.push([ref, amount, key]);
+      return realRefund(ref, amount, key);
+    };
+    const pending = placeOrder(shop, new Map([[ids.tea50, 1]]), CUSTOMER);
+    assert.equal(await refundOrder(shop, pending.id), false, 'not paid: nothing to refund');
+
+    const order = await paidOrder(shop, fake, ids);
+    assert.equal(stockOf(shop, ids.tea50), 10 - 1 - 3);
+    assert.equal(await refundOrder(shop, order.id), true);
+    assert.deepEqual(asked, [[order.payment_ref, order.total, `refund-${order.token}`]], 'the full amount, once');
+
+    const refunded = orderById(shop, order.id)!;
+    assert.equal(refunded.status, 'cancelled');
+    assert.ok(refunded.refunded_at && refunded.cancelled_at);
+    assert.equal(stockOf(shop, ids.tea50), 10 - 1);
+    assert.equal(stockOf(shop, ids.pot), 3);
+
+    assert.equal(await refundOrder(shop, order.id), false, 'a second refund does nothing');
+    assert.equal(markShipped(shop, order.id, ''), false, 'a refunded order cannot be shipped');
+    assert.equal(markPaid(shop, order.id), false, 'Stripe sends the old "paid" event again');
+    assert.equal(orderById(shop, order.id)!.status, 'cancelled');
+    assert.equal(stockOf(shop, ids.tea50), 10 - 1, 'the stock goes back once');
+
+    await shop.mailer.kick();
+    const email = transport.sent.find((m) => /is cancelled/.test(m.subject))!;
+    assert.equal(email.to, CUSTOMER.email);
+    assert.match(email.text, /3 x Sencha, 50 g/);
+  });
+
+  it('changes nothing when the refund fails', async () => {
+    const { shop, fake, db } = makeShop();
+    const ids = addDemoProducts(shop);
+    const order = await paidOrder(shop, fake, ids);
+    fake.refund = async () => {
+      throw new Error('Stripe 400: the card is closed');
+    };
+    await assert.rejects(refundOrder(shop, order.id), /card is closed/);
+    db.run(`UPDATE orders SET payment_provider = 'stripe' WHERE id = ?`, order.id);
+    await assert.rejects(refundOrder(shop, order.id), /paid with stripe payments, but the store now runs fake/);
+    assert.equal(orderById(shop, order.id)!.status, 'paid');
+    assert.equal(orderById(shop, order.id)!.refunded_at, null);
+    assert.equal(stockOf(shop, ids.tea50), 10 - 3);
+    assert.equal(db.get<{ n: number }>(`SELECT COUNT(*) AS n FROM emails WHERE kind = 'refunded'`)!.n, 0);
+  });
+
+  it('does not ship or refund twice while a refund runs', async () => {
+    const { shop, fake } = makeShop();
+    const ids = addDemoProducts(shop);
+    const order = await paidOrder(shop, fake, ids);
+    let finish!: (id: string) => void;
+    let calls = 0;
+    fake.refund = () => {
+      calls++;
+      return new Promise((resolve) => (finish = resolve));
+    };
+    const first = refundOrder(shop, order.id);
+    assert.equal(await refundOrder(shop, order.id), false, 'a double click');
+    assert.equal(markShipped(shop, order.id, ''), false, 'the other owner clicks "Mark as shipped"');
+    finish('re_1');
+    assert.equal(await first, true);
+    assert.equal(calls, 1);
+    assert.equal(orderById(shop, order.id)!.status, 'cancelled');
+    assert.equal(orderById(shop, order.id)!.refund_ref, 're_1');
   });
 });
 

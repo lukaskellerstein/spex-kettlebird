@@ -40,6 +40,9 @@ const STATUS_LABEL: Record<OrderStatus, string> = {
   cancelled: 'Cancelled',
 };
 
+const statusLabel = (o: Order): string =>
+  o.status === 'cancelled' && o.refunded_at ? 'Cancelled, refunded' : STATUS_LABEL[o.status];
+
 export function ordersPage(
   status: OrderStatus,
   orders: (Order & { items: OrderItem[] })[],
@@ -50,7 +53,7 @@ export function ordersPage(
     paid: 'Paid orders, oldest first. Pack them, then mark them as shipped.',
     pending: 'The customer is on the payment page. The stock is reserved. If nobody pays within about 30 minutes, the order is cancelled and the stock goes back.',
     shipped: 'Newest first.',
-    cancelled: 'The payment did not happen. Nothing was charged and the stock went back. Newest first.',
+    cancelled: 'The payment did not happen, or you cancelled and refunded the order. The stock went back. Newest first.',
   };
   return html`<h1>Orders</h1>
 <nav class="tabs">${TABS.map(
@@ -67,7 +70,7 @@ ${orders.length
     <td>${fmt.dateTime(o.created_at)}</td>
     <td>${o.name}<br><small class="muted">${o.city}</small></td>
     <td>${o.items.map((i) => html`${i.quantity} × ${itemName(i.product_name, i.size_grams)}<br>`)}${o.problem ? html`<strong class="error">Check this order</strong>` : ''}</td>
-    <td class="num">${fmt.money(o.total)}</td>
+    <td class="num">${fmt.money(o.total)}${o.refunded_at ? html`<br><small class="muted">refunded</small>` : ''}</td>
   </tr>`,
   )}
   </tbody>
@@ -75,10 +78,19 @@ ${orders.length
   : html`<p class="empty">No orders here.</p>`}`;
 }
 
-export function orderDetailPage(order: Order, items: OrderItem[], emails: EmailRow[], fmt: Formatter, csrf: string, messages: string[]): Html {
+export function orderDetailPage(
+  order: Order,
+  items: OrderItem[],
+  emails: EmailRow[],
+  fmt: Formatter,
+  csrf: string,
+  messages: string[],
+  error = '',
+): Html {
   return html`<p class="crumbs"><a href="/admin/orders?status=${order.status}">← ${STATUS_LABEL[order.status]}</a></p>
-<h1>Order ${orderNumber(order.id)} <span class="badge ${order.status}">${STATUS_LABEL[order.status]}</span></h1>
+<h1>Order ${orderNumber(order.id)} <span class="badge ${order.status}">${statusLabel(order)}</span></h1>
 ${notice(messages)}
+${error ? notice([error], 'error') : ''}
 ${order.problem ? notice([order.problem], 'error') : ''}
 <div class="order-detail">
   <section>
@@ -109,7 +121,20 @@ ${order.status === 'paid'
   <label class="field"><span>Tracking number or link <small class="muted">(optional, goes into the email)</small></span>
     <input type="text" name="tracking" maxlength="300"></label>
   <button class="primary">Mark as shipped and email the customer</button>
-</form>`
+</form>
+
+<details class="refund" ${error ? 'open' : ''}>
+  <summary>Cancel and refund this order</summary>
+  <form method="post" action="/admin/orders/${order.id}/refund" class="form">
+    ${csrfField(csrf)}
+    <p>Only for an order that you will not ship. The customer gets back the full amount, ${fmt.money(order.total)},
+    and an email. The stock goes back. You cannot undo a refund.</p>
+    <p class="muted small">To give back only a part of the money, refund it in the Stripe dashboard and keep the order.</p>
+    <label class="check"><input type="checkbox" name="confirm" value="1" required>
+      Yes, give ${fmt.money(order.total)} back to ${order.name}</label>
+    <button class="danger">Cancel the order and refund</button>
+  </form>
+</details>`
   : ''}
 
 <h2>History</h2>
@@ -118,6 +143,9 @@ ${order.status === 'paid'
   ${order.paid_at ? html`<li>Paid: ${fmt.dateTime(order.paid_at)}</li>` : ''}
   ${order.shipped_at ? html`<li>Shipped: ${fmt.dateTime(order.shipped_at)}${order.tracking ? html` (tracking: ${order.tracking})` : ''}</li>` : ''}
   ${order.cancelled_at ? html`<li>Cancelled: ${fmt.dateTime(order.cancelled_at)}</li>` : ''}
+  ${order.refunded_at
+    ? html`<li>Refunded: ${fmt.dateTime(order.refunded_at)}, ${fmt.money(order.total)}${order.refund_ref ? html` <code>${order.refund_ref}</code>` : ''}</li>`
+    : ''}
   <li>Payment: ${order.payment_provider}${order.payment_ref ? html` <code>${order.payment_ref}</code>` : ''}</li>
 </ul>
 
