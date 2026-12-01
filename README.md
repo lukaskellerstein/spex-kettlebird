@@ -29,16 +29,34 @@ npm run seed
 This works only on an empty data file. If the store already has products, the command
 stops and changes nothing.
 
+## Orders, payment and mail
+
+People put teas in a basket and order at the checkout. They need no account. The store
+ships only inside Czechia, with one shipping charge of 99 Kč for each order.
+
+- **Payment is a test, for now.** The checkout opens a test payment page with two
+  buttons: pay or cancel. No real money moves, and the store needs no payment account. A
+  real payment provider comes later.
+- **Mail goes into a folder, for now.** After a paid order, the store writes the
+  confirmation mail for the customer as one `.eml` file into `data/outbox/`. It sends
+  nothing. Open the file in any mail app to read it.
+- **Terms and privacy texts are still missing.** The pages `/terms` and `/privacy` say so
+  until you write the texts. Checkout asks each customer to accept the terms.
+- **Stock goes down when an order is paid.** A cancelled payment changes nothing, and the
+  basket stays.
+
 ## The data file
 
-All data is in one file: `data/kettlebird.sqlite`. The store makes this file the first time
-it starts. To back up the store, stop it and copy this one file.
+All data is in one file: `data/kettlebird.sqlite`: products, photos, baskets, orders and
+settings. The store makes this file the first time it starts. To back up the store, stop
+it and copy this one file. The outbox folder holds only copies of the mails.
 
 Settings, if you need them:
 
 | Setting | What it does | Default |
 |:--|:--|:--|
 | `KETTLEBIRD_DATA` | The path of the data file | `data/kettlebird.sqlite` |
+| `KETTLEBIRD_OUTBOX` | The folder for the mails | `data/outbox` |
 | `PORT` | The port of the store | `3000` |
 
 For example: `PORT=8080 npm start`.
