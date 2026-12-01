@@ -3,6 +3,10 @@
 The store shows our teas, grouped by kind, and our teapots and cups. Each one
 has a photo, a short text, a price, and shows if we have it in stock.
 
+Visitors put teas, teapots and cups in a basket. In the basket they change the
+amount, take a product out, and see the total. A product that is out of stock
+cannot go in. There is no checkout yet.
+
 The store is one small program and one data file. It runs on this computer.
 
 ## Run the store
@@ -63,6 +67,15 @@ Copy that file to a safe place, for example a USB stick or a cloud folder.
   `user_version` holds the number of the last one.
 - **Sample data:** `seed/catalog.json` and `seed/photos/`. The store loads them
   only when it makes a new database.
+- **The basket** lives in the `basket` cookie in the visitor's browser
+  (`HttpOnly`, `SameSite=Lax`), so the database holds nothing for a visitor.
+  The cookie lasts 2 hours after the last change. A basket cookie that lasts
+  longer needs cookie consent in the EU (WP29 Opinion 04/2012). The cookie has only product ids and amounts: `4:2|11:1`. Prices and
+  stock come from the database on every request (`priceBasket` in
+  `src/basket.ts`). A line never counts more than the stock. A line that went
+  out of stock stays, but counts 0. The forms post to `/basket/add`,
+  `/basket/update` and `/basket/remove`, and the store refuses a post from
+  another site (`Sec-Fetch-Site`, `Origin`).
 
 ```sh
 npm install        # dev tools only: TypeScript, Playwright
@@ -75,7 +88,7 @@ npm run verify     # all three
 
 | Folder | What is in it |
 |:--|:--|
-| `src/` | The store: `server.ts` starts it, `app.ts` answers requests, `views/` makes the HTML. |
+| `src/` | The store: `server.ts` starts it, `app.ts` answers requests, `basket.ts` is the basket, `views/` makes the HTML. |
 | `migrations/` | The database schema, one SQL file for each change. |
 | `seed/` | The sample products and their photos. |
 | `public/` | The stylesheet and the icon. |

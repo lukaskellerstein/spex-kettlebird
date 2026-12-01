@@ -19,3 +19,17 @@ export function tempDir(files: Record<string, string> = {}): string {
   for (const [name, content] of Object.entries(files)) writeFileSync(join(dir, name), content);
   return dir;
 }
+
+/** The id of a seed product, by its slug. */
+export function productId(db: Database, slug: string): number {
+  const row = db.prepare('SELECT id FROM products WHERE slug = ?').get(slug) as
+    | { id: number }
+    | undefined;
+  if (!row) throw new Error(`No product "${slug}" in the test database.`);
+  return row.id;
+}
+
+/** Sets the stock of a product, as the back office will. */
+export function setStock(db: Database, slug: string, stock: number): void {
+  db.prepare('UPDATE products SET stock = ? WHERE slug = ?').run(stock, slug);
+}

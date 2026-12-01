@@ -49,8 +49,44 @@ main,
 }
 
 .site-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
   padding-top: 2rem;
   padding-bottom: 1rem;
+}
+
+.basket-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.5rem 1rem;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--card);
+  color: var(--ink);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.basket-link:hover,
+.basket-link:focus-visible,
+.basket-link[aria-current="page"] {
+  border-color: var(--leaf);
+  color: var(--leaf);
+}
+
+.basket-count {
+  min-width: 1.5rem;
+  padding: 0 0.4rem;
+  border-radius: 999px;
+  background: var(--leaf);
+  color: #fff;
+  font-size: 0.875rem;
+  line-height: 1.5rem;
+  text-align: center;
 }
 
 .brand {
@@ -112,6 +148,7 @@ main,
   display: flex;
   flex-direction: column;
   overflow: hidden;
+  scroll-margin-top: 1rem;
   border: 1px solid var(--line);
   border-radius: var(--radius);
   background: var(--card);
@@ -178,6 +215,202 @@ main,
 .stock.out {
   background: var(--out-soft);
   color: var(--out);
+}
+
+.product:target {
+  border-color: var(--leaf);
+  box-shadow: 0 0 0 2px var(--leaf);
+}
+
+.in-basket,
+.basket-limit {
+  margin: 0.75rem 0 0;
+  font-size: 0.95rem;
+}
+
+.basket-limit {
+  color: var(--muted);
+}
+
+.add-form {
+  margin-top: 0.75rem;
+}
+
+.button {
+  padding: 0.55rem 1.1rem;
+  border: 0;
+  border-radius: 999px;
+  background: var(--leaf);
+  color: #fff;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.button:hover {
+  background: #244a2e;
+}
+
+.button:focus-visible,
+.link-button:focus-visible {
+  outline: 3px solid var(--copper);
+  outline-offset: 2px;
+}
+
+.add-form .button {
+  width: 100%;
+}
+
+.button-small {
+  padding: 0.35rem 0.8rem;
+  font-size: 0.9rem;
+}
+
+.link-button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--out);
+  font: inherit;
+  font-size: 0.9rem;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+/* The basket page */
+
+.basket h1 {
+  margin: 0.5rem 0 1rem;
+  font: 700 1.8rem/1.2 Georgia, "Times New Roman", serif;
+}
+
+.basket-lines {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-top: 1px solid var(--line);
+}
+
+.basket-line {
+  display: grid;
+  grid-template-columns: 6rem 1fr auto auto auto;
+  grid-template-areas: "photo item amount sum remove";
+  align-items: center;
+  gap: 0.75rem 1.25rem;
+  padding: 1rem 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.basket-photo {
+  grid-area: photo;
+  display: block;
+  width: 6rem;
+  height: auto;
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+  border-radius: 8px;
+  background: var(--line);
+}
+
+.basket-line.is-out-of-stock .basket-photo {
+  filter: grayscale(0.7);
+  opacity: 0.7;
+}
+
+.basket-item {
+  grid-area: item;
+  min-width: 0;
+}
+
+.basket-name {
+  margin: 0;
+  font-size: 1.1rem;
+}
+
+.basket-name a {
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.basket-name a:hover {
+  text-decoration: underline;
+}
+
+.basket-each {
+  margin: 0.15rem 0 0;
+  color: var(--muted);
+}
+
+.basket-note {
+  margin: 0.35rem 0 0;
+  color: var(--out);
+  font-weight: 600;
+}
+
+.amount-form {
+  grid-area: amount;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.amount-form input {
+  width: 4.5rem;
+  padding: 0.35rem 0.5rem;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--card);
+  color: var(--ink);
+  font: inherit;
+}
+
+.basket-sum {
+  grid-area: sum;
+  min-width: 6rem;
+  margin: 0;
+  font-weight: 700;
+  text-align: right;
+}
+
+.remove-form {
+  grid-area: remove;
+}
+
+.basket-total {
+  display: flex;
+  align-items: baseline;
+  justify-content: flex-end;
+  gap: 1rem;
+  margin: 1.25rem 0 2rem;
+  font-size: 1.1rem;
+}
+
+.basket-total .price {
+  font-size: 1.5rem;
+}
+
+@media (max-width: 40rem) {
+  .basket-line {
+    grid-template-columns: 5rem 1fr auto;
+    grid-template-areas:
+      "photo item sum"
+      "amount amount remove";
+    gap: 0.75rem;
+  }
+
+  .basket-photo {
+    width: 5rem;
+    align-self: start;
+  }
+
+  .basket-sum {
+    align-self: start;
+    min-width: 0;
+  }
+
+  .remove-form {
+    justify-self: end;
+  }
 }
 
 .message {

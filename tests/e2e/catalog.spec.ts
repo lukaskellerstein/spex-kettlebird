@@ -1,24 +1,8 @@
-import { test as base, expect } from '@playwright/test';
+import { expect, test } from './fixtures.ts';
 
 // The store front, as a visitor sees it. The store runs with the seed products.
 
 const GROUPS = ['Green tea', 'Black tea', 'Oolong tea', 'Herbal tea', 'Teapots and cups'];
-
-/** Every test fails if the browser logs an error or a warning (a CSP block, a broken photo). */
-const test = base.extend<{ consoleProblems: string[] }>({
-  consoleProblems: [
-    async ({ page }, use) => {
-      const problems: string[] = [];
-      page.on('console', (message) => {
-        if (['error', 'warning'].includes(message.type())) problems.push(message.text());
-      });
-      page.on('pageerror', (error) => problems.push(error.message));
-      await use(problems);
-      expect(problems, 'browser console errors and warnings').toEqual([]);
-    },
-    { auto: true },
-  ],
-});
 
 test.beforeEach(async ({ page }) => {
   await page.goto('/');
