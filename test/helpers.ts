@@ -146,7 +146,7 @@ export const ADMIN_PASSWORD = "correct horse battery";
 
 /** A user who is logged in to the back office, and the CSRF token for forms. */
 export async function loggedIn(t: ReturnType<typeof makeTestApp>): Promise<{ c: Client; csrf: string }> {
-  createUser(t.db, { email: "Mia@Kettlebird.test", name: "Mia", password: ADMIN_PASSWORD }, new Date());
+  await createUser(t.db, { email: "Mia@Kettlebird.test", name: "Mia", password: ADMIN_PASSWORD }, new Date());
   const c = t.client();
   const res = await c.post("/admin/login", { email: "mia@kettlebird.test", password: ADMIN_PASSWORD });
   if (res.status !== 303) throw new Error(`login failed: ${res.status}`);

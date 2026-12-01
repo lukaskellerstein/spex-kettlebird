@@ -1,6 +1,17 @@
 import type { AppRouter } from "../app.ts";
 import type { Ctx } from "../context.ts";
-import { changePassword, getSession, listUsers, login, LoginLimiter, logout, SESSION_COOKIE, SESSION_DAYS, MIN_PASSWORD_LENGTH } from "../auth.ts";
+import {
+  changePassword,
+  getSession,
+  listUsers,
+  login,
+  LoginLimiter,
+  logout,
+  passwordChecksBusy,
+  SESSION_COOKIE,
+  SESSION_DAYS,
+  MIN_PASSWORD_LENGTH,
+} from "../auth.ts";
 import { html } from "../lib/html.ts";
 import { formString, htmlResponse, readForm, redirect, serializeCookie } from "../lib/http.ts";
 import { adminPage, csrfField } from "../views/layout.ts";
@@ -40,9 +51,14 @@ export function registerAuthRoutes(router: AppRouter): void {
       ctx.deps.log.warn(`Too many failed logins from ${ctx.ip}`);
       return loginPage(ctx, { email, error: "Too many failed tries. Please wait 15 minutes.", status: 429 });
     }
-    const result = typeof password === "string" ? login(ctx.deps.db, email, password, now) : null;
+    if (passwordChecksBusy()) {
+      ctx.deps.log.warn(`Login refused, too many password checks wait (from ${ctx.ip})`);
+      return loginPage(ctx, { email, error: "Too many logins at the same time. Please try again in a minute.", status: 503 });
+    }
+    // Count the try now. The password check is slow, and tries that run at the same time must all count.
+    limiter.fail(ctx.ip, now.getTime());
+    const result = typeof password === "string" ? await login(ctx.deps.db, email, password, now) : null;
     if (!result) {
-      limiter.fail(ctx.ip, now.getTime());
       ctx.deps.log.warn(`Failed login for "${email}" from ${ctx.ip}`);
       return loginPage(ctx, { email, error: "The email or the password is wrong.", status: 401 });
     }
@@ -98,11 +114,11 @@ export function registerAuthRoutes(router: AppRouter): void {
 
   router.post(
     "/admin/account/password",
-    guarded((ctx, _p, form) => {
+    guarded(async (ctx, _p, form) => {
       const current = String(form!.get("current") ?? "");
       const next = String(form!.get("next") ?? "");
       if (next !== String(form!.get("repeat") ?? "")) return accountPage(ctx, { error: "The two new passwords are not the same." }, 422);
-      const problem = changePassword(ctx.deps.db, ctx.admin.userId, current, next);
+      const problem = await changePassword(ctx.deps.db, ctx.admin.userId, current, next);
       if (problem) return accountPage(ctx, { error: problem }, 422);
       return redirect("/admin/account?msg=changed");
     }),

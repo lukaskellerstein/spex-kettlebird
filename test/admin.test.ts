@@ -1,18 +1,56 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { addProduct, ADMIN_PASSWORD, loggedIn, makeTestApp } from "./helpers.ts";
-import { createUser, hashPassword, setPassword, verifyPassword } from "../src/auth.ts";
+import { createUser, Gate, hashPassword, setPassword, verifyPassword } from "../src/auth.ts";
 import { getOrder } from "../src/orders.ts";
 import { flushOutbox } from "../src/email/outbox.ts";
 
 const PASSWORD = ADMIN_PASSWORD;
 
-test("passwords are hashed with scrypt and checked", () => {
-  const h = hashPassword("tea-for-two-please");
+test("passwords are hashed with scrypt and checked", async () => {
+  const h = await hashPassword("tea-for-two-please");
   assert.match(h, /^scrypt\$/);
-  assert.ok(verifyPassword("tea-for-two-please", h));
-  assert.ok(!verifyPassword("tea-for-three", h));
-  assert.ok(!verifyPassword("x", "garbage"));
+  assert.ok(await verifyPassword("tea-for-two-please", h));
+  assert.ok(!(await verifyPassword("tea-for-three", h)));
+  assert.ok(!(await verifyPassword("x", "garbage")));
+});
+
+test("a password check does not stop the server meanwhile", async () => {
+  const h = await hashPassword("tea-for-two-please");
+  let ticks = 0;
+  const timer = setInterval(() => ticks++, 1);
+  try {
+    assert.ok(await verifyPassword("tea-for-two-please", h));
+  } finally {
+    clearInterval(timer);
+  }
+  assert.ok(ticks > 0, "timers ran while scrypt worked");
+});
+
+test("the gate runs a few jobs at once and says when the line is full", async () => {
+  const gate = new Gate(2, 1);
+  let running = 0;
+  let most = 0;
+  const finish: (() => void)[] = [];
+  const job = () =>
+    gate.run(async () => {
+      running++;
+      most = Math.max(most, running);
+      await new Promise<void>((resolve) => finish.push(resolve));
+      running--;
+    });
+  const jobs = [job(), job()];
+  assert.equal(gate.full, false, "two run, nobody waits");
+  jobs.push(job());
+  assert.equal(gate.full, true, "two run, one waits");
+  // Finish the jobs one by one. The third one starts when the first one ends.
+  for (let i = 0; i < 3; i++) {
+    while (finish.length === 0) await new Promise((r) => setImmediate(r));
+    finish.shift()!();
+  }
+  await Promise.all(jobs);
+  assert.equal(most, 2);
+  assert.equal(gate.full, false);
 });
 
 test("back office pages need a login", async () => {
@@ -28,7 +66,7 @@ test("back office pages need a login", async () => {
 
 test("wrong password fails; right one logs in and returns to the page", async () => {
   const t = makeTestApp();
-  createUser(t.db, { email: "mia@kettlebird.test", name: "Mia", password: PASSWORD }, new Date());
+  await createUser(t.db, { email: "mia@kettlebird.test", name: "Mia", password: PASSWORD }, new Date());
   const c = t.client();
   const bad = await c.post("/admin/login", { email: "mia@kettlebird.test", password: "nope nope nope" });
   assert.equal(bad.status, 401);
@@ -61,7 +99,7 @@ test("a back office form without the CSRF token is refused", async () => {
 
 test("too many failed logins from one address are blocked", async () => {
   const t = makeTestApp();
-  createUser(t.db, { email: "mia@kettlebird.test", name: "Mia", password: PASSWORD }, new Date());
+  await createUser(t.db, { email: "mia@kettlebird.test", name: "Mia", password: PASSWORD }, new Date());
   const c = t.client();
   for (let i = 0; i < 8; i++) await c.post("/admin/login", { email: "mia@kettlebird.test", password: `guess-${i}-guess` });
   const blocked = await c.post("/admin/login", { email: "mia@kettlebird.test", password: PASSWORD });
@@ -69,6 +107,35 @@ test("too many failed logins from one address are blocked", async () => {
   const other = t.client();
   other.ip = "10.0.0.99";
   assert.equal((await other.post("/admin/login", { email: "mia@kettlebird.test", password: PASSWORD })).status, 303);
+});
+
+test("failed logins that run at the same time all count", async () => {
+  const t = makeTestApp();
+  await createUser(t.db, { email: "mia@kettlebird.test", name: "Mia", password: PASSWORD }, new Date());
+  const c = t.client();
+  const tries = Array.from({ length: 12 }, (_, i) => c.post("/admin/login", { email: "mia@kettlebird.test", password: `guess-${i}-guess` }));
+  const statuses = (await Promise.all(tries)).map((r) => r.status);
+  assert.equal(statuses.filter((s) => s === 401).length, 8);
+  assert.equal(statuses.filter((s) => s === 429).length, 4);
+});
+
+test("too many logins at the same time: the rest must try again later", async () => {
+  const t = makeTestApp();
+  await createUser(t.db, { email: "mia@kettlebird.test", name: "Mia", password: PASSWORD }, new Date());
+  // 2 checks run and 20 wait. Each try comes from its own address, so the per-address limit does not stop it.
+  const tries = Array.from({ length: 23 }, (_, i) => {
+    const c = t.client();
+    c.ip = `10.0.1.${i}`;
+    return c.post("/admin/login", { email: "mia@kettlebird.test", password: `guess-${i}-guess` });
+  });
+  const responses = await Promise.all(tries);
+  const statuses = responses.map((r) => r.status);
+  assert.equal(statuses.filter((s) => s === 401).length, 22);
+  const busy = responses.find((r) => r.status === 503)!;
+  assert.match(await busy.text(), /Too many logins at the same time/);
+
+  const c = t.client();
+  assert.equal((await c.post("/admin/login", { email: "mia@kettlebird.test", password: PASSWORD })).status, 303, "free again");
 });
 
 test("change password, and a reset logs out every session", async () => {
@@ -81,7 +148,7 @@ test("change password, and a reset logs out every session", async () => {
   const ok = await c.post("/admin/account/password", { _csrf: csrf, current: PASSWORD, next: "new-password-1", repeat: "new-password-1" });
   assert.equal(ok.status, 303);
 
-  assert.ok(setPassword(t.db, "mia@kettlebird.test", "reset-by-cli-1"));
+  assert.ok(await setPassword(t.db, "mia@kettlebird.test", "reset-by-cli-1"));
   assert.equal((await c.get("/admin")).status, 303, "the old session is gone");
 });
 

@@ -68,7 +68,7 @@ async function addUser(db: Db, args: string[]): Promise<void> {
   const name = args[1] ?? (await ask("Name: "));
   if (!email.includes("@") || !name) throw new Error("Please give an email and a name.");
   const password = await askNewPassword();
-  const user = createUser(db, { email, name, password }, new Date());
+  const user = await createUser(db, { email, name, password }, new Date());
   console.log(`Done. ${user.name} <${user.email}> can now log in at /admin.`);
   console.log(`People who can log in: ${listUsers(db).map((u) => u.email).join(", ")}`);
 }
@@ -77,7 +77,7 @@ async function resetPassword(db: Db, args: string[]): Promise<void> {
   const email = (args[0] ?? (await ask("Email: "))).toLowerCase();
   if (!listUsers(db).some((u) => u.email === email)) throw new Error(`Nobody with the email ${email} can log in.`);
   const password = await askNewPassword();
-  if (!setPassword(db, email, password)) throw new Error(`Nobody with the email ${email} can log in.`);
+  if (!(await setPassword(db, email, password))) throw new Error(`Nobody with the email ${email} can log in.`);
   console.log(`Done. The new password works now. ${email} is logged out everywhere.`);
 }
 
