@@ -34,6 +34,13 @@ function messages(opts: PageOpts): SafeHtml {
   }`;
 }
 
+/** The customer paid but never saw the thank-you page. Now their basket changed, so tell them why. */
+function placedNotice(ctx: Ctx): SafeHtml {
+  const o = ctx.placedOrder;
+  if (!o) return html``;
+  return html`<p class="notice" role="status">Thank you! Your order ${o.number} is placed, so its items are no longer in your basket. <a href="/order/${o.token}">See your order</a></p>`;
+}
+
 export function storePage(ctx: Ctx, opts: PageOpts): SafeHtml {
   const { config } = ctx.deps;
   const count = basketItemCount(ctx);
@@ -47,6 +54,7 @@ ${config.payment.provider === "fake" ? html`<div class="test-banner">Test mode: 
   <a class="basket-link" href="/basket">Basket${count > 0 ? html` <span class="count">${count}</span>` : ""}</a>
 </header>
 <main>
+${placedNotice(ctx)}
 ${messages(opts)}
 ${opts.body}
 </main>

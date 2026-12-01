@@ -7,6 +7,7 @@ import { errorPage } from "./views/layout.ts";
 import { errorInfo } from "./log.ts";
 import { registerStoreRoutes } from "./store/routes.ts";
 import { registerAdminRoutes } from "./admin/routes.ts";
+import { settleLastOrder } from "./store/ownOrder.ts";
 
 export type Handler = (ctx: Ctx, params: Record<string, string>) => Response | Promise<Response>;
 export type AppRouter = Router<Ctx>;
@@ -59,6 +60,9 @@ export function createApp(deps: Deps): App {
     const found = router.match(req.method, url.pathname);
     if (found === null) throw new HttpError(404, "Page not found.");
     if (found === "method-not-allowed") throw new HttpError(405, "Method not allowed.");
+    // The customer can pay and close the tab before the thank-you page. Every page that
+    // shows or changes the basket checks first if the last checkout is placed.
+    if (usesBasket(url.pathname)) settleLastOrder(ctx);
     return await found.handler(ctx, found.params);
   }
 
@@ -73,6 +77,7 @@ export function createApp(deps: Deps): App {
         deps,
         setCookies: [],
         admin: null,
+        placedOrder: null,
       };
       let res: Response;
       try {
@@ -88,6 +93,14 @@ export function createApp(deps: Deps): App {
       return finish(res, ctx, deps);
     },
   };
+}
+
+/**
+ * Store pages and basket forms. Not the back office, webhooks, or photos.
+ * Not an order's own pages: the thank-you page empties the basket itself.
+ */
+function usesBasket(path: string): boolean {
+  return !/^\/(admin|webhooks|images|order)(\/|$)/.test(path);
 }
 
 function isSameOrigin(req: Request, baseOrigin: string): boolean {

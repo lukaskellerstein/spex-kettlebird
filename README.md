@@ -179,6 +179,10 @@ order. The store never empties it on its own:
 - If the customer leaves the payment page with the Back button, the held items
   are still theirs. When they press **Go to payment** again, the old payment
   page stops working, and the new order takes its place.
+- When the customer pays, the ordered items leave the basket. This also works
+  if they close the tab before the "Thank you" page: on their next visit, the
+  store sees the paid order, takes its items out of the basket, and says so.
+  Items they added after the checkout stay.
 
 A basket lives in one browser. It does not follow the customer from their
 laptop to their phone.

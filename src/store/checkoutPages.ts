@@ -18,9 +18,18 @@ import { refreshPayment } from "../payments/sync.ts";
 import { errorInfo } from "../log.ts";
 import { legalPage } from "../legal.ts";
 import { money, storePage, vatLine } from "../views/layout.ts";
-import { quoteBasket, readBasket, writeBasket, type Quote } from "./basket.ts";
+import { quoteBasket, readBasket, type Quote } from "./basket.ts";
 import { freeShippingHint, totalsRows } from "./basketPages.ts";
-import { abandonPayment, forgetOrder, heldOrder, heldStock, isPlaced, ORDER_COOKIE, placedOrder, rememberOrder } from "./ownOrder.ts";
+import {
+  abandonPayment,
+  forgetOrder,
+  heldOrder,
+  isPlaced,
+  isRememberedOrder,
+  orderedQuantities,
+  rememberOrder,
+  takeOrderFromBasket,
+} from "./ownOrder.ts";
 
 const EMPTY: Customer = {
   name: "",
@@ -105,10 +114,18 @@ ${summary(ctx, q)}
   );
 }
 
+/**
+ * The last checkout is placed, and this request just took it out of the basket (see settleLastOrder).
+ * The customer is in an old checkout tab, or came Back to it. Show them the order, not a second checkout.
+ */
+function justPlaced(ctx: Ctx): Response | null {
+  return ctx.placedOrder ? redirect(`/order/${ctx.placedOrder.token}?from=payment`) : null;
+}
+
 function showCheckout(ctx: Ctx): Response {
-  const placed = placedOrder(ctx);
-  if (placed) return redirect(`/order/${placed.token}?from=payment`);
-  const q = quoteBasket(ctx.deps.db, readBasket(ctx), heldStock(heldOrder(ctx)));
+  const placed = justPlaced(ctx);
+  if (placed) return placed;
+  const q = quoteBasket(ctx.deps.db, readBasket(ctx), orderedQuantities(heldOrder(ctx)));
   if (!q.canOrder || q.changes.length > 0) return redirect("/basket");
   return checkoutPage(ctx, q, EMPTY, {});
 }
@@ -126,11 +143,11 @@ async function submitCheckout(ctx: Ctx): Promise<Response> {
     city: formString(form, "city"),
     note: formString(form, "note"),
   };
-  const placed = placedOrder(ctx);
-  if (placed) return redirect(`/order/${placed.token}?from=payment`);
+  const placed = justPlaced(ctx);
+  if (placed) return placed;
   const items = readBasket(ctx);
   const previous = heldOrder(ctx);
-  const q = quoteBasket(deps.db, items, heldStock(previous));
+  const q = quoteBasket(deps.db, items, orderedQuantities(previous));
   if (!q.canOrder || q.changes.length > 0) return redirect("/basket");
   const errors = checkCustomer(customer);
   if (Object.keys(errors).length > 0) return checkoutPage(ctx, q, customer, errors, 422);
@@ -214,11 +231,9 @@ async function orderPage(ctx: Ctx, token: string): Promise<Response> {
   if (fromPayment) {
     // The webhook can be a little late. Ask the payment service now.
     order = await refreshPayment(ctx.deps, order);
-    if (isPlaced(order)) {
-      // The order is placed. Now the basket can go.
-      writeBasket(ctx, []);
-      forgetOrder(ctx);
-    }
+    // The order is placed. Now its items leave the basket. An old order's link from the
+    // browser history must not touch the basket, so only the last checkout counts.
+    if (isPlaced(order) && isRememberedOrder(ctx, order)) takeOrderFromBasket(ctx, order);
   }
   const o = order;
   const body = html`<h1>Order ${o.number}</h1>
@@ -258,7 +273,7 @@ async function cancelFromPayment(ctx: Ctx, token: string): Promise<Response> {
   // Maybe they paid after all, in another tab. Then the order is placed, and the basket can go.
   const now = await abandonPayment(deps, order);
   if (isPlaced(now)) return redirect(`/order/${token}?from=payment`);
-  if (ctx.cookies.get(ORDER_COOKIE) === token) forgetOrder(ctx);
+  if (isRememberedOrder(ctx, now)) forgetOrder(ctx);
   return redirect("/basket?msg=cancelled");
 }
 

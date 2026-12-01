@@ -5,7 +5,7 @@ import { html, type SafeHtml } from "../lib/html.ts";
 import { formString, htmlResponse, readForm, redirect } from "../lib/http.ts";
 import { money, storePage, vatLine } from "../views/layout.ts";
 import { addToBasket, MAX_QUANTITY, quoteBasket, readBasket, setQuantity, writeBasket, type BasketLine, type Quote } from "./basket.ts";
-import { heldOrder, heldStock } from "./ownOrder.ts";
+import { heldOrder, orderedQuantities } from "./ownOrder.ts";
 
 const MESSAGES: Record<string, string> = {
   added: "Added to your basket.",
@@ -51,7 +51,7 @@ function basketRow(ctx: Ctx, l: BasketLine): SafeHtml {
 
 function basketPage(ctx: Ctx): Response {
   const items = readBasket(ctx);
-  const q = quoteBasket(ctx.deps.db, items, heldStock(heldOrder(ctx)));
+  const q = quoteBasket(ctx.deps.db, items, orderedQuantities(heldOrder(ctx)));
   // Only items that are gone for good leave the basket. Everything else waits for the customer.
   if (q.changes.length > 0) writeBasket(ctx, q.items);
   const notice = MESSAGES[ctx.url.searchParams.get("msg") ?? ""] ?? null;
@@ -94,7 +94,7 @@ async function addItem(ctx: Ctx): Promise<Response> {
   if (variantId === null) return redirect("/basket");
   const v = getVariants(ctx.deps.db, [variantId]).get(variantId);
   // What the customer's own unpaid order holds is theirs, so they can add it again.
-  const available = v ? v.stock + (heldStock(heldOrder(ctx)).get(variantId) ?? 0) : 0;
+  const available = v ? v.stock + (orderedQuantities(heldOrder(ctx)).get(variantId) ?? 0) : 0;
   if (!v || v.hidden || available <= 0) {
     return htmlResponse(
       storePage(ctx, {

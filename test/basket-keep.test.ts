@@ -138,10 +138,12 @@ test("paid in another tab, then checkout again: no second order", async () => {
   t2.fake.pay(order.ref);
   await refreshPayment(t2.deps, getOrderByToken(t2.db, order.token)!); // As a webhook does.
   assert.equal(getOrderByToken(t2.db, order.token)!.status, "paid");
+  // Back to the old checkout tab: it shows the order, and its items leave the basket.
   assert.equal((await c2.get("/checkout")).headers.get("location"), `/order/${order.token}?from=payment`);
-  assert.equal((await c2.post("/checkout", CUSTOMER)).headers.get("location"), `/order/${order.token}?from=payment`);
-  await c2.page(`/order/${order.token}?from=payment`);
-  assert.equal(c2.cookies.get("kb_basket"), undefined, "the thank-you page empties the basket");
+  assert.equal(c2.cookies.get("kb_basket"), undefined);
+  assert.equal(c2.cookies.get("kb_order"), undefined);
+  assert.equal((await c2.post("/checkout", CUSTOMER)).headers.get("location"), "/basket", "nothing left to order");
+  assert.match(await c2.page(`/order/${order.token}?from=payment`), /Thank you! We have your order/);
   assert.equal(orderCount(t2), 1);
 });
 
@@ -202,4 +204,100 @@ test("a size we deleted leaves the basket, with a message", async () => {
   const page = await c.page("/basket");
   assert.match(page, /An item is no longer sold, so we took it out/);
   assert.equal(c.cookies.get("kb_basket"), `${cup.variantIds[0]}:1`);
+});
+
+// The customer pays, and closes the tab before the payment service sends them back.
+
+/** The payment service has the money, and its webhook told the store. */
+async function paidByWebhook(t: T, order: { ref: string; token: string }): Promise<void> {
+  t.fake.pay(order.ref);
+  await refreshPayment(t.deps, getOrderByToken(t.db, order.token)!);
+  assert.equal(getOrderByToken(t.db, order.token)!.status, "paid");
+}
+
+test("paid, but the tab closed before the thank-you page: days later the order leaves the basket", async () => {
+  const t = makeTestApp();
+  const [sencha, assam, rooibos] = threeTeas(t, 5);
+  const ana = t.client();
+  await ana.post("/basket/add", { variant: sencha!, quantity: 1 });
+  await ana.post("/basket/add", { variant: assam!, quantity: 2 });
+  const res = await ana.post("/checkout", CUSTOMER);
+  assert.match(res.headers.getSetCookie().join("\n"), /kb_order=[^;]+; Path=\/; Max-Age=2592000;/, "it lasts as long as the basket");
+  const ref = res.headers.get("location")!.split("/fake-pay/")[1]!;
+  const order = { ref, token: t.fake.payments.get(ref)!.request.successUrl.split("/order/")[1]!.split("?")[0]! };
+  await paidByWebhook(t, order);
+
+  t.advanceMinutes(3 * 24 * 60);
+  await expireOrders(t.deps);
+  const home = await ana.page("/");
+  assert.match(home, /Your order KB-\d+ is placed, so its items are no longer in your basket/);
+  assert.match(home, new RegExp(`href="/order/${order.token}"`));
+  assert.doesNotMatch(home, /class="count"/, "the header shows an empty basket");
+  assert.equal(ana.cookies.get("kb_basket"), undefined);
+  assert.equal(ana.cookies.get("kb_order"), undefined);
+  assert.doesNotMatch(await ana.page("/basket"), /is placed/, "the message shows once");
+  assert.equal((await ana.post("/checkout", CUSTOMER)).headers.get("location"), "/basket");
+  assert.equal(orderCount(t), 1, "no second order");
+
+  // Bob's first step after he paid is to add another tea. His paid tea leaves first.
+  const bob = t.client();
+  await bob.post("/basket/add", { variant: sencha!, quantity: 1 });
+  await paidByWebhook(t, await startCheckout(t, bob));
+  await bob.post("/basket/add", { variant: rooibos!, quantity: 1 });
+  assert.equal(bob.cookies.get("kb_basket"), `${rooibos}:1`);
+  assert.equal(bob.cookies.get("kb_order"), undefined);
+});
+
+test("what the customer added after the checkout stays in the basket", async () => {
+  const t = makeTestApp();
+  const [sencha, assam] = threeTeas(t, 5);
+  const c = t.client();
+  await c.post("/basket/add", { variant: sencha!, quantity: 1 });
+  const order = await startCheckout(t, c);
+
+  // Back from the payment page: one more Sencha, and an Assam. Then they pay in the old tab.
+  await c.post("/basket/add", { variant: sencha!, quantity: 1 });
+  await c.post("/basket/add", { variant: assam!, quantity: 1 });
+  assert.equal(c.cookies.get("kb_basket"), `${sencha}:2,${assam}:1`);
+  await paidByWebhook(t, order);
+
+  const basket = await c.page("/basket");
+  assert.match(basket, /is placed, so its items are no longer in your basket/);
+  assert.equal(c.cookies.get("kb_basket"), `${sencha}:1,${assam}:1`);
+  assert.match(basket, /href="\/checkout"/, "the rest can be ordered");
+  await startCheckout(t, c);
+  assert.equal(orderCount(t), 2);
+});
+
+test("an order that expired unpaid: the store forgets it, and the basket stays", async () => {
+  const t = makeTestApp();
+  const [tea] = threeTeas(t, 5);
+  const c = t.client();
+  await c.post("/basket/add", { variant: tea!, quantity: 2 });
+  await startCheckout(t, c);
+  t.advanceMinutes(t.deps.config.orderHoldMinutes + 1);
+  await expireOrders(t.deps);
+
+  const home = await c.page("/");
+  assert.doesNotMatch(home, /is placed/);
+  assert.equal(c.cookies.get("kb_order"), undefined);
+  assert.equal(c.cookies.get("kb_basket"), `${tea}:2`);
+  await startCheckout(t, c);
+});
+
+test("an old order's thank-you link does not touch the basket", async () => {
+  const t = makeTestApp();
+  const [sencha, assam] = threeTeas(t, 5);
+  const c = t.client();
+  await c.post("/basket/add", { variant: sencha!, quantity: 1 });
+  const first = await startCheckout(t, c);
+  await c.post(`/fake-pay/${first.ref}/pay`);
+  await c.page(`/order/${first.token}?from=payment`);
+  assert.equal(c.cookies.get("kb_basket"), undefined);
+
+  // A week later, a new basket. The old link comes back from the browser history.
+  await c.post("/basket/add", { variant: sencha!, quantity: 1 });
+  await c.post("/basket/add", { variant: assam!, quantity: 1 });
+  await c.page(`/order/${first.token}?from=payment`);
+  assert.equal(c.cookies.get("kb_basket"), `${sencha}:1,${assam}:1`);
 });

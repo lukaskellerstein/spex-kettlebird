@@ -13,6 +13,8 @@ import { getShipping, shippingFor } from "../settings.ts";
 export const BASKET_COOKIE = "kb_basket";
 export const MAX_LINES = 30;
 export const MAX_QUANTITY = 99;
+/** The basket cookie lasts 30 days after the last change. */
+export const BASKET_MAX_AGE_SECONDS = 60 * 60 * 24 * 30;
 
 export type BasketItem = { variantId: number; quantity: number };
 
@@ -46,7 +48,7 @@ export function writeBasket(ctx: Ctx, items: BasketItem[]): void {
   if (items.length === 0) {
     ctx.setCookies.push(serializeCookie(BASKET_COOKIE, "", { maxAgeSeconds: 0, secure }));
   } else {
-    ctx.setCookies.push(serializeCookie(BASKET_COOKIE, serializeBasket(items), { maxAgeSeconds: 60 * 60 * 24 * 30, secure }));
+    ctx.setCookies.push(serializeCookie(BASKET_COOKIE, serializeBasket(items), { maxAgeSeconds: BASKET_MAX_AGE_SECONDS, secure }));
   }
   // Later reads in the same request see the new basket.
   ctx.cookies.set(BASKET_COOKIE, serializeBasket(items));

@@ -3,6 +3,7 @@ import type { Db } from "./db.ts";
 import type { Logger } from "./log.ts";
 import type { PaymentProvider } from "./payments/types.ts";
 import type { MailSender } from "./email/transport.ts";
+import type { Order } from "./orders.ts";
 
 /** Everything the app needs from outside. Tests pass in fakes. */
 export type Deps = {
@@ -32,4 +33,6 @@ export type Ctx = {
   /** Set-Cookie values to add to the response. */
   setCookies: string[];
   admin: AdminSession | null;
+  /** The customer's last checkout, which this request found placed and took out of the basket. The page says so. */
+  placedOrder: Order | null;
 };
