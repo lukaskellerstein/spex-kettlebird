@@ -1,27 +1,11 @@
-import { test as base, expect } from '@playwright/test';
 import { KINDS } from '../src/catalog.ts';
 import { paths } from '../src/config.ts';
 import { formatPrice } from '../src/money.ts';
 import { loadSeed } from '../src/seed.ts';
+import { expect, test } from './fixtures.ts';
 
 // The server runs on a new in-memory store, so it holds exactly the sample catalog.
 const items = loadSeed(paths.seed);
-
-/** Fails a test on any browser console error, for example a CSP block. */
-const test = base.extend<{ consoleErrors: string[] }>({
-  consoleErrors: [
-    async ({ page }, use) => {
-      const errors: string[] = [];
-      page.on('console', (message) => {
-        if (message.type() === 'error') errors.push(message.text());
-      });
-      page.on('pageerror', (error) => errors.push(error.message));
-      await use(errors);
-      expect(errors, 'browser console errors').toEqual([]);
-    },
-    { auto: true },
-  ],
-});
 
 test.beforeEach(async ({ page }) => {
   await page.goto('/');

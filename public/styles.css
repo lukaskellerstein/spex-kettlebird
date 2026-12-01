@@ -26,8 +26,28 @@ a {
 }
 
 .site-header {
-  padding: 2.5rem 1.25rem 1rem;
+  padding: 1rem 1.25rem;
   text-align: center;
+}
+
+.basket-bar {
+  margin: 0 0 0.75rem;
+  text-align: right;
+}
+
+.basket-link {
+  display: inline-block;
+  padding: 0.35rem 0.9rem;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--card);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.basket-link:hover,
+.basket-link:focus-visible {
+  border-color: var(--accent);
 }
 
 .site-header h1 {
@@ -170,4 +190,226 @@ main {
 
 .not-found {
   padding-top: 4rem;
+}
+
+button {
+  padding: 0.45rem 1rem;
+  border: 1px solid var(--accent);
+  border-radius: 999px;
+  background: var(--accent);
+  color: #fff;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+button:hover,
+button:focus-visible {
+  border-color: var(--ink);
+  background: var(--ink);
+}
+
+button.quiet {
+  padding: 0.45rem 0.25rem;
+  border-color: transparent;
+  background: none;
+  color: var(--accent);
+  font-weight: normal;
+  text-decoration: underline;
+}
+
+button.quiet:hover,
+button.quiet:focus-visible {
+  color: var(--ink);
+}
+
+/* Add to basket, on a product card */
+
+.product {
+  scroll-margin-top: 1rem;
+}
+
+.add {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.5rem 1rem;
+  padding: 0 1rem 1rem;
+}
+
+.add form {
+  margin: 0;
+}
+
+.in-basket {
+  margin-right: auto;
+  color: var(--in-stock);
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+.all-in {
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+/* The basket page */
+
+.site-header.small {
+  max-width: 48rem;
+  margin: 0 auto;
+  text-align: left;
+}
+
+.brand {
+  margin: 0;
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: 1.5rem;
+}
+
+.brand a {
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.basket {
+  max-width: 48rem;
+}
+
+.basket h1 {
+  margin: 1rem 0;
+  font-family: Georgia, "Times New Roman", serif;
+  font-weight: normal;
+  font-size: 2rem;
+}
+
+.lines {
+  margin: 0;
+  padding: 0;
+  border-top: 1px solid var(--line);
+  list-style: none;
+}
+
+.line {
+  display: grid;
+  grid-template-columns: 4.5rem 1fr auto;
+  grid-template-areas:
+    "photo main   total"
+    "photo amount remove";
+  align-items: center;
+  gap: 0.5rem 1rem;
+  padding: 1rem 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.line img {
+  grid-area: photo;
+  align-self: start;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 1;
+  border-radius: 0.5rem;
+  background: var(--line);
+}
+
+.line-main {
+  grid-area: main;
+}
+
+.line h2 {
+  margin: 0;
+  font-size: 1.1rem;
+}
+
+.unit-price,
+.line-note {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.line-note {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.amount {
+  grid-area: amount;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.5rem;
+  margin: 0;
+}
+
+/* On a phone the label sits above the box, so the box and the button fit in one row. */
+.amount label {
+  flex-basis: 100%;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.amount input {
+  width: 4.5rem;
+  padding: 0.4rem 0.5rem;
+  border: 1px solid var(--line);
+  border-radius: 0.4rem;
+  font: inherit;
+}
+
+.line-total {
+  grid-area: total;
+  margin: 0;
+  font-weight: 600;
+  text-align: right;
+}
+
+.remove {
+  grid-area: remove;
+  align-self: end;
+  margin: 0;
+  text-align: right;
+}
+
+.line.out-of-stock img {
+  opacity: 0.5;
+  filter: grayscale(0.6);
+}
+
+.total {
+  display: flex;
+  justify-content: space-between;
+  margin: 1.25rem 0 0.25rem;
+  font-size: 1.25rem;
+}
+
+.total-note {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.9rem;
+  text-align: right;
+}
+
+.basket .empty {
+  text-align: left;
+}
+
+.back {
+  margin-top: 2rem;
+}
+
+@media (min-width: 40rem) {
+  .line {
+    grid-template-columns: 5rem 1fr auto 7rem auto;
+    grid-template-areas: "photo main amount total remove";
+  }
+
+  .amount label {
+    flex-basis: auto;
+  }
+
+  .remove {
+    align-self: center;
+  }
 }

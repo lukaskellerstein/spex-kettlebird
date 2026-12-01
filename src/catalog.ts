@@ -43,6 +43,16 @@ export function listProducts(db: DatabaseSync): Product[] {
     .all() as Product[];
 }
 
+export function getProduct(db: DatabaseSync, id: number): Product | undefined {
+  return db
+    .prepare(
+      `SELECT id, kind, name, description, price_cents AS priceCents, stock, photo
+         FROM products
+        WHERE id = ?`,
+    )
+    .get(id) as Product | undefined;
+}
+
 export function isInStock(product: Product): boolean {
   return product.stock > 0;
 }

@@ -3,6 +3,15 @@
 The store shows our teas, and our teapots and cups, grouped by kind. Each item
 has a photo, a short text, a price, and if we have it in stock.
 
+Visitors put items in a basket, change the amounts, and see the total. An item
+that is out of stock cannot go in. The basket stays in the visitor's browser
+for 2 hours after the last change. We do not see it, and it is not in the data
+file.
+
+The 2 hours are on purpose. EU rules let a basket cookie skip the cookie
+consent step only if it lasts no more than a couple of hours. The store has no
+consent step. Do not make it longer before the store has one.
+
 The store is one small program and one data file. Nothing else needs to run.
 
 ## What you need
@@ -81,6 +90,9 @@ npm run check      # type check, unit tests, browser tests
 - `src/server.ts` starts the store. `src/app.ts` answers the requests.
 - `src/db.ts` holds the schema. Add a new step to `MIGRATIONS`. Never change
   a step that has shipped.
+- `src/basket.ts` is the basket. It lives in a cookie with product ids and
+  amounts only; prices and stock always come from the database. The forms
+  post to `/basket/add`, `/basket/set` and `/basket/remove`.
 - `seed/catalog.json` is the sample catalog for a new data file. The photos
   are in `public/photos/`.
 - Prices are in Czech koruna, stored as whole haléř: 18900 is 189 Kč. The
