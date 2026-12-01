@@ -3,6 +3,7 @@
 The online store of Kettlebird, a small family tea business. Today it shows
 the catalog: our teas, grouped by kind, and our teapots and cups. Each product
 has a photo, a short text, a price in Czech crowns, and if it is in stock.
+Visitors can put products in a basket.
 
 The store runs on this computer. It is one program and one data file.
 
@@ -39,10 +40,32 @@ products. It tells you so.
 Press **Ctrl+C** in the Terminal where the store runs. The store finishes
 what it is doing and prints `Kettlebird stopped`.
 
+## The basket
+
+Visitors put teas, teapots and cups in a basket with the "Add to basket"
+button. On the basket page they change the amount, take a product out, and see
+the total. Shipping is not in the total. There is no order button yet: it
+comes with the checkout.
+
+- The basket lives only in the visitor's browser, for 2 hours after the last
+  change. You cannot see the baskets, and they are not in the data file.
+- A basket does not hold stock. A product in a basket is still for sale to
+  everyone. When the stock drops, the basket lowers the amount, or takes the
+  product out when the stock is 0, and tells the visitor why.
+- A basket never holds more than you have. When a visitor asks for more, the
+  basket says how many you have, for example "We have only 5 of Sencha."
+
+The basket is a small cookie in the visitor's browser. The store sets it only
+when a visitor uses the basket, and it sets no other cookie. The cookie lasts
+2 hours so that it is a strictly needed cookie under the EU rules, and the
+store needs no cookie notice for it. Ask a developer before any other cookie is
+added: a longer or another cookie needs the visitor's consent first.
+
 ## Where the data is
 
 All the store data is in one file: `data/kettlebird.db`. That one file holds
-the products, the prices, the stock, the photos and the settings.
+the products, the prices, the stock, the photos and the settings. Baskets are
+not in it.
 
 ## Make a backup
 

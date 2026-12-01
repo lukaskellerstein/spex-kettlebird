@@ -36,7 +36,7 @@ type Row = {
   label: string;
 };
 
-function readSetting(db: DatabaseSync, key: string): string {
+export function readSetting(db: DatabaseSync, key: string): string {
   const row = db.prepare('SELECT value FROM settings WHERE key = ?').get(key) as { value: string } | undefined;
   if (!row) throw new Error(`The store setting "${key}" is missing from the data file.`);
   return row.value;
