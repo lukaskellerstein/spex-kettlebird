@@ -95,21 +95,45 @@ test("adding a hidden or out-of-stock item is refused", async () => {
   assert.equal(c.cookies.get("kb_basket"), undefined);
 });
 
-test("quote drops hidden items and lowers quantities to stock", () => {
+test("quote keeps short and hidden items, leaves them out of the total, and drops only deleted items", () => {
   const t = makeTestApp();
   const a = addProduct(t.db, { name: "A", priceCents: 1000, stock: 1 });
   const b = addProduct(t.db, { name: "B", priceCents: 500, stock: 5, hidden: true });
+  const c = addProduct(t.db, { name: "C", priceCents: 1200, stock: 0 });
+  const d = addProduct(t.db, { name: "D", priceCents: 800, stock: 4 });
   const q = quoteBasket(t.db, [
     { variantId: a.variantIds[0]!, quantity: 3 },
     { variantId: b.variantIds[0]!, quantity: 1 },
     { variantId: 9999, quantity: 1 },
+    { variantId: c.variantIds[0]!, quantity: 1 },
+    { variantId: d.variantIds[0]!, quantity: 2 },
   ]);
-  assert.equal(q.lines.length, 1);
-  assert.equal(q.lines[0]!.quantity, 1);
-  assert.equal(q.changes.length, 3);
-  assert.equal(q.subtotalCents, 1000);
+  assert.deepEqual(
+    q.lines.map((l) => [l.name, l.quantity, l.problem]),
+    [
+      ["A", 3, "We have only 1 right now. Lower the quantity to order it."],
+      ["B", 1, "We do not sell this right now."],
+      ["C", 1, "Out of stock right now."],
+      ["D", 2, null],
+    ],
+  );
+  assert.equal(q.canOrder, false);
+  assert.deepEqual(q.changes, ["An item is no longer sold, so we took it out."], "only the deleted item is gone");
+  assert.equal(q.items.length, 4, "the basket keeps every item we still know");
+  assert.equal(q.subtotalCents, 1600, "only D counts");
   assert.equal(q.shippingCents, 490);
-  assert.equal(q.totalCents, 1490);
+  assert.equal(q.totalCents, 2090);
+});
+
+test("quote counts stock that the customer's own unpaid order holds", () => {
+  const t = makeTestApp();
+  const a = addProduct(t.db, { name: "A", priceCents: 1000, stock: 0 });
+  const items = [{ variantId: a.variantIds[0]!, quantity: 2 }];
+  assert.equal(quoteBasket(t.db, items).canOrder, false);
+  const q = quoteBasket(t.db, items, new Map([[a.variantIds[0]!, 2]]));
+  assert.equal(q.canOrder, true);
+  assert.equal(q.lines[0]!.available, 2);
+  assert.equal(q.subtotalCents, 2000);
 });
 
 test("shipping: flat rate, free at the threshold, never free when unset", () => {

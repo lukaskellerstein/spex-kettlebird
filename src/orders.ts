@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { transaction, type Db } from "./db.ts";
-import { quoteBasket, type BasketItem } from "./store/basket.ts";
+import { quoteBasket, quoteProblems, type BasketItem } from "./store/basket.ts";
 
 export type OrderStatus = "pending" | "paid" | "shipped" | "cancelled";
 
@@ -111,8 +111,7 @@ export function createOrder(
 ): Order {
   const id = transaction(db, () => {
     const quote = quoteBasket(db, args.items);
-    if (quote.changes.length > 0) throw new BasketChangedError(quote.changes);
-    if (quote.lines.length === 0) throw new BasketChangedError(["Your basket is empty."]);
+    if (!quote.canOrder || quote.changes.length > 0) throw new BasketChangedError(quoteProblems(quote));
 
     for (const line of quote.lines) {
       const res = db

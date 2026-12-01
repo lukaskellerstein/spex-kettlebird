@@ -1,11 +1,14 @@
 // The basket lives in a cookie: "12:1,15:3" means variant 12 once, variant 15 three times.
 // The cookie holds only ids and counts. Names, prices and stock always come from the database.
+//
+// The basket stays as the customer made it until they place the order. Only the customer
+// changes it, with one exception: an item we deleted for good is taken out.
 
 import type { Ctx } from "../context.ts";
 import type { Db } from "../db.ts";
 import { getVariants, itemName, type KindId } from "../catalog.ts";
 import { serializeCookie } from "../lib/http.ts";
-import { getShipping, shippingFor, type ShippingSettings } from "../settings.ts";
+import { getShipping, shippingFor } from "../settings.ts";
 
 export const BASKET_COOKIE = "kb_basket";
 export const MAX_LINES = 30;
@@ -77,18 +80,28 @@ export type BasketLine = {
   kind: KindId;
   sizeGrams: number | null;
   imageId: number | null;
+  /** The product is hidden: we do not sell it now. */
+  hidden: boolean;
   unitPriceCents: number;
+  /** What the customer asked for. We never lower it on our own. */
   quantity: number;
   lineTotalCents: number;
-  stock: number;
+  /** How many the customer can order now: the stock, plus what their own unpaid order holds. */
+  available: number;
+  /** Why the customer cannot order this line now, or null. The line stays in the basket, but not in the total. */
+  problem: string | null;
 };
 
 export type Quote = {
+  /** Every item in the basket, in basket order, also the ones the customer cannot order now. */
   lines: BasketLine[];
-  /** Things we changed in the basket, to tell the customer. */
+  /** True if the basket has items and every line can be ordered as it is. Checkout needs this. */
+  canOrder: boolean;
+  /** Items that are gone for good, which we took out. Tell the customer. */
   changes: string[];
-  /** The basket after the changes. Write it back to the cookie. */
+  /** The basket without the items that are gone for good. Write it back to the cookie. */
   items: BasketItem[];
+  /** Only the lines without a problem count in the totals. */
   subtotalCents: number;
   shippingCents: number;
   totalCents: number;
@@ -96,8 +109,18 @@ export type Quote = {
   freeShippingRemainingCents: number | null;
 };
 
-/** Check the basket against the database: prices, stock, hidden products. */
-export function quoteBasket(db: Db, items: BasketItem[], shipping: ShippingSettings = getShipping(db)): Quote {
+/**
+ * Check the basket against the database: prices, stock, hidden products.
+ *
+ * Stock can be short for a while: an unpaid order holds it, or we restock tomorrow.
+ * So a short or hidden item stays in the basket with a problem, and does not count
+ * in the totals. The customer decides what to do with it.
+ *
+ * held: stock that the customer's own unpaid order holds (variant id -> quantity).
+ * That stock is theirs, so it counts as available to them.
+ */
+export function quoteBasket(db: Db, items: BasketItem[], held: ReadonlyMap<number, number> = new Map()): Quote {
+  const shipping = getShipping(db);
   const variants = getVariants(
     db,
     items.map((i) => i.variantId),
@@ -106,40 +129,40 @@ export function quoteBasket(db: Db, items: BasketItem[], shipping: ShippingSetti
   const changes: string[] = [];
   for (const item of items) {
     const v = variants.get(item.variantId);
-    if (!v || v.hidden) {
-      changes.push(v ? `${itemName(v.productName, v.sizeGrams)} is no longer sold, so we took it out.` : "An item is no longer sold, so we took it out.");
+    if (!v) {
+      // We deleted this size or product. It cannot come back, and a new item can get its id later.
+      changes.push("An item is no longer sold, so we took it out.");
       continue;
     }
-    const name = itemName(v.productName, v.sizeGrams);
-    if (v.stock <= 0) {
-      changes.push(`${name} is out of stock, so we took it out.`);
-      continue;
-    }
-    let quantity = item.quantity;
-    if (quantity > v.stock) {
-      quantity = v.stock;
-      changes.push(`We have only ${v.stock} of ${name}, so we changed the quantity.`);
-    }
+    const available = v.stock + (held.get(v.id) ?? 0);
+    let problem: string | null = null;
+    if (v.hidden) problem = "We do not sell this right now.";
+    else if (available <= 0) problem = "Out of stock right now.";
+    else if (item.quantity > available) problem = `We have only ${available} right now. Lower the quantity to order it.`;
     lines.push({
       variantId: v.id,
       productName: v.productName,
-      name,
+      name: itemName(v.productName, v.sizeGrams),
       slug: v.slug,
       kind: v.kind,
       sizeGrams: v.sizeGrams,
       imageId: v.imageId,
+      hidden: v.hidden,
       unitPriceCents: v.priceCents,
-      quantity,
-      lineTotalCents: v.priceCents * quantity,
-      stock: v.stock,
+      quantity: item.quantity,
+      lineTotalCents: v.priceCents * item.quantity,
+      available,
+      problem,
     });
   }
-  const subtotalCents = lines.reduce((s, l) => s + l.lineTotalCents, 0);
+  const orderable = lines.filter((l) => l.problem === null);
+  const subtotalCents = orderable.reduce((s, l) => s + l.lineTotalCents, 0);
   const shippingCents = shippingFor(subtotalCents, shipping);
   const freeShippingRemainingCents =
     shipping.freeFromCents !== null && shippingCents > 0 ? shipping.freeFromCents - subtotalCents : null;
   return {
     lines,
+    canOrder: lines.length > 0 && orderable.length === lines.length,
     changes,
     items: lines.map((l) => ({ variantId: l.variantId, quantity: l.quantity })),
     subtotalCents,
@@ -147,4 +170,13 @@ export function quoteBasket(db: Db, items: BasketItem[], shipping: ShippingSetti
     totalCents: subtotalCents + shippingCents,
     freeShippingRemainingCents,
   };
+}
+
+/** The problems in a quote, as sentences. */
+export function quoteProblems(q: Quote): string[] {
+  return [
+    ...q.changes,
+    ...q.lines.filter((l) => l.problem !== null).map((l) => `${l.name}: ${l.problem}`),
+    ...(q.lines.length === 0 ? ["Your basket is empty."] : []),
+  ];
 }

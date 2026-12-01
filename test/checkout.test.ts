@@ -122,7 +122,9 @@ test("cannot oversell: the second buyer of the last item is sent back to the bas
   assert.equal(res.headers.get("location"), "/basket");
   assert.equal(stockOf(t.db, pot.variantIds[0]!), 0);
   const basket = await b.page("/basket");
-  assert.match(basket, /out of stock/);
+  assert.match(basket, /Out of stock right now/);
+  assert.doesNotMatch(basket, /href="\/checkout"/, "no way to checkout while it is out of stock");
+  assert.equal(b.cookies.get("kb_basket"), `${pot.variantIds[0]}:1`, "the item stays in the basket");
 });
 
 test("an unpaid order expires and gives the stock back", async () => {

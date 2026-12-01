@@ -4,7 +4,8 @@ import { getVariants, itemName } from "../catalog.ts";
 import { html, type SafeHtml } from "../lib/html.ts";
 import { formString, htmlResponse, readForm, redirect } from "../lib/http.ts";
 import { money, storePage, vatLine } from "../views/layout.ts";
-import { addToBasket, MAX_QUANTITY, quoteBasket, readBasket, setQuantity, writeBasket, type Quote } from "./basket.ts";
+import { addToBasket, MAX_QUANTITY, quoteBasket, readBasket, setQuantity, writeBasket, type BasketLine, type Quote } from "./basket.ts";
+import { heldOrder, heldStock } from "./ownOrder.ts";
 
 const MESSAGES: Record<string, string> = {
   added: "Added to your basket.",
@@ -31,12 +32,37 @@ export function freeShippingHint(ctx: Ctx, q: Quote): SafeHtml {
   return html`<p class="hint">Add ${money(ctx, q.freeShippingRemainingCents)} more for free shipping.</p>`;
 }
 
+function basketRow(ctx: Ctx, l: BasketLine): SafeHtml {
+  // A line with a problem keeps the customer's quantity, so its input must accept it.
+  const max = l.problem === null ? Math.min(l.available, MAX_QUANTITY) : MAX_QUANTITY;
+  return html`<tr${l.problem === null ? "" : html` class="muted"`}>
+    <td>${l.imageId ? html`<img class="thumb" src="/images/${l.imageId}" alt="">` : ""}</td>
+    <td>${l.hidden ? l.name : html`<a href="/products/${l.slug}">${l.name}</a>`}<br><span class="hint">${money(ctx, l.unitPriceCents)} each</span>${
+      l.problem === null ? "" : html`<br><span class="stock out">${l.problem}</span>`
+    }</td>
+    <td class="num">
+      <label class="inline-label" for="q${l.variantId}"><span class="hint">Quantity</span></label>
+      <input class="qty" type="number" id="q${l.variantId}" name="qty_${l.variantId}" value="${l.quantity}" min="0" max="${max}">
+      <button class="link" name="remove" value="${l.variantId}">Remove</button>
+    </td>
+    <td class="num">${l.problem === null ? money(ctx, l.lineTotalCents) : html`<span class="hint">Not in the total</span>`}</td>
+  </tr>`;
+}
+
 function basketPage(ctx: Ctx): Response {
   const items = readBasket(ctx);
-  const q = quoteBasket(ctx.deps.db, items);
+  const q = quoteBasket(ctx.deps.db, items, heldStock(heldOrder(ctx)));
+  // Only items that are gone for good leave the basket. Everything else waits for the customer.
   if (q.changes.length > 0) writeBasket(ctx, q.items);
   const notice = MESSAGES[ctx.url.searchParams.get("msg") ?? ""] ?? null;
-  const error = q.changes.length > 0 ? q.changes.join(" ") : null;
+  const blocked = q.lines.length > 0 && !q.canOrder;
+  const errors = [
+    ...q.changes,
+    ...(blocked
+      ? ["Some items cannot be ordered right now. They stay in your basket. To go to checkout, remove them or lower the quantity."]
+      : []),
+  ];
+  const someOrderable = q.lines.some((l) => l.problem === null);
 
   const body =
     q.lines.length === 0
@@ -46,30 +72,19 @@ function basketPage(ctx: Ctx): Response {
 <table>
   <thead><tr><th></th><th>Item</th><th class="num">Quantity</th><th class="num">Price</th></tr></thead>
   <tbody>
-  ${q.lines.map(
-    (l) => html`<tr>
-    <td>${l.imageId ? html`<img class="thumb" src="/images/${l.imageId}" alt="">` : ""}</td>
-    <td><a href="/products/${l.slug}">${l.name}</a><br><span class="hint">${money(ctx, l.unitPriceCents)} each</span></td>
-    <td class="num">
-      <label class="inline-label" for="q${l.variantId}"><span class="hint">Quantity</span></label>
-      <input class="qty" type="number" id="q${l.variantId}" name="qty_${l.variantId}" value="${l.quantity}" min="0" max="${Math.min(l.stock, MAX_QUANTITY)}">
-      <button class="link" name="remove" value="${l.variantId}">Remove</button>
-    </td>
-    <td class="num">${money(ctx, l.lineTotalCents)}</td>
-  </tr>`,
-  )}
+  ${q.lines.map((l) => basketRow(ctx, l))}
   </tbody>
-  <tfoot>${totalsRows(ctx, q)}</tfoot>
+  ${someOrderable ? html`<tfoot>${totalsRows(ctx, q)}</tfoot>` : ""}
 </table>
-${vatLine(ctx)}
+${someOrderable ? vatLine(ctx) : ""}
 ${freeShippingHint(ctx, q)}
 <div class="actions">
   <button class="secondary" name="update" value="1">Update basket</button>
-  <a class="button" href="/checkout">Go to checkout</a>
+  ${q.canOrder ? html`<a class="button" href="/checkout">Go to checkout</a>` : ""}
   <a href="/">Keep shopping</a>
 </div>
 </form>`;
-  return htmlResponse(storePage(ctx, { title: "Basket", body, notice, error }));
+  return htmlResponse(storePage(ctx, { title: "Basket", body, notice, error: errors.length > 0 ? errors.join(" ") : null }));
 }
 
 async function addItem(ctx: Ctx): Promise<Response> {
@@ -78,7 +93,9 @@ async function addItem(ctx: Ctx): Promise<Response> {
   const quantity = Math.min(positiveInt(formString(form, "quantity")) ?? 1, MAX_QUANTITY);
   if (variantId === null) return redirect("/basket");
   const v = getVariants(ctx.deps.db, [variantId]).get(variantId);
-  if (!v || v.hidden || v.stock <= 0) {
+  // What the customer's own unpaid order holds is theirs, so they can add it again.
+  const available = v ? v.stock + (heldStock(heldOrder(ctx)).get(variantId) ?? 0) : 0;
+  if (!v || v.hidden || available <= 0) {
     return htmlResponse(
       storePage(ctx, {
         title: "Basket",
@@ -87,12 +104,11 @@ async function addItem(ctx: Ctx): Promise<Response> {
       409,
     );
   }
-  const items = addToBasket(readBasket(ctx), variantId, quantity);
-  // Never keep more in the basket than we have.
-  writeBasket(
-    ctx,
-    items.map((i) => (i.variantId === variantId ? { variantId, quantity: Math.min(i.quantity, v.stock) } : i)),
-  );
+  const items = readBasket(ctx);
+  const before = items.find((i) => i.variantId === variantId)?.quantity ?? 0;
+  // Never add more than we have. But never lower what is in the basket already: that is the customer's.
+  const wanted = Math.max(before, Math.min(before + quantity, available));
+  writeBasket(ctx, before === 0 ? addToBasket(items, variantId, wanted) : setQuantity(items, variantId, wanted));
   return redirect("/basket?msg=added");
 }
 

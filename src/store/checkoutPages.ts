@@ -20,6 +20,7 @@ import { legalPage } from "../legal.ts";
 import { money, storePage, vatLine } from "../views/layout.ts";
 import { quoteBasket, readBasket, writeBasket, type Quote } from "./basket.ts";
 import { freeShippingHint, totalsRows } from "./basketPages.ts";
+import { abandonPayment, forgetOrder, heldOrder, heldStock, isPlaced, ORDER_COOKIE, placedOrder, rememberOrder } from "./ownOrder.ts";
 
 const EMPTY: Customer = {
   name: "",
@@ -105,8 +106,10 @@ ${summary(ctx, q)}
 }
 
 function showCheckout(ctx: Ctx): Response {
-  const q = quoteBasket(ctx.deps.db, readBasket(ctx));
-  if (q.changes.length > 0 || q.lines.length === 0) return redirect("/basket");
+  const placed = placedOrder(ctx);
+  if (placed) return redirect(`/order/${placed.token}?from=payment`);
+  const q = quoteBasket(ctx.deps.db, readBasket(ctx), heldStock(heldOrder(ctx)));
+  if (!q.canOrder || q.changes.length > 0) return redirect("/basket");
   return checkoutPage(ctx, q, EMPTY, {});
 }
 
@@ -123,11 +126,22 @@ async function submitCheckout(ctx: Ctx): Promise<Response> {
     city: formString(form, "city"),
     note: formString(form, "note"),
   };
+  const placed = placedOrder(ctx);
+  if (placed) return redirect(`/order/${placed.token}?from=payment`);
   const items = readBasket(ctx);
-  const q = quoteBasket(deps.db, items);
-  if (q.changes.length > 0 || q.lines.length === 0) return redirect("/basket");
+  const previous = heldOrder(ctx);
+  const q = quoteBasket(deps.db, items, heldStock(previous));
+  if (!q.canOrder || q.changes.length > 0) return redirect("/basket");
   const errors = checkCustomer(customer);
   if (Object.keys(errors).length > 0) return checkoutPage(ctx, q, customer, errors, 422);
+
+  if (previous) {
+    // They left an earlier payment page open (for example with the Back button). This checkout
+    // replaces it: stop that payment and take its stock back, so the new order can have it.
+    const now = await abandonPayment(deps, previous);
+    // They paid it after all, in another tab. Show that order. Do not take a second order.
+    if (now.status !== "cancelled") return redirect(`/order/${now.token}?from=payment`);
+  }
 
   let order: Order;
   try {
@@ -163,6 +177,7 @@ async function submitCheckout(ctx: Ctx): Promise<Response> {
       expiresAt: new Date(order.expiresAt!),
     });
     attachPayment(deps.db, order.id, checkout.ref, checkout.url);
+    rememberOrder(ctx, order);
     deps.log.info(`Order ${order.number} created, waiting for payment`);
     return redirect(checkout.url);
   } catch (err) {
@@ -199,7 +214,11 @@ async function orderPage(ctx: Ctx, token: string): Promise<Response> {
   if (fromPayment) {
     // The webhook can be a little late. Ask the payment service now.
     order = await refreshPayment(ctx.deps, order);
-    if (order.status === "paid" || (order.status === "pending" && order.expiresAt === null)) writeBasket(ctx, []);
+    if (isPlaced(order)) {
+      // The order is placed. Now the basket can go.
+      writeBasket(ctx, []);
+      forgetOrder(ctx);
+    }
   }
   const o = order;
   const body = html`<h1>Order ${o.number}</h1>
@@ -236,17 +255,10 @@ async function cancelFromPayment(ctx: Ctx, token: string): Promise<Response> {
   const { deps } = ctx;
   const order = getOrderByToken(deps.db, token);
   if (!order) throw new HttpError(404, "We could not find this order.");
-  if (order.status === "pending" && order.paymentRef) {
-    try {
-      await deps.payments.cancel(order.paymentRef);
-    } catch (err) {
-      deps.log.warn(`Could not cancel the payment for order ${order.number}`, errorInfo(err));
-    }
-    // Maybe they paid after all, in another tab.
-    const fresh = await refreshPayment(deps, order);
-    if (fresh.status === "pending" && fresh.expiresAt !== null) cancelOrder(deps.db, order.id, deps.clock());
-    if (fresh.status !== "pending" && fresh.status !== "cancelled") return redirect(`/order/${token}`);
-  }
+  // Maybe they paid after all, in another tab. Then the order is placed, and the basket can go.
+  const now = await abandonPayment(deps, order);
+  if (isPlaced(now)) return redirect(`/order/${token}?from=payment`);
+  if (ctx.cookies.get(ORDER_COOKIE) === token) forgetOrder(ctx);
   return redirect("/basket?msg=cancelled");
 }
 

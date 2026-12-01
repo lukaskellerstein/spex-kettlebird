@@ -158,6 +158,26 @@ over `data/kettlebird.db`, delete `data/kettlebird.db-wal` and
 
 Stripe takes a fee for each payment. See their pricing page for your country.
 
+## The basket
+
+The basket stays in the customer's browser for 30 days, until they place the
+order. The store never empties it on its own:
+
+- A tea that is out of stock, or that you hide, stays in the basket. The
+  basket marks it ("Out of stock right now"), leaves it out of the total, and
+  asks the customer to remove it before checkout. When the tea is back, the
+  mark goes away.
+- A quantity that is more than you have stays as it is. The customer lowers
+  it before checkout.
+- A size or product that you delete leaves the basket, with a message. It
+  cannot come back.
+- If the customer leaves the payment page with the Back button, the held items
+  are still theirs. When they press **Go to payment** again, the old payment
+  page stops working, and the new order takes its place.
+
+A basket lives in one browser. It does not follow the customer from their
+laptop to their phone.
+
 ## Shipping price
 
 We did not know what to charge, so it is a setting, not code. Start with
