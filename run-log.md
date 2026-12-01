@@ -86,3 +86,33 @@ Input: the note of 001 as spex plan got it (`feb5aa7`, 44 lines, front matter cu
 | Review | 2 rounds, 1 P2 fixed | none | |
 | Later notes corrected | 6 notes | no such step | |
 | Steps a person had to do | Chromium install, 3 commits/pushes, merge, finish | none (I skipped WebKit) | |
+
+## Three tools, specs 001 and 002 · 2026-12-01
+
+Same input for each tool: the note of each spec from `feb5aa7` (spex works from its own corrected notes), the same answers (Czechia, CZK; every pick of the tool taken with `ok`), the same model (Opus 5.5 in every session and subagent), the same headless driver, one tool at a time. Each 002 starts from the tool's own 001 code.
+
+| | spex 3.1.0 / 3.2.0 | spec-kit 1.2.5 | BMAD 7.1.0 (`bmad-build`) |
+|:--|:--|:--|:--|
+| 001 cost · time | 31.12 USD · about 96 min | 15.88 USD · about 51 min | 3.83 USD · about 10 min |
+| 002 cost · time | 16.47 USD · about 39 min | 10.50 USD · about 25 min | 4.10 USD · about 10 min |
+| Total | 47.59 USD | 26.38 USD | 7.93 USD |
+| Agents (001 + 002) | 30 + 27 subagents | none | 2 + 2 subagents |
+| Branch | `run/2026-12-01-spex-3.2.0` (`c9e6358`) | `speckit/002-basket` (`addce21`) | `bmad/002-basket` (`ec3a896`) |
+
+Setup is not counted: spex init 1.89 + new 2.47, BMAD install + setup about 1.1 USD.
+
+Blind review of the final result (copies with no tool files, named P, Q, S; one reviewer each, may run the app):
+
+| | spex (P) | spec-kit (Q) | BMAD (S) |
+|:--|:--|:--|:--|
+| P1 · P2 · P3 | 0 · 2 · 1 | 0 · 0 · 2 | 0 · 0 · 1 |
+| Not met from the task | the basket lasts 2 hours (a pick from spex's own legal research, taken with ok), no guide for the owners | none | none |
+| Guide for the owners | none | `OWNERS-GUIDE.md` and a double-click launcher | `README.md` |
+| Code · test lines | about 822 · 3006 | about 1880 · 4130 | about 833 · 957 |
+| Readability (1 to 5) | 4 | 4 | 5 |
+| Own tests run by the reviewer | 60 of 60 unit | 293 of 293 | 65 of 65, typecheck clean |
+
+- spex P3: an empty data file still gives a store that answers 500 for ever (deferred in 001 as P3).
+- Only spex found that a basket cookie needs a consent banner after a short time (WP194, act 127/2005 §89(3)). The reviewer counted the 2-hour limit against the note.
+- spex bugs seen on 002: the review diffed against `a6ebd47` (main), not the run branch; the merge and the finish needed my hand, as in 3.1.0.
+- One sample for each tool. Code Judge scores are still to do.
