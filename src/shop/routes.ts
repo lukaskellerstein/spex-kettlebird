@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import { getPhoto, getProduct, getVariants, listProducts, sellableVariants } from '../catalog.ts';
 import { HttpError, formString, htmlReply, redirect, type Ctx, type Reply, type Route } from '../http/router.ts';
 import {
+  getOrder,
   getOrderByCheckoutId,
   getOrderByPayment,
   getOrderByToken,
@@ -9,20 +10,28 @@ import {
   placeOrder,
   type Order,
 } from '../orders.ts';
-import { startPayment, syncPayment, type Services } from '../services.ts';
+import { closeUnpaidOrder, startPayment, syncPayment, type Services } from '../services.ts';
 import type { ShopChrome } from '../views/layout.ts';
 import {
   BASKET_COOKIE,
   MAX_QUANTITY,
+  ORDER_COOKIE,
   basketCount,
   loadBasket,
   parseBasket,
   serializeBasket,
   type Basket,
+  type BasketView,
 } from './basket.ts';
 import { basketPage, checkoutPage, homePage, orderPage, productPage, type CheckoutValues } from './views.ts';
 
 const BASKET_MAX_AGE = 30 * 24 * 3600;
+
+/** What this browser has: the basket, and the order it started and has not paid yet. */
+type BasketState = { basket: Basket; unpaid: Order | null };
+
+/** Paid or shipped: the order is placed, and its basket is done. */
+const isPlaced = (order: Order) => order.status === 'paid' || order.status === 'shipped';
 
 const newCheckoutId = () => crypto.randomBytes(16).toString('base64url');
 
@@ -48,12 +57,47 @@ export function validateCustomer(values: CheckoutValues): { errors: string[]; po
 }
 
 export function shopRoutes(s: Services): Route[] {
-  const basketOf = (ctx: Ctx): Basket => parseBasket(ctx.cookies[BASKET_COOKIE]);
+  /** The order is placed: the basket is done. */
+  const finishBasket = (ctx: Ctx) => {
+    ctx.clearCookie(BASKET_COOKIE);
+    ctx.clearCookie(ORDER_COOKIE);
+  };
+
+  /**
+   * Reads the basket, and the order that this browser started at checkout.
+   * If that order is paid now, the basket is done. If it is cancelled, the
+   * basket stays and the order is forgotten.
+   */
+  const basketOf = (ctx: Ctx): BasketState => {
+    const token = ctx.cookies[ORDER_COOKIE];
+    const order = token ? getOrderByToken(s.db, token) : null;
+    if (order?.status === 'pending_payment') return { basket: parseBasket(ctx.cookies[BASKET_COOKIE]), unpaid: order };
+    if (token) ctx.clearCookie(ORDER_COOKIE);
+    if (order && isPlaced(order)) {
+      finishBasket(ctx);
+      return { basket: new Map(), unpaid: null };
+    }
+    return { basket: parseBasket(ctx.cookies[BASKET_COOKIE]), unpaid: null };
+  };
+
+  /** The basket against the database. Stock that the customer's own unpaid order holds counts as free. */
+  const viewOf = (state: BasketState): BasketView => {
+    const held = new Map<number, number>();
+    if (state.unpaid) {
+      for (const item of getOrderItems(s.db, state.unpaid.id)) {
+        held.set(item.variantId, (held.get(item.variantId) ?? 0) + item.quantity);
+      }
+    }
+    return loadBasket(s.db, state.basket, held);
+  };
 
   const saveBasket = (ctx: Ctx, basket: Basket) => {
     if (basket.size === 0) ctx.clearCookie(BASKET_COOKIE);
     else ctx.setCookie(BASKET_COOKIE, serializeBasket(basket), { maxAgeSeconds: BASKET_MAX_AGE });
   };
+
+  const rememberOrder = (ctx: Ctx, order: Order) =>
+    ctx.setCookie(ORDER_COOKIE, order.publicToken, { maxAgeSeconds: BASKET_MAX_AGE });
 
   const chrome = (basket: Basket): ShopChrome => ({
     shopName: s.config.shopName,
@@ -73,7 +117,7 @@ export function shopRoutes(s: Services): Route[] {
       path: '/',
       handler: (ctx) => {
         const products = listProducts(s.db, { includeHidden: false }).filter((p) => sellableVariants(p).length > 0);
-        return htmlReply(homePage(products, chrome(basketOf(ctx))));
+        return htmlReply(homePage(products, chrome(basketOf(ctx).basket)));
       },
     },
     {
@@ -82,7 +126,7 @@ export function shopRoutes(s: Services): Route[] {
       handler: (ctx) => {
         const product = getProduct(s.db, intParam(ctx.params.id!));
         if (!product || !product.visible) throw new HttpError(404, 'Toto zboží jsme nenašli.');
-        return htmlReply(productPage(product, chrome(basketOf(ctx))));
+        return htmlReply(productPage(product, chrome(basketOf(ctx).basket)));
       },
     },
     {
@@ -113,7 +157,7 @@ export function shopRoutes(s: Services): Route[] {
         if (!variant || !variant.active || !variant.product.visible) {
           throw new HttpError(404, 'Toto zboží už neprodáváme.');
         }
-        const basket = basketOf(ctx);
+        const { basket } = basketOf(ctx);
         basket.set(variantId, Math.min((basket.get(variantId) ?? 0) + quantity, MAX_QUANTITY));
         saveBasket(ctx, basket);
         return redirect('/kosik?zprava=pridano');
@@ -129,7 +173,7 @@ export function shopRoutes(s: Services): Route[] {
         if (!Number.isInteger(variantId) || !Number.isInteger(quantity) || quantity < 0) {
           throw new HttpError(400, 'Neplatný počet kusů.');
         }
-        const basket = basketOf(ctx);
+        const { basket } = basketOf(ctx);
         if (quantity === 0) basket.delete(variantId);
         else if (basket.has(variantId)) basket.set(variantId, Math.min(quantity, MAX_QUANTITY));
         saveBasket(ctx, basket);
@@ -140,20 +184,24 @@ export function shopRoutes(s: Services): Route[] {
       method: 'GET',
       path: '/kosik',
       handler: (ctx) => {
-        const basket = basketOf(ctx);
+        const state = basketOf(ctx);
         const message = MESSAGES[ctx.url.searchParams.get('zprava') ?? ''] ?? null;
-        return htmlReply(basketPage(loadBasket(s.db, basket), s.config.shippingPrice, chrome(basket), message));
+        return htmlReply(
+          basketPage(viewOf(state), s.config.shippingPrice, chrome(state.basket), message, state.unpaid),
+        );
       },
     },
     {
       method: 'GET',
       path: '/pokladna',
       handler: (ctx) => {
-        const basket = basketOf(ctx);
-        const view = loadBasket(s.db, basket);
+        const state = basketOf(ctx);
+        const view = viewOf(state);
         if (view.lines.length === 0 || view.hasProblems) return redirect('/kosik');
         const empty = { name: '', email: '', street: '', city: '', postalCode: '' };
-        return htmlReply(checkoutPage(view, s.config.shippingPrice, empty, [], chrome(basket), newCheckoutId()));
+        return htmlReply(
+          checkoutPage(view, s.config.shippingPrice, empty, [], chrome(state.basket), newCheckoutId(), state.unpaid),
+        );
       },
     },
     {
@@ -166,7 +214,8 @@ export function shopRoutes(s: Services): Route[] {
 
         // The same form sent twice (double click, or Back and send again): go on with the first order.
         const goToOrder = (order: Order) => {
-          ctx.clearCookie(BASKET_COOKIE);
+          if (isPlaced(order)) finishBasket(ctx);
+          else if (order.status === 'pending_payment') rememberOrder(ctx, order);
           return redirect(
             order.status === 'pending_payment' && order.paymentUrl ? order.paymentUrl : `/objednavka/${order.publicToken}`,
           );
@@ -174,8 +223,9 @@ export function shopRoutes(s: Services): Route[] {
         const first = checkoutId ? getOrderByCheckoutId(s.db, checkoutId) : null;
         if (first) return goToOrder(first);
 
-        const basket = basketOf(ctx);
-        const view = loadBasket(s.db, basket);
+        const state = basketOf(ctx);
+        let unpaid = state.unpaid;
+        const view = viewOf(state);
         if (view.lines.length === 0) return redirect('/kosik');
 
         const values: CheckoutValues = {
@@ -190,10 +240,36 @@ export function shopRoutes(s: Services): Route[] {
         const { errors, postalCode } = validateCustomer(values);
         const showForm = (problems: string[]) =>
           htmlReply(
-            checkoutPage(view, s.config.shippingPrice, values, problems, chrome(basket), checkoutId ?? newCheckoutId()),
+            checkoutPage(
+              view,
+              s.config.shippingPrice,
+              values,
+              problems,
+              chrome(state.basket),
+              checkoutId ?? newCheckoutId(),
+              unpaid,
+            ),
             422,
           );
         if (errors.length) return showForm(errors);
+
+        // An earlier order from this browser still waits for payment. Close it first:
+        // then it cannot be paid as well, and its stock is free for this order.
+        if (unpaid) {
+          try {
+            await closeUnpaidOrder(s, unpaid, 'Nahradila ji novější objednávka.');
+          } catch (err) {
+            console.error(`Closing ${unpaid.number} before a new checkout failed:`, err);
+            return showForm([
+              `Objednávka ${unpaid.number} ještě čeká na platbu a teď nejde zrušit. ` +
+                'Zaplaťte prosím tu, nebo to zkuste znovu za pár minut.',
+            ]);
+          }
+          const earlier = getOrder(s.db, unpaid.id)!;
+          // The provider says it was paid in the meantime. Do not take the money twice.
+          if (isPlaced(earlier)) return goToOrder(earlier);
+          unpaid = null;
+        }
 
         const result = placeOrder(s.db, {
           lines: view.lines.map((l) => ({ variantId: l.variant.id, quantity: l.quantity })),
@@ -213,7 +289,8 @@ export function shopRoutes(s: Services): Route[] {
           console.error(`Payment start for ${result.order.number} failed:`, err);
           return redirect('/kosik?zprava=chyba');
         }
-        ctx.clearCookie(BASKET_COOKIE);
+        // The basket stays until the order is paid.
+        rememberOrder(ctx, result.order);
         return redirect(paymentUrl);
       },
     },
@@ -223,8 +300,7 @@ export function shopRoutes(s: Services): Route[] {
       handler: (ctx) => {
         const order = getOrderByToken(s.db, ctx.params.token!);
         if (!order) throw new HttpError(404, 'Objednávku jsme nenašli.');
-        const restored = ctx.url.searchParams.get('kosik') === 'obnoven';
-        return htmlReply(orderPage(order, getOrderItems(s.db, order.id), chrome(basketOf(ctx)), restored));
+        return htmlReply(orderPage(order, getOrderItems(s.db, order.id), chrome(basketOf(ctx).basket)));
       },
     },
     {
@@ -235,7 +311,8 @@ export function shopRoutes(s: Services): Route[] {
         let order = getOrderByToken(s.db, ctx.params.token!);
         if (!order) throw new HttpError(404, 'Objednávku jsme nenašli.');
         order = await syncPayment(s, order);
-        const basket = basketOf(ctx);
+        // If this browser started the order and it is paid now, this empties the basket.
+        const { basket } = basketOf(ctx);
         // The provider notification often arrives first and cancels the order before
         // the customer is back. So look at when it was cancelled, not who cancelled it.
         const cancelledRecently =
@@ -243,10 +320,10 @@ export function shopRoutes(s: Services): Route[] {
           order.cancelledAt !== null &&
           Date.now() - Date.parse(order.cancelledAt) < 60 * 60_000;
         if (cancelledRecently && basket.size === 0) {
-          // Payment failed: give the customer the basket back, so a new try is one click.
+          // Payment failed and the basket is empty here (another browser, or emptied
+          // meanwhile): fill it from the order, so a new try is one click.
           for (const item of getOrderItems(s.db, order.id)) basket.set(item.variantId, item.quantity);
           saveBasket(ctx, basket);
-          return redirect(`/objednavka/${order.publicToken}?kosik=obnoven`);
         }
         return redirect(`/objednavka/${order.publicToken}`);
       },

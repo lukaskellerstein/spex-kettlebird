@@ -65,11 +65,18 @@ How the store treats an order:
 2. **Paid** → the customer gets a confirmation email, the owners get a "new
    order" email, and the order shows under *K odeslání* in the back office.
 3. **Failed or cancelled** → the order is cancelled, the stock comes back, and
-   the customer gets the basket back for a new try.
+   the basket is still there for a new try.
 4. **No payment in 30 minutes** → the same as failed. The payment is also
    closed at the provider, so it cannot be paid later.
 5. If money still arrives for a cancelled order, the order becomes paid again
    and gets a red **Pozor** note for the owners (check the stock).
+
+The basket stays in the customer's browser until its order is paid. It is a
+cookie that lives 30 days, so it survives a closed browser and the next
+morning. A customer who leaves the payment page finds the same basket later.
+If that customer orders again while the first order still waits for payment,
+the store first closes the first payment and cancels that order. So one basket
+cannot be paid twice. The basket does not move to another device or browser.
 
 "Skladem" in the back office is what the store can still sell: paid and
 pending orders are already taken out. When an owner changes the number, the

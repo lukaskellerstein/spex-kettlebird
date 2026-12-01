@@ -59,35 +59,42 @@ export async function syncPayment(s: Services, order: Order): Promise<Order> {
 }
 
 /**
- * Cancels orders that waited for payment longer than the limit, and puts
- * their items back in stock. Before that, it asks the provider once more,
- * in case a notification got lost.
+ * Cancels an order that waits for payment, and puts its items back in stock.
+ * Before that, it asks the provider once more, in case a notification got
+ * lost, and closes the payment there, so that it cannot be paid later.
+ *
+ * Returns true if this call cancelled the order. Throws if the provider cannot
+ * close the payment: then the order and its stock stay as they are, because
+ * the customer can still pay.
  */
+export async function closeUnpaidOrder(s: Services, order: Order, reason: string): Promise<boolean> {
+  if (order.paymentId && order.paymentProvider === s.payments.name) {
+    let status: string = 'pending';
+    try {
+      status = await s.payments.getStatus(order.paymentId);
+    } catch (err) {
+      console.error(`Payment status for ${order.number} failed:`, err);
+    }
+    if (status !== 'pending') {
+      await syncPayment(s, order);
+      return false;
+    }
+    await s.payments.cancel(order.paymentId);
+  }
+  return cancelOrder(s.db, order.id, reason);
+}
+
+/** Cancels orders that waited for payment longer than the limit. See closeUnpaidOrder(). */
 export async function expireUnpaidOrders(s: Services, now = new Date()): Promise<number> {
   const cutoff = new Date(now.getTime() - s.config.unpaidOrderMinutes * 60_000).toISOString();
   let cancelled = 0;
   for (const order of pendingOrdersCreatedBefore(s.db, cutoff)) {
-    if (order.paymentId && order.paymentProvider === s.payments.name) {
-      let status: string = 'pending';
-      try {
-        status = await s.payments.getStatus(order.paymentId);
-      } catch (err) {
-        console.error(`Payment status for ${order.number} failed:`, err);
-      }
-      if (status !== 'pending') {
-        await syncPayment(s, order);
-        continue;
-      }
-      try {
-        await s.payments.cancel(order.paymentId);
-      } catch (err) {
-        // Keep the order and its stock. If the payment is still open, the customer can
-        // still pay. The next round (every minute) tries again.
-        console.error(`Cancel payment for ${order.number} failed, will try again:`, err);
-        continue;
-      }
+    try {
+      if (await closeUnpaidOrder(s, order, 'Platba nepřišla včas.')) cancelled++;
+    } catch (err) {
+      // The next round (every minute) tries again.
+      console.error(`Closing unpaid order ${order.number} failed, will try again:`, err);
     }
-    if (cancelOrder(s.db, order.id, 'Platba nepřišla včas.')) cancelled++;
   }
   return cancelled;
 }

@@ -323,12 +323,15 @@ describe('order and payment', () => {
     ]);
     assert.equal(res.status, 303);
     assert.match(res.location!, /\/testovaci-brana\/fake_[0-9a-f]+$/);
-    assert.equal(shopper.cookies.has('kb_basket'), false, 'basket is empty after the order');
+    assert.ok(shopper.cookies.has('kb_basket'), 'the basket stays while the payment runs');
     assert.equal(stockOf(sencha, 50), 1, 'stock is held while the payment runs');
     assert.equal(stockOf(teapot, null), 0);
 
     const page = await payAt(shopper, res.location!, 'pay');
     assert.match(page.text, /objednávka je zaplacená/);
+    assert.equal(shopper.cookies.has('kb_basket'), false, 'a paid order empties the basket');
+    assert.equal(shopper.cookies.has('kb_order'), false);
+    assert.doesNotMatch(page.text, /class="pill"/, 'the header shows an empty basket');
     paidToken = /\/objednavka\/([\w-]+)$/.exec(page.url)?.[1] ?? '';
     const order = getOrderByToken(t.app.services.db, paidToken)!;
     assert.equal(order.status, 'paid');
@@ -348,12 +351,12 @@ describe('order and payment', () => {
     assert.match((await t.client().get(`/zbozi/${teapot.id}`)).text, /Vyprodáno/);
   });
 
-  it('cancels a failed payment, gives the stock back, and refills the basket', async () => {
+  it('cancels a failed payment, gives the stock back, and keeps the basket', async () => {
     const { shopper, res } = await checkout([[variantId(sencha, 50), 1]]);
     assert.equal(stockOf(sencha, 50), 0);
     const page = await payAt(shopper, res.location!, 'fail');
     assert.match(page.text, /Objednávka je zrušená/);
-    assert.match(page.text, /vrátili do košíku/);
+    assert.match(page.text, /Košík Vám zůstal uložený/);
     assert.equal(stockOf(sencha, 50), 1);
     assert.equal(shopper.cookies.get('kb_basket'), `${variantId(sencha, 50)}x1`);
     assert.equal(t.emails().length, 2, 'no email for a failed payment');
@@ -431,6 +434,81 @@ describe('order and payment', () => {
     const c = t.client();
     assert.equal((await c.post('/platba/notifikace', { paymentId: 'nope' })).status, 400);
     assert.equal((await c.post('/platba/notifikace', { paymentId: `fake_${'0'.repeat(24)}` })).status, 404);
+  });
+});
+
+describe('basket until the order is paid', () => {
+  it('keeps the basket overnight when the customer left the payment page', async () => {
+    const before = stockOf(sencha, 100);
+    const { shopper, res } = await checkout([[variantId(sencha, 100), 2]]);
+    assert.equal(res.status, 303);
+    assert.equal(stockOf(sencha, 100), before - 2);
+
+    // The customer closes the payment page and comes back the next morning.
+    await expireUnpaidOrders(t.app.services, new Date(Date.now() + 12 * 3600_000));
+    assert.equal(stockOf(sencha, 100), before);
+    const basket = await shopper.get('/kosik');
+    assert.match(basket.text, /Sencha Kagoshima, 100 g/);
+    assert.match(basket.text, /Pokračovat k pokladně/);
+    assert.doesNotMatch(basket.text, /čeká na zaplacení/);
+    assert.equal(shopper.cookies.has('kb_order'), false, 'the expired order is forgotten');
+    assert.equal(shopper.cookies.get('kb_basket'), `${variantId(sencha, 100)}x2`);
+  });
+
+  it('counts the stock of its own unpaid order, and replaces that order on a new checkout', async () => {
+    const id = variantId(sencha, 50);
+    assert.equal(stockOf(sencha, 50), 1);
+    const { shopper, res } = await checkout([[id, 1]]);
+    assert.equal(stockOf(sencha, 50), 0, 'the unpaid order holds the last piece');
+    const first = getOrderByToken(t.app.services.db, shopper.cookies.get('kb_order')!)!;
+    assert.equal(first.status, 'pending_payment');
+
+    // Back from the payment page: the basket is there, and the held piece is still for sale to this customer.
+    const basket = await shopper.get('/kosik');
+    assert.doesNotMatch(basket.text, /Vyprodáno/);
+    assert.match(basket.text, new RegExp(`Objednávka ${first.number} čeká na zaplacení`));
+    const form = await checkoutForm(shopper);
+    const again = await shopper.post('/pokladna', { ...form, ...CUSTOMER });
+    assert.equal(again.status, 303);
+    assert.match(again.location!, /\/testovaci-brana\//);
+
+    const replaced = getOrder(t.app.services.db, first.id)!;
+    assert.equal(replaced.status, 'cancelled');
+    assert.match(replaced.cancelReason!, /novější objednávka/);
+    assert.equal(stockOf(sencha, 50), 0, 'the piece moved to the new order and is not taken twice');
+    assert.notEqual(shopper.cookies.get('kb_order'), first.publicToken);
+    assert.match((await shopper.get(res.location!)).text, /platba je už uzavřená/, 'the first payment is closed');
+
+    await payAt(shopper, again.location!, 'cancel');
+    assert.equal(stockOf(sencha, 50), 1);
+    assert.equal(shopper.cookies.get('kb_basket'), `${id}x1`);
+  });
+
+  it('refuses a new checkout while the earlier payment cannot be closed', async () => {
+    const { shopper } = await checkout([[variantId(sencha, 100), 1]]);
+    const payments = t.app.services.payments;
+    const cancel = payments.cancel;
+    payments.cancel = async () => {
+      throw new Error('provider is down (test)');
+    };
+    try {
+      const form = await checkoutForm(shopper);
+      const res = await shopper.post('/pokladna', { ...form, ...CUSTOMER });
+      assert.equal(res.status, 422);
+      assert.match(res.text, /teď nejde zrušit/);
+    } finally {
+      payments.cancel = cancel;
+    }
+    assert.equal(await expireUnpaidOrders(t.app.services, new Date(Date.now() + 31 * 60_000)), 1);
+  });
+
+  it('fills an empty basket from a failed order', async () => {
+    const id = variantId(sencha, 100);
+    const { shopper, res } = await checkout([[id, 1]]);
+    shopper.cookies.delete('kb_basket');
+    const page = await payAt(shopper, res.location!, 'fail');
+    assert.match(page.text, /Košík Vám zůstal uložený/);
+    assert.equal(shopper.cookies.get('kb_basket'), `${id}x1`);
   });
 });
 

@@ -132,7 +132,24 @@ function totals(itemsTotal: number, shipping: number): SafeHtml {
     </dl>`;
 }
 
-export function basketPage(view: BasketView, shipping: number, chrome: ShopChrome, message: string | null): SafeHtml {
+/** Shown while an earlier order from this browser waits for payment. */
+function unpaidNotice(order: Order | null): SafeHtml {
+  if (!order) return html``;
+  return notice(
+    'info',
+    html`<p><strong>Objednávka ${order.number} čeká na zaplacení.</strong>
+      <a href="${order.paymentUrl ?? `/objednavka/${order.publicToken}`}">Zaplatit ji</a></p>
+      <p>Když objednáte znovu, tuto objednávku zrušíme.</p>`,
+  );
+}
+
+export function basketPage(
+  view: BasketView,
+  shipping: number,
+  chrome: ShopChrome,
+  message: string | null,
+  unpaid: Order | null,
+): SafeHtml {
   if (view.lines.length === 0) {
     return shopLayout(
       'Košík',
@@ -147,6 +164,7 @@ export function basketPage(view: BasketView, shipping: number, chrome: ShopChrom
   const body = html`
     <h1>Košík</h1>
     ${notice('ok', message)}
+    ${unpaidNotice(unpaid)}
     <table class="basket">
       <thead><tr><th>Zboží</th><th class="num">Cena za kus</th><th>Počet</th><th class="num">Celkem</th><th></th></tr></thead>
       <tbody>
@@ -195,10 +213,12 @@ export function checkoutPage(
   errors: string[],
   chrome: ShopChrome,
   checkoutId: string,
+  unpaid: Order | null,
 ): SafeHtml {
   const body = html`
     <h1>Pokladna</h1>
     ${errorList(errors)}
+    ${unpaidNotice(unpaid)}
     <div class="checkout">
       <form method="post" action="/pokladna" class="form">
         <input type="hidden" name="checkout_id" value="${checkoutId}">
@@ -239,7 +259,7 @@ export function checkoutPage(
   return shopLayout('Pokladna', chrome, body);
 }
 
-export function orderPage(order: Order, items: OrderItem[], chrome: ShopChrome, basketRestored: boolean): SafeHtml {
+export function orderPage(order: Order, items: OrderItem[], chrome: ShopChrome): SafeHtml {
   let status: SafeHtml;
   switch (order.status) {
     case 'pending_payment':
@@ -267,7 +287,7 @@ export function orderPage(order: Order, items: OrderItem[], chrome: ShopChrome, 
       status = html`
         <div class="notice notice-error">
           <p><strong>Objednávka je zrušená.</strong> ${order.cancelReason ?? ''} Peníze jsme nepřijali.</p>
-          ${basketRestored ? html`<p>Zboží jsme Vám vrátili do košíku. <a href="/kosik">Zkusit to znovu</a></p>` : ''}
+          ${chrome.basketCount ? html`<p>Košík Vám zůstal uložený. <a href="/kosik">Zkusit to znovu</a></p>` : ''}
         </div>`;
       break;
   }
