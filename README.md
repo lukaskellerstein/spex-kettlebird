@@ -3,11 +3,26 @@
 The online store of Kettlebird: loose-leaf tea, teapots and cups. The store is in Czech,
 and prices are in Czech koruna (CZK).
 
-It is one small program. All its data, the photos too, lives in one file.
+It is one small program. All its data, the photos too, lives in one file. This README is
+for the two owners: how to start the store, run it, back it up, and restore a backup.
+
+## No real money yet
+
+The store does not take real money yet, and it sends no mail yet.
+
+- **Payment is a test payment.** The checkout opens a test payment page with two buttons:
+  pay or cancel. No real money moves, and the store needs no payment account. A real
+  payment provider comes later.
+- **Mail goes into a folder.** After a paid order, the store writes the confirmation mail
+  for the customer as one `.eml` file into the folder `data/outbox/`. It sends nothing.
+  Open the file in any mail app to read it.
 
 ## What you need
 
-- Node.js 26 or newer. Check with `node --version`.
+Node.js 26 or newer. Do this once:
+
+1. Download the installer from https://nodejs.org and run it.
+2. Open a terminal in the store's folder, and check the version: `node --version`.
 
 ## Start the store
 
@@ -16,11 +31,10 @@ npm start
 ```
 
 The store prints its address, for example `http://localhost:3000/`. Open it in a browser.
-To stop the store, press `Ctrl+C`.
+To stop the store, press `Ctrl+C` in the terminal.
 
-## Sample products
-
-A new store is empty. To fill it with sample teas, teapots and cups:
+The first start makes the data file `data/kettlebird.sqlite`. A new store is empty. To fill
+it with sample teas, teapots and cups, run this once:
 
 ```sh
 npm run seed
@@ -29,13 +43,14 @@ npm run seed
 This works only on an empty data file. If the store already has products, the command
 stops and changes nothing.
 
-## The back office
+## Accounts and passwords
 
 The back office is at `/admin`, for example `http://localhost:3000/admin`. It is in Czech.
 Only an owner with an account gets in. There is no sign-up page and no "forgot password"
 mail.
 
-**Add an account, or set a new password.** Run this on the store's computer:
+**Add an account, or set a new password.** Run this on the store's computer, with your own
+email:
 
 ```sh
 npm run account -- jana@kettlebird.cz
@@ -46,24 +61,73 @@ The command asks for the password twice. What you type does not show. The passwo
 password, and every open sign-in of that account ends. Never put the password in the
 command itself.
 
-**What you can do there:**
+**Sign-in rules.** A sign-in lasts 7 days after its last use. After 5 wrong passwords for
+one email in 15 minutes, sign-in for that email stops for 15 minutes, also with the right
+password. Wait 15 minutes, then try again.
+
+## The back office
+
+The header of the back office has four links: Zboží, Objednávky, Nastavení and Záloha.
+
+**Zboží (products).**
 
 - See every product, the hidden ones too, with its kind, price and stock.
 - Add a product: name, kind, short text, price, stock and a photo. Change any of them
   later. The store shows the change at once.
 - Photos: JPEG, PNG or WebP, up to 5 MB. If you pick no new file, the old photo stays.
 - Hide ("Skrýt") a product that you stopped selling. It leaves the store page, and nobody
-  can put it in a basket or pay for it. "Zobrazit" puts it back. There is no delete: old orders keep
-  their own copy of each product.
+  can put it in a basket or pay for it. "Zobrazit" puts it back. There is no delete: old
+  orders keep their own copy of each product.
 
-**Sign-in rules.** A sign-in lasts 7 days after its last use. After 5 wrong passwords for
-one email in 15 minutes, sign-in for that email stops for 15 minutes, also with the right
-password. Wait 15 minutes, then try again.
+**Objednávky (orders).**
 
-## Orders, payment and mail
+- The list shows only paid orders: number, date of payment, name, total and state. New
+  orders come first, the newest at the top. Shipped orders come after them.
+- Click an order number to see the order: each item with amount and price, the shipping
+  charge, the total, and the customer's name, address and email.
+- When you have sent the parcel, click "Odesláno" on the order page. The order becomes
+  shipped and keeps the date. It stays in the list, after the new orders.
+
+**Nastavení (settings).** One page for four things. A change works at once, for the next
+customer and the next mail.
+
+- The shipping charge, in whole koruny. It starts at 99 Kč. 0 means free shipping.
+- The text of the terms ("Obchodní podmínky") and of the privacy page ("Ochrana osobních
+  údajů"). A blank line starts a new paragraph. Until you write a text, its page says that
+  the text is still missing. Checkout asks each customer to accept the terms.
+- The sender address of the confirmation mails, for example `obchod@kettlebird.cz`. It
+  starts as `obchod@kettlebird.invalid`, an address that reaches nobody.
+
+**Záloha (backup).** See the next part.
+
+## Make a backup
+
+Click "Záloha" in the back office. The browser downloads a full copy of the data file,
+for example `kettlebird-2026-12-01-1405.sqlite`, with the date and time in the name. The
+store keeps running while it makes the copy.
+
+Make a backup often, for example once a day, and keep the copies on another disk or in
+the cloud. A copy holds the customers' addresses, so keep each copy as safe as the store
+itself.
+
+## Restore a backup
+
+The copy replaces all data. Orders and changes made after that backup are gone.
+
+1. Stop the store: press `Ctrl+C` in its terminal.
+2. Put the backup in place of the data file, with one command in the store's folder. Use
+   the name of your backup file:
+
+   ```sh
+   cp ~/Downloads/kettlebird-2026-12-01-1405.sqlite data/kettlebird.sqlite
+   ```
+
+3. Start the store: `npm start`.
+
+## Customers, basket and checkout
 
 People put teas in a basket and order at the checkout. They need no account. The store
-ships only inside Czechia, with one shipping charge of 99 Kč for each order.
+ships only inside Czechia, with one shipping charge for each order (see Nastavení).
 
 - **The basket stays until the order is paid.** It stays in the same browser: the next
   day, after the browser closes, and after you restart the store. Each visit gives it 400
@@ -72,24 +136,13 @@ ships only inside Czechia, with one shipping charge of 99 Kč for each order.
 - **The basket lives in one browser.** Another phone or computer, a private window, or
   cleared cookies start with an empty basket. The customer has no account, so the store
   cannot find their basket anywhere else.
-
-- **Payment is a test, for now.** The checkout opens a test payment page with two
-  buttons: pay or cancel. No real money moves, and the store needs no payment account. A
-  real payment provider comes later.
-- **Mail goes into a folder, for now.** After a paid order, the store writes the
-  confirmation mail for the customer as one `.eml` file into `data/outbox/`. It sends
-  nothing. Open the file in any mail app to read it.
-- **Terms and privacy texts are still missing.** The pages `/terms` and `/privacy` say so
-  until you write the texts. Checkout asks each customer to accept the terms.
 - **Stock goes down when an order is paid.** A cancelled payment changes nothing, and the
   basket stays.
 
 ## The data file
 
-All data is in one file: `data/kettlebird.sqlite`: products, photos, baskets, orders,
-settings and the owner accounts. The store makes this file the first time it starts. To
-back up the store, stop it and copy this one file. The outbox folder holds only copies of
-the mails.
+All data is in one file, `data/kettlebird.sqlite`: products, photos, baskets, orders,
+settings and the owner accounts. The outbox folder holds only copies of the mails.
 
 The file keeps no password, only a salted scrypt hash of each one. But it holds the
 customers' addresses, so keep each copy as safe as the store itself.
