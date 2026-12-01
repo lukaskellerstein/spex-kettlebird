@@ -1,0 +1,139 @@
+{
+  "products": [
+    {
+      "slug": "sencha",
+      "category": "green",
+      "name": "Sencha",
+      "description": "Japanese steamed green tea. Fresh and grassy, with a light sweetness.",
+      "priceCents": 18900,
+      "stock": 30,
+      "photo": "sencha.svg"
+    },
+    {
+      "slug": "dragon-well",
+      "category": "green",
+      "name": "Dragon Well",
+      "description": "Flat, pan-fired leaves from Hangzhou. Toasty and smooth, with a hint of chestnut.",
+      "priceCents": 28900,
+      "stock": 12,
+      "photo": "dragon-well.svg"
+    },
+    {
+      "slug": "gunpowder",
+      "category": "green",
+      "name": "Gunpowder",
+      "description": "Leaves rolled into small pellets. Bold and a little smoky.",
+      "priceCents": 14900,
+      "stock": 0,
+      "photo": "gunpowder.svg"
+    },
+    {
+      "slug": "assam",
+      "category": "black",
+      "name": "Assam",
+      "description": "Strong and malty. Good in the morning, with or without milk.",
+      "priceCents": 16900,
+      "stock": 40,
+      "photo": "assam.svg"
+    },
+    {
+      "slug": "darjeeling-first-flush",
+      "category": "black",
+      "name": "Darjeeling First Flush",
+      "description": "Spring harvest from the Himalayan foothills. Light, floral and bright.",
+      "priceCents": 34900,
+      "stock": 8,
+      "photo": "darjeeling-first-flush.svg"
+    },
+    {
+      "slug": "keemun",
+      "category": "black",
+      "name": "Keemun",
+      "description": "Chinese black tea with notes of cocoa and dried fruit.",
+      "priceCents": 22900,
+      "stock": 0,
+      "photo": "keemun.svg"
+    },
+    {
+      "slug": "tie-guan-yin",
+      "category": "oolong",
+      "name": "Tie Guan Yin",
+      "description": "Rolled oolong from Fujian. Orchid aroma and a creamy finish.",
+      "priceCents": 31900,
+      "stock": 15,
+      "photo": "tie-guan-yin.svg"
+    },
+    {
+      "slug": "da-hong-pao",
+      "category": "oolong",
+      "name": "Da Hong Pao",
+      "description": "Roasted rock oolong from the Wuyi mountains. Deep, mineral and warm.",
+      "priceCents": 44900,
+      "stock": 5,
+      "photo": "da-hong-pao.svg"
+    },
+    {
+      "slug": "milk-oolong",
+      "category": "oolong",
+      "name": "Milk Oolong",
+      "description": "Taiwanese oolong with a soft, buttery taste.",
+      "priceCents": 27900,
+      "stock": 20,
+      "photo": "milk-oolong.svg"
+    },
+    {
+      "slug": "chamomile",
+      "category": "herbal",
+      "name": "Chamomile",
+      "description": "Whole chamomile flowers. Calm and honey-sweet. No caffeine.",
+      "priceCents": 12900,
+      "stock": 25,
+      "photo": "chamomile.svg"
+    },
+    {
+      "slug": "peppermint",
+      "category": "herbal",
+      "name": "Peppermint",
+      "description": "Cool, clean peppermint leaves. No caffeine.",
+      "priceCents": 11900,
+      "stock": 0,
+      "photo": "peppermint.svg"
+    },
+    {
+      "slug": "rooibos",
+      "category": "herbal",
+      "name": "Rooibos",
+      "description": "South African red bush. Naturally sweet. No caffeine.",
+      "priceCents": 13900,
+      "stock": 18,
+      "photo": "rooibos.svg"
+    },
+    {
+      "slug": "cast-iron-teapot",
+      "category": "teaware",
+      "name": "Cast-iron teapot",
+      "description": "Holds 0.8 litres and keeps the tea hot for a long time. With a steel infuser.",
+      "priceCents": 149000,
+      "stock": 4,
+      "photo": "cast-iron-teapot.svg"
+    },
+    {
+      "slug": "glass-teapot",
+      "category": "teaware",
+      "name": "Glass teapot",
+      "description": "Holds 0.6 litres. Watch the leaves open while the tea brews.",
+      "priceCents": 79000,
+      "stock": 6,
+      "photo": "glass-teapot.svg"
+    },
+    {
+      "slug": "porcelain-cup",
+      "category": "teaware",
+      "name": "Porcelain cup",
+      "description": "A plain white cup with a saucer. Holds 200 ml.",
+      "priceCents": 29000,
+      "stock": 24,
+      "photo": "porcelain-cup.svg"
+    }
+  ]
+}

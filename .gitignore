@@ -20,3 +20,11 @@ build/
 .DS_Store
 *.swp
 *~
+
+# Kettlebird data — the store's database and its backups. Never commit them.
+data/
+backups/
+
+# Playwright
+test-results/
+playwright-report/
