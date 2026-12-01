@@ -62,6 +62,9 @@ hide a tea that they stopped selling. Only the two of them can get in.
   from the first bytes of the file, not from its name. A form body over 20 MB gets a page
   with the message, and the form is not kept. Each new photo gets a new URL, so a browser
   never shows the old photo from its cache.
+- D8 2026-12-01 The stop starts at the 5th wrong password and lasts 15 minutes from it.
+  Tries during a stop do not make it longer. A right password starts the count again. An
+  email with no account is counted and stopped the same way.
 
 ## Changes
 - 2026-12-01 written from IDEA.md and the answers of 2026-12-01 · "Build the whole Kettlebird store described in IDEA.md." · kb-h3n

@@ -28,9 +28,9 @@ function bareHeader(): string {
 }
 
 /** The sign-in page: email and password. There is no sign-up (spec 003, A2). */
-export function signInPage(token: string, email = '', wrong = false): string {
+export function signInPage(token: string, email = '', message?: string): string {
   const a = t.admin;
-  const notice = wrong ? `<p class="notice">${esc(a.signInWrong)}</p>` : '';
+  const notice = message ? `<p class="notice">${esc(message)}</p>` : '';
   return layout(
     a.signInTitle,
     `<h2>${esc(a.signInTitle)}</h2>${notice}

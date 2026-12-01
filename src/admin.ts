@@ -23,6 +23,8 @@ import {
 } from './sessions.ts';
 import { readProductForm } from './product-form.ts';
 import { addProduct, adminProduct, allProducts, setHidden, updateProduct } from './products.ts';
+import { clearFailures, isBlocked, recordFailure } from './sign-in-limit.ts';
+import { t } from './texts.ts';
 
 /** The cookie that ties the sign-in form to its browser, before there is a session. */
 const SIGN_IN_COOKIE = 'kb_signin';
@@ -43,7 +45,10 @@ async function passwordFits(db: DatabaseSync, email: string, password: string): 
   return (await checkPassword(password, account.passwordHash)) ? account.id : undefined;
 }
 
-/** GET shows the form. POST checks email and password; a wrong one of the two gives one message (spec 003, A2). */
+/**
+ * GET shows the form. POST checks email and password; a wrong one of the two gives one
+ * message (spec 003, A2). 5 wrong passwords for one email stop it for a time (A9).
+ */
 async function signIn(db: DatabaseSync, req: IncomingMessage, res: ServerResponse): Promise<void> {
   if (useSession(db, cookieOf(req, SESSION_COOKIE))) {
     redirect(res, '/admin');
@@ -62,11 +67,23 @@ async function signIn(db: DatabaseSync, req: IncomingMessage, res: ServerRespons
     return;
   }
   const email = (form.get('email') ?? '').trim();
-  const accountId = await passwordFits(db, email, form.get('password') ?? '');
-  if (accountId === undefined) {
-    sendHtml(res, 401, signInPage(token, email, true));
+  const blocked = () => sendHtml(res, 429, signInPage(token, email, t.admin.signInBlocked));
+  if (isBlocked(db, email)) {
+    blocked();
     return;
   }
+  const accountId = await passwordFits(db, email, form.get('password') ?? '');
+  // Many tries sent at once all wait for the check: one that ends after the stop is refused too.
+  if (isBlocked(db, email)) {
+    blocked();
+    return;
+  }
+  if (accountId === undefined) {
+    if (recordFailure(db, email)) blocked();
+    else sendHtml(res, 401, signInPage(token, email, t.admin.signInWrong));
+    return;
+  }
+  clearFailures(db, email);
   redirect(res, '/admin', {
     'Set-Cookie': [
       sessionCookie(startSession(db, accountId)),

@@ -126,6 +126,7 @@ export const t = {
     password: 'Heslo',
     signIn: 'Přihlásit se',
     signInWrong: 'Špatný e-mail nebo heslo.',
+    signInBlocked: 'Příliš mnoho špatných pokusů. Přihlášení je teď na 15 minut zastavené. Zkuste to potom znovu.',
     signOut: 'Odhlásit se',
     signedInAs: (email: string) => `Přihlášen(a): ${email}`,
     formExpiredTitle: 'Formulář vypršel',
