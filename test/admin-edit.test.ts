@@ -43,7 +43,7 @@ test('an owner adds a product with name, kind, short text, price and stock, and 
     const [saved] = allProducts(db);
     assert.deepEqual(
       { ...saved, id: 0 },
-      { id: 0, name: 'Tie Guan Yin', kind: 'oolong', description: 'Květinový oolong.', price: 360, stock: 15, hasPhoto: false, hidden: false },
+      { id: 0, name: 'Tie Guan Yin', kind: 'oolong', description: 'Květinový oolong.', price: 360, stock: 15, hasPhoto: false, photoVersion: 1, hidden: false },
     );
     const card = cards(await new Visitor(url).page('/')).get('Tie Guan Yin') ?? '';
     assert.match(card, /Květinový oolong\./);

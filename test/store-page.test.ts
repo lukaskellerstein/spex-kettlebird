@@ -69,7 +69,7 @@ test('each product shows photo, name, short text, price and stock', async (ctx) 
 
   const found = cards(await getPage(`${app.url}/`));
   const potCard = found.get('Litinová konvice') ?? '';
-  assert.match(potCard, new RegExp(`<img src="/photos/${pot}" alt="Litinová konvice"`));
+  assert.match(potCard, new RegExp(`<img src="/photos/${pot}\\?v=1" alt="Litinová konvice"`));
   assert.ok(potCard.includes('Konvice z litiny, 0,8 l.'));
   assert.ok(potCard.includes('1 290 Kč'));
   assert.ok(potCard.includes(t.soldOut));
@@ -77,7 +77,7 @@ test('each product shows photo, name, short text, price and stock', async (ctx) 
   assert.ok(!potCard.includes(t.inStock));
 
   const senchaCard = found.get('Sencha') ?? '';
-  assert.match(senchaCard, new RegExp(`<img src="/photos/${sencha}"`));
+  assert.match(senchaCard, new RegExp(`<img src="/photos/${sencha}\\?v=1"`));
   assert.ok(senchaCard.includes('320 Kč'));
   assert.ok(senchaCard.includes(t.inStock));
   assert.equal(t.inStock, 'Skladem');

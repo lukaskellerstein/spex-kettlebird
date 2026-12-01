@@ -87,6 +87,11 @@ export class Visitor {
     });
   }
 
+  /** Posts a form as multipart/form-data, as a browser does for a form with a file. */
+  postMultipart(path: string, form: FormData): Promise<Response> {
+    return this.send(path, { method: 'POST', body: form });
+  }
+
   async page(path: string): Promise<string> {
     const res = await this.get(path);
     if (res.status !== 200) throw new Error(`GET ${path}: ${res.status}`);

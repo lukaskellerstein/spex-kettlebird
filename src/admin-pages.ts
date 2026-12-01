@@ -1,5 +1,12 @@
 import { esc, layout } from './html.ts';
-import { EMPTY_PRODUCT, MAX_NAME, MAX_TEXT, type ProductErrors, type ProductInput } from './product-form.ts';
+import {
+  EMPTY_PRODUCT,
+  MAX_NAME,
+  MAX_TEXT,
+  UPLOAD_TYPES,
+  type ProductErrors,
+  type ProductInput,
+} from './product-form.ts';
 import { KINDS, type AdminProduct } from './products.ts';
 import type { Session } from './sessions.ts';
 import { t } from './texts.ts';
@@ -78,14 +85,40 @@ export function productInput(p: AdminProduct): ProductInput {
   return { name: p.name, kind: p.kind, description: p.description, price: String(p.price), stock: String(p.stock) };
 }
 
+/** The photo the product has now, if any. A hidden product's photo is not public, so only a note shows. */
+function currentPhoto(p: AdminProduct | undefined): string {
+  if (!p?.hasPhoto) return '';
+  const a = t.admin;
+  const now = p.hidden
+    ? esc(a.photoHidden)
+    : `${esc(a.photoNow)}<br><img src="/photos/${p.id}?v=${p.photoVersion}" alt="${esc(p.name)}" width="160" height="120">`;
+  return `<p>${now}<br>${esc(a.photoKeep)}</p>`;
+}
+
+/** The answer to a form body over the upload limit: nothing is saved. */
+export function uploadTooLargePage(session: Session): string {
+  const a = t.admin;
+  return adminPage(
+    a.errors.photoTooLarge,
+    `<h2>${esc(a.errors.photoTooLarge)}</h2><p>${esc(a.nothingSaved)}</p><p><a href="/admin">${esc(a.back)}</a></p>`,
+    session,
+  );
+}
+
 /**
  * The form to add a product (`id` undefined) or to change one. A field with a problem shows
  * its message, and the form keeps what the owner typed.
  */
-export function productFormPage(session: Session, id?: number, input = EMPTY_PRODUCT, errors: ProductErrors = {}): string {
+export function productFormPage(
+  session: Session,
+  id?: number,
+  input = EMPTY_PRODUCT,
+  errors: ProductErrors = {},
+  product?: AdminProduct,
+): string {
   const a = t.admin;
   const title = id === undefined ? a.addProduct : a.editProduct;
-  const error = (name: keyof ProductInput) => (errors[name] ? `<p class="error">${esc(errors[name])}</p>` : '');
+  const error = (name: keyof ProductErrors) => (errors[name] ? `<p class="error">${esc(errors[name])}</p>` : '');
   const text = (name: 'name' | 'price' | 'stock', label: string, attrs: string) =>
     `<div class="field"><label for="${name}">${esc(label)}</label><input ${attrs} id="${name}" name="${name}" value="${esc(input[name])}" required>${error(name)}</div>`;
   const options = KINDS.map(
@@ -95,12 +128,13 @@ export function productFormPage(session: Session, id?: number, input = EMPTY_PRO
   return adminPage(
     title,
     `<h2>${esc(title)}</h2>${notice}
-<form class="admin" method="post" action="/admin/products${id === undefined ? '' : `/${id}`}">${csrfField(session.csrf)}
+<form class="admin" method="post" action="/admin/products${id === undefined ? '' : `/${id}`}" enctype="multipart/form-data">${csrfField(session.csrf)}
 ${text('name', a.name, `type="text" maxlength="${MAX_NAME}"`)}
 <div class="field"><label for="kind">${esc(a.kind)}</label><select id="kind" name="kind">${options}</select>${error('kind')}</div>
 <div class="field"><label for="description">${esc(a.description)}</label><textarea id="description" name="description" rows="4" maxlength="${MAX_TEXT}">${esc(input.description)}</textarea>${error('description')}</div>
 ${text('price', a.priceLabel, 'type="number" min="0" step="1" inputmode="numeric"')}
 ${text('stock', a.stockLabel, 'type="number" min="0" step="1" inputmode="numeric"')}
+<div class="field"><label for="photo">${esc(a.photo)}</label>${currentPhoto(product)}<input type="file" id="photo" name="photo" accept="${UPLOAD_TYPES.join(',')}">${error('photo')}</div>
 <button>${esc(a.save)}</button> <a href="/admin">${esc(a.back)}</a>
 </form>`,
     session,

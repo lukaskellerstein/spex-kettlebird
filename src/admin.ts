@@ -8,8 +8,9 @@ import {
   productInput,
   productListPage,
   signInPage,
+  uploadTooLargePage,
 } from './admin-pages.ts';
-import { cookieOf, readForm, redirect, sendHtml } from './http.ts';
+import { cookieOf, readAnyForm, readForm, redirect, sendHtml, type Upload } from './http.ts';
 import {
   endSession,
   newToken,
@@ -26,6 +27,8 @@ import { addProduct, adminProduct, allProducts, setHidden, updateProduct } from 
 /** The cookie that ties the sign-in form to its browser, before there is a session. */
 const SIGN_IN_COOKIE = 'kb_signin';
 const SIGN_IN_PATH = '/admin/sign-in';
+/** The biggest form body the back office reads: a photo of 5 MB and much room for the rest. */
+const MAX_UPLOAD = 20 * 1024 * 1024;
 
 /** A hash to check against when the email has no account, so both cases take the same time. */
 let dummyHash: Promise<string> | undefined;
@@ -87,14 +90,22 @@ function home(db: DatabaseSync, session: Session, res: ServerResponse): void {
  * Adds a product (`id` undefined) or changes one. A field with a problem shows the form
  * again with its message, and saves nothing (spec 003, A6).
  */
-function saveProduct(db: DatabaseSync, session: Session, id: number | undefined, form: URLSearchParams, res: ServerResponse) {
-  if (id !== undefined && !adminProduct(db, id)) {
+function saveProduct(
+  db: DatabaseSync,
+  session: Session,
+  id: number | undefined,
+  form: URLSearchParams,
+  photo: Upload | undefined,
+  res: ServerResponse,
+) {
+  const product = id === undefined ? undefined : adminProduct(db, id);
+  if (id !== undefined && !product) {
     sendHtml(res, 404, adminNotFoundPage(session));
     return;
   }
-  const { input, fields, errors } = readProductForm(form);
+  const { input, fields, errors } = readProductForm(form, photo);
   if (!fields) {
-    sendHtml(res, 422, productFormPage(session, id, input, errors));
+    sendHtml(res, 422, productFormPage(session, id, input, errors, product));
     return;
   }
   if (id === undefined) addProduct(db, fields);
@@ -124,7 +135,12 @@ export async function handleAdmin(db: DatabaseSync, req: IncomingMessage, res: S
   res.setHeader('Set-Cookie', sessionCookie(cookieOf(req, SESSION_COOKIE)!));
 
   if (req.method === 'POST') {
-    const form = await readForm(req);
+    const body = await readAnyForm(req, MAX_UPLOAD);
+    if (!body) {
+      sendHtml(res, 413, uploadTooLargePage(session));
+      return true;
+    }
+    const { form, files } = body;
     if (!sameToken(form.get('csrf'), session.csrf)) {
       sendHtml(res, 403, formExpiredPage());
       return true;
@@ -134,12 +150,12 @@ export async function handleAdmin(db: DatabaseSync, req: IncomingMessage, res: S
       return true;
     }
     if (url.pathname === '/admin/products') {
-      saveProduct(db, session, undefined, form, res);
+      saveProduct(db, session, undefined, form, files.get('photo'), res);
       return true;
     }
     const product = url.pathname.match(/^\/admin\/products\/(\d{1,15})$/);
     if (product) {
-      saveProduct(db, session, Number(product[1]), form, res);
+      saveProduct(db, session, Number(product[1]), form, files.get('photo'), res);
       return true;
     }
     const hide = url.pathname.match(/^\/admin\/products\/(\d{1,15})\/(hide|show)$/);
@@ -160,7 +176,7 @@ export async function handleAdmin(db: DatabaseSync, req: IncomingMessage, res: S
     const product = url.pathname.match(/^\/admin\/products\/(\d{1,15})$/);
     const found = product && adminProduct(db, Number(product[1]));
     if (found) {
-      sendHtml(res, 200, productFormPage(session, found.id, productInput(found)));
+      sendHtml(res, 200, productFormPage(session, found.id, productInput(found), {}, found));
       return true;
     }
   }

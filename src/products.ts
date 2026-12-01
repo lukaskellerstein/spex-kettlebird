@@ -28,7 +28,14 @@ export type StoreProduct = {
   price: number;
   stock: number;
   hasPhoto: boolean;
+  /** Goes up with each new photo, so a new photo gets a new URL. */
+  photoVersion: number;
 };
+
+/** Schema step 8: a version for each photo. A new photo gets a new URL, so no browser shows an old one. */
+export function addPhotoVersion(db: DatabaseSync): void {
+  db.exec('ALTER TABLE products ADD COLUMN photo_version INTEGER NOT NULL DEFAULT 1');
+}
 
 /** Schema step 1: the products, with their photos inside the data file (spec 001, D2). */
 export function createProductsTable(db: DatabaseSync): void {
@@ -92,7 +99,7 @@ const byName = new Intl.Collator('cs').compare;
 export function storeProducts(db: DatabaseSync): StoreProduct[] {
   const rows = db
     .prepare(
-      `SELECT id, name, kind, description, price, stock, photo IS NOT NULL AS has_photo
+      `SELECT id, name, kind, description, price, stock, photo IS NOT NULL AS has_photo, photo_version
        FROM products WHERE hidden = 0`,
     )
     .all();
@@ -105,13 +112,14 @@ export function storeProducts(db: DatabaseSync): StoreProduct[] {
       price: Number(r.price),
       stock: Number(r.stock),
       hasPhoto: r.has_photo === 1,
+      photoVersion: Number(r.photo_version),
     }))
     .sort((a, b) => KINDS.indexOf(a.kind) - KINDS.indexOf(b.kind) || byName(a.name, b.name));
 }
 
 export type AdminProduct = StoreProduct & { hidden: boolean };
 
-const ADMIN_COLUMNS = 'id, name, kind, description, price, stock, photo IS NOT NULL AS has_photo, hidden';
+const ADMIN_COLUMNS = 'id, name, kind, description, price, stock, photo IS NOT NULL AS has_photo, photo_version, hidden';
 
 function adminRow(r: Record<string, unknown>): AdminProduct {
   return {
@@ -122,6 +130,7 @@ function adminRow(r: Record<string, unknown>): AdminProduct {
     price: Number(r.price),
     stock: Number(r.stock),
     hasPhoto: r.has_photo === 1,
+    photoVersion: Number(r.photo_version),
     hidden: r.hidden === 1,
   };
 }
@@ -141,16 +150,27 @@ export function adminProduct(db: DatabaseSync, id: number): AdminProduct | undef
   return row ? adminRow(row) : undefined;
 }
 
-export type ProductChange = Pick<NewProduct, 'name' | 'kind' | 'description' | 'price' | 'stock'>;
+/** `photo` undefined: the photo stays as it is. */
+export type ProductChange = Pick<NewProduct, 'name' | 'kind' | 'description' | 'price' | 'stock'> & { photo?: Photo };
 
-/** Changes name, kind, text, price and stock of a product (spec 003, A6). False: no such product. */
+/** Changes name, kind, text, price, stock and photo of a product (spec 003, A6). False: no such product. */
 export function updateProduct(db: DatabaseSync, id: number, p: ProductChange): boolean {
   if (!KINDS.includes(p.kind)) throw new Error(t.invalidKind(String(p.kind)));
   if (!isWholeAtLeastZero(p.price)) throw new Error(t.invalidPrice);
   if (!isWholeAtLeastZero(p.stock)) throw new Error(t.invalidStock);
-  const result = db
-    .prepare('UPDATE products SET name = ?, kind = ?, description = ?, price = ?, stock = ? WHERE id = ?')
-    .run(p.name, p.kind, p.description, p.price, p.stock, id);
+  if (p.photo && !(PHOTO_TYPES as readonly string[]).includes(p.photo.type)) {
+    throw new Error(t.invalidPhotoType(p.photo.type));
+  }
+  const result = p.photo
+    ? db
+        .prepare(
+          `UPDATE products SET name = ?, kind = ?, description = ?, price = ?, stock = ?,
+             photo = ?, photo_type = ?, photo_version = photo_version + 1 WHERE id = ?`,
+        )
+        .run(p.name, p.kind, p.description, p.price, p.stock, p.photo.bytes, p.photo.type, id)
+    : db
+        .prepare('UPDATE products SET name = ?, kind = ?, description = ?, price = ?, stock = ? WHERE id = ?')
+        .run(p.name, p.kind, p.description, p.price, p.stock, id);
   return Number(result.changes) > 0;
 }
 

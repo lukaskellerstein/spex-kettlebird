@@ -5,7 +5,7 @@ import { t } from './texts.ts';
 
 function card(p: StoreProduct): string {
   const photo = p.hasPhoto
-    ? `<img src="/photos/${p.id}" alt="${esc(p.name)}" width="320" height="240" loading="lazy">`
+    ? `<img src="/photos/${p.id}?v=${p.photoVersion}" alt="${esc(p.name)}" width="320" height="240" loading="lazy">`
     : `<div class="no-photo">${esc(t.noPhoto)}</div>`;
   const stock =
     p.stock > 0

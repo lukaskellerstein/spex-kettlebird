@@ -154,7 +154,14 @@ export const t = {
       priceWrong: 'Cena musí být celé číslo, 0 nebo více.',
       stockWrong: 'Počet na skladě musí být celé číslo, 0 nebo více.',
       tooLong: 'Tento text je moc dlouhý.',
+      photoWrongType: 'Fotka musí být JPEG, PNG nebo WebP.',
+      photoTooLarge: 'Fotka může mít nejvýš 5 MB.',
     },
+    nothingSaved: 'Nic se neuložilo.',
+    photo: 'Fotka (JPEG, PNG nebo WebP, nejvýš 5 MB)',
+    photoNow: 'Současná fotka:',
+    photoKeep: 'Když nevyberete nový soubor, fotka zůstane.',
+    photoHidden: 'Zboží má fotku. Uvidíte ji, až zboží zobrazíte.',
   },
 
   account: {

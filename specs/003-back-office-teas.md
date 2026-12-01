@@ -58,6 +58,10 @@ hide a tea that they stopped selling. Only the two of them can get in.
   own CSRF token, kept in a short cookie, because there is no session yet.
 - D6 2026-12-01 Product form limits: a name of up to 200 characters, a short text of up to
   1000 characters, and price and stock as whole numbers of up to 7 digits.
+- D7 2026-12-01 Photos: a photo is optional. 5 MB is 5 × 1024 × 1024 bytes. The type comes
+  from the first bytes of the file, not from its name. A form body over 20 MB gets a page
+  with the message, and the form is not kept. Each new photo gets a new URL, so a browser
+  never shows the old photo from its cache.
 
 ## Changes
 - 2026-12-01 written from IDEA.md and the answers of 2026-12-01 · "Build the whole Kettlebird store described in IDEA.md." · kb-h3n
