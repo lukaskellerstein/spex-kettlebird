@@ -34,3 +34,4 @@ source: ["IDEA.md#what-we-want"]
 - 🟨 small · Do teapots and cups go in the basket too? Pick: yes, because you sell them (L3-L4).
 - 🟨 small · Does the basket show a total? Pick: yes, the sum of the items; shipping comes in 003.
 - 🟨 small · How long does a basket stay, with no account? Pick: in the visitor's browser until the order is placed.
+- 🟨 small · How does the browser keep the basket? Pick: a cookie the server reads, with plain forms, because 001 sends each page whole with no script (001 D8, 001 tasks.yaml D7) and script tests use HTTP only; a basket in browser storage needs a script, and only session tests can check it ← 001-store-catalog plan

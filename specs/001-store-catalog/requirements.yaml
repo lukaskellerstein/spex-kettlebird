@@ -72,7 +72,7 @@ requirements:
         then: >-
           The answer has status 200 and the content type text/html, and the page holds the names of all 10 products of the seed.
     priority: must
-    status: approved
+    status: built
     source: spec#L48
   - id: REQ-001-002
     type: ubiquitous
@@ -85,7 +85,7 @@ requirements:
         when: A visitor opens the store page.
         then: The page has one main heading, and it reads "Kettlebird".
     priority: should
-    status: approved
+    status: built
     source: spec#L42
   - id: REQ-001-003
     type: ubiquitous
@@ -100,7 +100,7 @@ requirements:
         then: >-
           The page shows 5 group headings, in this order: "Green", "Black", "Oolong", "Herbal", "Teapots and cups", with 2 products under each heading.
     priority: must
-    status: approved
+    status: built
     source: spec#L49
   - id: REQ-001-004
     type: ubiquitous
@@ -114,7 +114,7 @@ requirements:
         then: >-
           "Green" holds Gunpowder and Sencha; "Black" holds Assam and Darjeeling; "Oolong" holds Da Hong Pao and Tieguanyin; "Herbal" holds Chamomile and Peppermint; "Teapots and cups" holds Cast-iron teapot and Porcelain cup; and no product shows twice.
     priority: must
-    status: approved
+    status: built
     source: spec#L49
   - id: REQ-001-005
     type: ubiquitous
@@ -128,7 +128,7 @@ requirements:
         then: >-
           In "Green", Gunpowder comes before Sencha; in "Black", Assam before Darjeeling; in "Oolong", Da Hong Pao before Tieguanyin; in "Herbal", Chamomile before Peppermint; in "Teapots and cups", Cast-iron teapot before Porcelain cup.
     priority: should
-    status: approved
+    status: built
     source: assumption
     rationale: >-
       D10: a fixed order a visitor can scan, with no field the owners must keep.
@@ -150,7 +150,7 @@ requirements:
         then: >-
           Each of the 10 products shows a picture, and none of the 10 shows as a broken image.
     priority: must
-    status: approved
+    status: built
     source: spec#L50
   - id: REQ-001-007
     type: event-driven
@@ -165,7 +165,7 @@ requirements:
         then: >-
           Each of the 10 answers has status 200, a content type that starts with "image/", and a body of 1 byte or more.
     priority: must
-    status: approved
+    status: built
     source: spec#L50
   - id: REQ-001-008
     type: ubiquitous
@@ -179,7 +179,7 @@ requirements:
         then: >-
           Sencha shows "Steamed green tea from Japan, fresh and grassy, with a sweet finish. A 100 g pack.", Porcelain cup shows "A white porcelain cup for 200 ml, with no handle.", and each of the other 8 products shows the short text the seed gives it.
     priority: must
-    status: approved
+    status: built
     source: spec#L50
   - id: REQ-001-009
     type: ubiquitous
@@ -194,7 +194,7 @@ requirements:
         then: >-
           Sencha shows "189 CZK", Peppermint "109 CZK", Da Hong Pao "349 CZK", Cast-iron teapot "1290 CZK", and each of the other 6 products the price the seed gives it, in the same form.
     priority: must
-    status: approved
+    status: built
     source: Q1
   - id: REQ-001-010
     type: state-driven
@@ -209,7 +209,7 @@ requirements:
         then: >-
           Sencha shows "In stock" and no count of pieces, and 9 of the 10 products show "In stock".
     priority: must
-    status: approved
+    status: built
     source: spec#L51
   - id: REQ-001-011
     type: state-driven
@@ -224,7 +224,7 @@ requirements:
         then: >-
           Da Hong Pao shows in the group "Oolong" with its photo, its short text, the price "349 CZK" and "Out of stock", and it is the only product that shows "Out of stock".
     priority: must
-    status: approved
+    status: built
     source: spec#L51
   - id: REQ-001-012
     type: event-driven
@@ -244,7 +244,7 @@ requirements:
           value: 5
           unit: s
     priority: must
-    status: approved
+    status: built
     source: spec#L54
   - id: REQ-001-013
     type: optional-feature
@@ -258,7 +258,7 @@ requirements:
         when: The start command runs with PORT set to 3107.
         then: The address http://localhost:3107/ answers with status 200 and the store page.
     priority: must
-    status: approved
+    status: built
     source: assumption
     rationale: >-
       D9: two worktrees can run the store at the same time, and the tests take the address of the store from a setting.
@@ -275,7 +275,7 @@ requirements:
         then: >-
           The data file exists, and the store page shows the 10 products of the seed, each with its group, its price and its stock mark.
     priority: must
-    status: approved
+    status: built
     source: assumption
     rationale: >-
       D5 and D6: before 007 no product can be added, so the first start takes the 10 sample products of the seed.
@@ -296,7 +296,7 @@ requirements:
         when: The store starts on that data file.
         then: Da Hong Pao shows "In stock", and no product shows "Out of stock".
     priority: must
-    status: approved
+    status: built
     source: assumption
     rationale: >-
       D6: from 003 on the data file holds the orders, and from 007 on the changes of the owners; a restart must not undo them.
@@ -316,7 +316,7 @@ requirements:
         when: The changes of the checkout are listed.
         then: The data file is not among them, because the repo ignores it.
     priority: must
-    status: approved
+    status: built
     source: spec#L54
   - id: REQ-001-017
     type: unwanted-behavior
@@ -330,7 +330,7 @@ requirements:
         when: A visitor requests "/products/sencha", "/search?q=sencha" and "/basket".
         then: Each of the 3 answers has status 404.
     priority: should
-    status: approved
+    status: built
     source: assumption
     rationale: >-
       D19: there is no page of its own for one product, no search and no filter (Not this); each later spec adds its own addresses.
@@ -347,7 +347,7 @@ requirements:
         then: >-
           The store exits with code 1 within 5 seconds, and its output names the port 3108.
     priority: should
-    status: approved
+    status: built
     source: assumption
     rationale: >-
       D20: two worktrees can want the same port, and an owner with no developer must read what is wrong and what to change.
@@ -364,7 +364,7 @@ requirements:
         then: >-
           The folder and the file exist, and the store page shows the 10 products of the seed.
     priority: should
-    status: approved
+    status: built
     source: assumption
     rationale: >-
       D18: a test, or a second copy of the store, starts on a data file of its own and leaves the owners' data alone.

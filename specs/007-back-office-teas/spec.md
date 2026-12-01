@@ -33,7 +33,10 @@ source: ["IDEA.md#what-we-want"]
 
 ## Open questions
 
-- 🟧 medium · Does adding a tea include its photo and its kind (green, black, oolong, herbal)? Pick: yes, both, because the store shows a photo and groups the teas by kind (L9-L10).
+- 🟧 medium · Does adding a tea include its photo and its kind (Green, Black, Oolong, Herbal)? Pick: yes, both, because the store shows a photo and groups the teas by kind (L9-L10).
 - 🟧 medium · Do the owners add and change teapots and cups the same way? Pick: yes, on the same screen, because you sell them (L3-L4).
 - 🟨 small · Can a hidden tea come back? Pick: yes, with one switch, because a seasonal tea comes back.
 - 🟨 small · What happens to a hidden tea that is already in a basket? Pick: the checkout refuses it, with a short message.
+- 🟨 small · How does a photo name that the owners give reach the page? Pick: URL-encoded in the img src, because src/page.ts:40 only HTML-escapes it (the deferred finding 001-1/F3); the /photos/ route takes only `^[a-z0-9-]+\.svg$` (001 tasks.yaml D6), so a new name either fits that pattern or the route changes with it ← 001-store-catalog review
+- 🟨 small · Where does a photo the owners add live? Pick: in the data file, with its content type, because all store data is that one file and a copy of it is the full backup (001 Success, 001 contracts/start.md Stop); the 10 seed photos are SVG files in public/photos, inside git, sent as image/svg+xml (001 tasks.yaml D4, D6) ← 001-store-catalog plan
+- 🟨 small · Which kinds can the owners pick? Pick: the 5 groups of 001, Green, Black, Oolong, Herbal and Teapots and cups, because the products table refuses any other (001 D3; the CHECK on group_name, 001 tasks.yaml E3) ← 001-store-catalog plan

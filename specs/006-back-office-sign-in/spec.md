@@ -34,3 +34,4 @@ source: ["IDEA.md#what-we-want"]
 - 🟧 medium · How do the two owners sign in? Pick: an email and a password each, set up once on the machine, because it needs no outside service.
 - 🟨 small · How does an owner get back in after a lost password? Pick: a command on the machine, because two people need no reset email.
 - 🟨 small · Can a third person be added? Pick: no screen for it, because the text says only the two of you.
+- 🟨 small · Where do the owners' sign-ins live? Pick: in a table of the data file, added by a user_version step, because all store data is that one file, outside git, and a copy of it is the full backup (001 Success, 001 D7, 001 contracts/start.md Stop) ← 001-store-catalog plan

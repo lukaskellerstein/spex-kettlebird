@@ -33,6 +33,7 @@ source: ["IDEA.md#what-we-want"]
 
 ## Open questions
 
-- 🟧 medium · How do the teas that exist get their three sizes? Pick: a one-time change that puts each tea's old price and stock on its 100 g size, and gives 50 g and 250 g a price and a stock from the seed file of 001, so all three sizes can be bought before 010 lets the owners set them.
+- 🟧 medium · How do the teas that exist get their three sizes? Pick: a one-time change that puts each tea's old price and stock on its 100 g size, and gives 50 g and 250 g a price and a stock that 009 sets itself, because the seed file of 001 holds one price and one stock per tea and no sizes (001 D1) ← 001-store-catalog plan
 - 🟧 medium · Does a paid order lower the stock of the size it holds? Pick: yes, at payment, as the 004 pick does for a whole tea, because each size has its own stock (L20). This changes the stock rule of 004-online-payment.
 - 🟨 small · Which size does the page pick first? Pick: 100 g.
+- 🟨 small · What happens to "A 100 g pack." at the end of each seed tea's text? Pick: the one-time change takes it out of each text that still ends with it, because with three sizes it is wrong (001 D15) ← 001-store-catalog plan
