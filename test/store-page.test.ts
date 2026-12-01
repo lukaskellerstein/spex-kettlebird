@@ -146,7 +146,7 @@ test('all page texts come from one texts file: no Czech text in other source fil
   const czech = /[áčďéěíňóřšťúůýžÁČĎÉĚÍŇÓŘŠŤÚŮÝŽ]/;
   const dir = new URL('../src/', import.meta.url);
   const files = readdirSync(dir, { recursive: true, encoding: 'utf8' }).filter(
-    (f) => f.endsWith('.ts') && f !== 'texts.ts' && !f.startsWith('seed'),
+    (f) => f.endsWith('.ts') && f !== 'texts.ts' && f !== 'seed-data.ts',
   );
   assert.ok(files.length > 0);
   for (const file of files) {

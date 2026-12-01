@@ -28,6 +28,10 @@ export const t = {
   invalidStock: 'Počet na skladě musí být celé číslo, 0 nebo více.',
   invalidPhotoType: (type: string) => `Tento typ fotky neumíme uložit: ${type}. Použijte JPEG, PNG, WebP nebo SVG.`,
 
+  seedDone: (count: number, file: string) => `Ukázkové zboží přidáno (${count} položek) do ${file}.`,
+  seedRefused: (file: string) =>
+    `Datový soubor ${file} už zboží má. Ukázkové zboží jde přidat jen do prázdného souboru. Nic se nezměnilo.`,
+
   running: (url: string) => `Kettlebird běží na ${url}`,
   dataFile: (file: string) => `Datový soubor: ${file}`,
   dataFileTooNew: (file: string, fileVersion: number, appVersion: number) =>

@@ -75,6 +75,10 @@ one data file, which two people can run and back up.
   "Bylinné čaje", "Konvice a šálky". The spaces in a price are non-breaking, so "1 290 Kč"
   never breaks over two lines. Photos are at `/photos/<id>`, and a browser may keep them
   for 5 minutes. An SVG photo runs no script.
+- D10 2026-12-01 Seed: `npm run seed` adds 14 sample products, 2 or 3 in each kind. One of
+  them is sold out, so the page shows both stock labels. The photos are drawings (SVG) in
+  `seed/photos/`, one for each kind. Tea prices are for 100 g, so they fit 005 D1. A data
+  file with any product, hidden ones too, is refused, and the command ends with code 1.
 
 ## Changes
 - 2026-12-01 written from IDEA.md and the answers of 2026-12-01 · "Build the whole Kettlebird store described in IDEA.md." · kb-dwx
