@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { AddressInfo } from 'node:net';
 import type { DatabaseSync } from 'node:sqlite';
+import { setAccount } from '../src/accounts.ts';
 import { FakePayment } from '../src/fake-payment.ts';
 import type { Mailer } from '../src/mail.ts';
 import { OutboxMailer } from '../src/outbox-mailer.ts';
@@ -53,12 +54,25 @@ export function cards(html: string): Map<string, string> {
   return found;
 }
 
-/** A browser with its own cookie. It follows no redirects, so a test sees each answer. */
+/** A browser with its own cookies. It follows no redirects, so a test sees each answer. */
 export class Visitor {
-  cookie = '';
+  readonly jar = new Map<string, string>();
   readonly base: string;
   constructor(base: string) {
     this.base = base;
+  }
+
+  /** All cookies as one Cookie header, for example `a=1; b=2`. */
+  get cookie(): string {
+    return [...this.jar].map(([name, value]) => `${name}=${value}`).join('; ');
+  }
+
+  set cookie(header: string) {
+    this.jar.clear();
+    for (const part of header.split(';')) {
+      const at = part.indexOf('=');
+      if (at > 0) this.jar.set(part.slice(0, at).trim(), part.slice(at + 1).trim());
+    }
   }
 
   get(path: string): Promise<Response> {
@@ -84,10 +98,38 @@ export class Visitor {
     if (this.cookie) headers.set('Cookie', this.cookie);
     const res = await fetch(`${this.base}${path}`, { ...init, headers, redirect: 'manual' });
     for (const set of res.headers.getSetCookie()) {
-      this.cookie = set.split(';')[0] ?? '';
+      const [pair = '', ...attributes] = set.split(';');
+      const at = pair.indexOf('=');
+      const name = pair.slice(0, at).trim();
+      const value = pair.slice(at + 1).trim();
+      if (value === '' || attributes.some((a) => /^\s*max-age=0\s*$/i.test(a))) this.jar.delete(name);
+      else this.jar.set(name, value);
     }
     return res;
   }
+}
+
+/** The CSRF token of the first form on a page. */
+export function csrfOf(html: string): string {
+  const token = html.match(/name="csrf" value="([^"]+)"/)?.[1];
+  if (!token) throw new Error('no csrf token on the page');
+  return token;
+}
+
+/** Signs a visitor in through the sign-in page, as a browser does. Returns the answer to the sign-in. */
+export async function signIn(visitor: Visitor, email: string, password: string): Promise<Response> {
+  const page = await visitor.page('/admin/sign-in');
+  return visitor.post('/admin/sign-in', { csrf: csrfOf(page), email, password });
+}
+
+/** A new owner account, and a visitor who is signed in with it. */
+export async function owner(db: DatabaseSync, base: string, email = 'jana@kettlebird.cz'): Promise<Visitor> {
+  const password = 'Heslo-pro-testy-123';
+  await setAccount(db, email, password);
+  const visitor = new Visitor(base);
+  const res = await signIn(visitor, email, password);
+  if (res.status !== 303) throw new Error(`sign-in: ${res.status}`);
+  return visitor;
 }
 
 /** A checkout form with no mistakes, and the tick that accepts the terms. */

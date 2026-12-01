@@ -13,6 +13,7 @@ import {
 import { basketPage, isBasketNotice, type BasketNotice } from './basket-page.ts';
 import { CHECKOUT_FIELDS, readCheckout } from './checkout.ts';
 import { checkoutPage } from './checkout-page.ts';
+import { handleAdmin } from './admin.ts';
 import { legalPage } from './legal-page.ts';
 import { legalTexts, shippingCharge } from './settings.ts';
 import { esc, layout } from './html.ts';
@@ -197,6 +198,7 @@ const BASKET_ACTIONS: Record<string, BasketAction> = {
 
 async function handle(db: DatabaseSync, deps: AppDeps, req: IncomingMessage, res: ServerResponse) {
   const url = new URL(req.url ?? '/', 'http://localhost');
+  if (await handleAdmin(db, req, res, url)) return;
   const read = req.method === 'GET' || req.method === 'HEAD';
   if (read && url.pathname === '/') {
     sendHtml(res, 200, storePage(db));

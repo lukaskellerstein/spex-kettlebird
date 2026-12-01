@@ -13,8 +13,11 @@ export function esc(text: string | number): string {
   return String(text).replace(/[&<>"']/g, (c) => escapes[c]!);
 }
 
-/** A whole HTML page in Czech. `body` must already be safe HTML. */
-export function layout(title: string, body: string): string {
+/** The header of the store pages: the name and the basket link. */
+const storeHeader = `<header><div><a href="/"><h1>${esc(t.storeName)}</h1></a><p>${esc(t.storeTagline)}</p></div><nav><a href="/basket">${esc(t.basketTitle)}</a></nav></header>`;
+
+/** A whole HTML page in Czech. `body` and `header` must already be safe HTML. */
+export function layout(title: string, body: string, header = storeHeader): string {
   return `<!doctype html>
 <html lang="cs">
 <head>
@@ -59,10 +62,13 @@ export function layout(title: string, body: string): string {
   .field.tick label { display: inline; }
   .field.tick .links { margin: .25rem 0 0; font-size: .9rem; }
   .legal { max-width: 45rem; }
+  nav form { display: inline; margin-left: 1rem; }
+  form.admin { max-width: 30rem; }
+  .field input[type=password], .field input[type=number], .field select, .field textarea { box-sizing: border-box; width: 100%; padding: .4rem; font: inherit; }
 </style>
 </head>
 <body>
-<header><div><a href="/"><h1>${esc(t.storeName)}</h1></a><p>${esc(t.storeTagline)}</p></div><nav><a href="/basket">${esc(t.basketTitle)}</a></nav></header>
+${header}
 <main>
 ${body}
 </main>

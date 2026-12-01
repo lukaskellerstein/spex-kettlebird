@@ -53,6 +53,9 @@ hide a tea that they stopped selling. Only the two of them can get in.
 - D3 2026-12-01 Sessions live in the data file and end 7 days after the last use.
 - D4 2026-12-01 The account command asks for the password twice and takes 12 characters or
   more. The email is kept in small letters, so `Jana@…` and `jana@…` are one account.
+- D5 2026-12-01 A new password from the account command ends every session of that
+  account. The data file keeps only a hash of each session token. The sign-in form has its
+  own CSRF token, kept in a short cookie, because there is no session yet.
 
 ## Changes
 - 2026-12-01 written from IDEA.md and the answers of 2026-12-01 · "Build the whole Kettlebird store described in IDEA.md." · kb-h3n

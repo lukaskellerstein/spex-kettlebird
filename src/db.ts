@@ -5,6 +5,7 @@ import { createAccountsTable } from './accounts.ts';
 import { createBasketTable } from './basket.ts';
 import { createOrderTables } from './orders.ts';
 import { createProductsTable } from './products.ts';
+import { createSessionsTable } from './sessions.ts';
 import { addLegalTexts, createSettingsTable } from './settings.ts';
 import { t } from './texts.ts';
 
@@ -18,6 +19,7 @@ export const MIGRATIONS: Migration[] = [
   createOrderTables, // 4
   addLegalTexts, // 5
   createAccountsTable, // 6
+  createSessionsTable, // 7
 ];
 
 /**

@@ -1,0 +1,115 @@
+import type { IncomingMessage, ServerResponse } from 'node:http';
+import type { DatabaseSync } from 'node:sqlite';
+import { checkPassword, findAccount, hashPassword } from './accounts.ts';
+import { adminNotFoundPage, adminPage, formExpiredPage, signInPage } from './admin-pages.ts';
+import { esc } from './html.ts';
+import { cookieOf, readForm, redirect, sendHtml } from './http.ts';
+import {
+  endSession,
+  newToken,
+  sameToken,
+  SESSION_COOKIE,
+  sessionCookie,
+  startSession,
+  useSession,
+  type Session,
+} from './sessions.ts';
+import { t } from './texts.ts';
+
+/** The cookie that ties the sign-in form to its browser, before there is a session. */
+const SIGN_IN_COOKIE = 'kb_signin';
+const SIGN_IN_PATH = '/admin/sign-in';
+
+/** A hash to check against when the email has no account, so both cases take the same time. */
+let dummyHash: Promise<string> | undefined;
+
+async function passwordFits(db: DatabaseSync, email: string, password: string): Promise<number | undefined> {
+  const account = findAccount(db, email);
+  if (!account) {
+    dummyHash ??= hashPassword(newToken());
+    await checkPassword(password, await dummyHash);
+    return undefined;
+  }
+  return (await checkPassword(password, account.passwordHash)) ? account.id : undefined;
+}
+
+/** GET shows the form. POST checks email and password; a wrong one of the two gives one message (spec 003, A2). */
+async function signIn(db: DatabaseSync, req: IncomingMessage, res: ServerResponse): Promise<void> {
+  if (useSession(db, cookieOf(req, SESSION_COOKIE))) {
+    redirect(res, '/admin');
+    return;
+  }
+  const known = cookieOf(req, SIGN_IN_COOKIE);
+  const token = known && /^[A-Za-z0-9_-]{43}$/.test(known) ? known : newToken();
+  res.setHeader('Set-Cookie', `${SIGN_IN_COOKIE}=${token}; Path=${SIGN_IN_PATH}; HttpOnly; SameSite=Strict`);
+  if (req.method !== 'POST') {
+    sendHtml(res, 200, signInPage(token));
+    return;
+  }
+  const form = await readForm(req);
+  if (!known || !sameToken(form.get('csrf'), known)) {
+    sendHtml(res, 403, formExpiredPage());
+    return;
+  }
+  const email = (form.get('email') ?? '').trim();
+  const accountId = await passwordFits(db, email, form.get('password') ?? '');
+  if (accountId === undefined) {
+    sendHtml(res, 401, signInPage(token, email, true));
+    return;
+  }
+  redirect(res, '/admin', {
+    'Set-Cookie': [
+      sessionCookie(startSession(db, accountId)),
+      `${SIGN_IN_COOKIE}=; Path=${SIGN_IN_PATH}; HttpOnly; SameSite=Strict; Max-Age=0`,
+    ],
+  });
+}
+
+function signOut(db: DatabaseSync, req: IncomingMessage, res: ServerResponse): void {
+  const token = cookieOf(req, SESSION_COOKIE);
+  if (token) endSession(db, token);
+  redirect(res, SIGN_IN_PATH, { 'Set-Cookie': sessionCookie('') });
+}
+
+function home(session: Session, res: ServerResponse): void {
+  sendHtml(res, 200, adminPage(t.admin.title, `<h2>${esc(t.admin.title)}</h2>`, session));
+}
+
+/**
+ * The back office: every path under /admin. Only sign-in is open. Every other page and
+ * action sends a visitor with no session to sign-in, and every POST checks the CSRF token
+ * of the session (spec 003, A3 and A4). Returns false for a path outside /admin.
+ */
+export async function handleAdmin(db: DatabaseSync, req: IncomingMessage, res: ServerResponse, url: URL) {
+  if (!/^\/admin(\/|$)/.test(url.pathname)) return false;
+  res.setHeader('Cache-Control', 'no-store');
+  const read = req.method === 'GET' || req.method === 'HEAD';
+  if (url.pathname === SIGN_IN_PATH && (read || req.method === 'POST')) {
+    await signIn(db, req, res);
+    return true;
+  }
+  const session = useSession(db, cookieOf(req, SESSION_COOKIE));
+  if (!session) {
+    redirect(res, SIGN_IN_PATH);
+    return true;
+  }
+  // Each use moves the end of the session on, and the cookie with it.
+  res.setHeader('Set-Cookie', sessionCookie(cookieOf(req, SESSION_COOKIE)!));
+
+  if (req.method === 'POST') {
+    const form = await readForm(req);
+    if (!sameToken(form.get('csrf'), session.csrf)) {
+      sendHtml(res, 403, formExpiredPage());
+      return true;
+    }
+    if (url.pathname === '/admin/sign-out') {
+      signOut(db, req, res);
+      return true;
+    }
+  } else if (read && (url.pathname === '/admin' || url.pathname === '/admin/')) {
+    home(session, res);
+    return true;
+  }
+  sendHtml(res, 404, adminNotFoundPage(session));
+  return true;
+}

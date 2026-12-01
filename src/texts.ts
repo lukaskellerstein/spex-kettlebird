@@ -119,6 +119,19 @@ export const t = {
   seedRefused: (file: string) =>
     `Datový soubor ${file} už zboží má. Ukázkové zboží jde přidat jen do prázdného souboru. Nic se nezměnilo.`,
 
+  admin: {
+    title: 'Administrace',
+    signInTitle: 'Přihlášení do administrace',
+    email: 'E-mail',
+    password: 'Heslo',
+    signIn: 'Přihlásit se',
+    signInWrong: 'Špatný e-mail nebo heslo.',
+    signOut: 'Odhlásit se',
+    signedInAs: (email: string) => `Přihlášen(a): ${email}`,
+    formExpiredTitle: 'Formulář vypršel',
+    formExpiredText: 'Formulář je starý nebo neplatný. Načtěte stránku znovu a zkuste to ještě jednou.',
+  },
+
   account: {
     usage: 'Použití: npm run account -- <e-mail>. Heslo se pak zadá v terminálu.',
     noPasswordInArgs:

@@ -1,5 +1,7 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { randomBytes, scrypt, timingSafeEqual, type ScryptOptions } from 'node:crypto';
+import { endSessionsOf } from './sessions.ts';
+import { transaction } from './transaction.ts';
 
 /** The shortest password the account command takes (spec 003, D4). */
 export const MIN_PASSWORD = 12;
@@ -66,15 +68,18 @@ export function findAccount(db: DatabaseSync, email: string): Account | undefine
   return { id: Number(row.id), email: String(row.email), passwordHash: String(row.password_hash) };
 }
 
-/** Adds an account, or sets a new password for an account that exists. */
+/** Adds an account, or sets a new password for an account that exists. A new password ends its sessions. */
 export async function setAccount(db: DatabaseSync, email: string, password: string): Promise<'added' | 'changed'> {
   const address = normalEmail(email);
   const hash = await hashPassword(password);
-  const known = findAccount(db, address);
-  if (known) {
-    db.prepare('UPDATE accounts SET password_hash = ? WHERE id = ?').run(hash, known.id);
-    return 'changed';
-  }
-  db.prepare('INSERT INTO accounts (email, password_hash) VALUES (?, ?)').run(address, hash);
-  return 'added';
+  return transaction(db, () => {
+    const known = findAccount(db, address);
+    if (known) {
+      db.prepare('UPDATE accounts SET password_hash = ? WHERE id = ?').run(hash, known.id);
+      endSessionsOf(db, known.id);
+      return 'changed';
+    }
+    db.prepare('INSERT INTO accounts (email, password_hash) VALUES (?, ?)').run(address, hash);
+    return 'added';
+  });
 }
