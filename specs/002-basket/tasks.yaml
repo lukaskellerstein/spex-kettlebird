@@ -207,3 +207,16 @@ tasks:
     done_when: >-
       `npm run test:unit` exits 0, and src/server.test.ts shows that POST /basket/set with id=1 and amount=11 on the cookie basket=1:2 answers 303 with basket=1:10, and POST /basket/remove with id=1 on basket=1:1 answers 303 with a Set-Cookie of basket= that has Max-Age=0.
     status: done
+deferred:
+  - finding: "A streamed body over 1024 bytes is read to its end before the 413 (src/server.ts:50): the 413 comes only after the client stops sending; the connection stays open that long, but the server keeps nothing in memory"
+    why: rare and harmless; nothing is kept in memory, and a store form never sends this
+    by: person
+    severity: P3
+  - finding: "A set request for a product with no line adds a new line (src/server.ts:100): the answer is 303 with basket=1:1.2:3, so set acts like add; the amount is still held to the stock"
+    why: only a forged request does this, and the result is held to the stock
+    by: person
+    severity: P3
+  - finding: "setAmount does not check that the amount is a whole number (src/basket.ts:76): it writes basket=1:NaN, which readBasket reads as an empty basket; the only caller (src/server.ts) checks the value first, so this cannot happen now"
+    why: no caller can pass such a value today
+    by: person
+    severity: P3

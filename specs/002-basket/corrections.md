@@ -16,3 +16,45 @@ Was: both tasks pointed at the whole src/server.test.ts, which grew while they w
 Changed: T04, T05 context narrowed to src/server.test.ts:1-148
 Why: the fix text of TASK-CONTEXT; spex check now gives 0 errors
 State: closed: the script stamped the changed plan
+
+## C3 · review, round 1 · finding F1, P3
+Found: src/server.ts:50: A streamed body over 1024 bytes is read to its end before the 413
+Pick: defer (you)
+Why: rare and harmless; nothing is kept in memory, and a store form never sends this
+State: closed: the close reads it for the later specs
+
+## C4 · review, round 1 · finding F2, P3
+Found: src/server.ts:100: A set request for a product with no line adds a new line
+Pick: defer (you)
+Why: only a forged request does this, and the result is held to the stock
+State: closed: the close reads it for the later specs
+
+## C5 · review, round 1 · finding F3, P3
+Found: src/basket.ts:76: setAmount does not check that the amount is a whole number
+Pick: defer (you)
+Why: no caller can pass such a value today
+State: closed: the close reads it for the later specs
+
+## C6 · review, round 1 · finding F4, nit
+Found: src/basket.ts:51: The cookie that clears the basket leaves out HttpOnly and SameSite=Lax
+Pick: skip (you)
+Why: the cookie is still deleted, so nothing breaks
+State: closed: skipped
+
+## C7 · review, round 1 · finding F5, nit
+Found: src/basket-page.ts:25: The amount value in the basket page is not passed through escapeHtml
+Pick: skip (you)
+Why: amount is a number, so it cannot carry HTML
+State: closed: skipped
+
+## C8 · review, round 1 · finding F6, nit
+Found: src/page.test.ts:138: A test checks for "& " over the whole store page
+Pick: skip (you)
+Why: style of a test; it breaks only when a template gets the text "& "
+State: closed: skipped
+
+## C9 · review, round 1 · finding F7, nit
+Found: src/server.ts:191: The error log has no request method and path
+Pick: skip (you)
+Why: style of a log line
+State: closed: skipped
