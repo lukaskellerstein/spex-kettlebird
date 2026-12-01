@@ -11,7 +11,8 @@ ships only inside Czechia.
 - A basket for each visitor, with no account.
 - The basket stays until its order is paid, in the same browser: the next day, after the
   browser closes, and after a restart of the store.
-- A checkout: name, address, email, the items, a flat shipping charge, and the total.
+- A checkout: name, address, email, the items, a shipping charge, and the total. Shipping
+  is one flat charge for each order, and it is free for an order above a limit.
 - Payment goes through one payment interface. The only provider now is a fake in test
   mode that runs offline.
 - After a paid payment, the order is saved, stock goes down, and the basket empties. A
@@ -27,7 +28,9 @@ ships only inside Czechia.
   private window or cleared cookies: it needs an account or a basket link by mail (D15).
 - Removing old baskets from the data file: kb-54d, deferred (D17).
 - Shipping outside Czechia.
-- Seeing orders, and changing the shipping charge and the terms text: 004.
+- A hint of how much more to buy for free shipping: not in the words.
+- Seeing orders, and changing the shipping charge, the free-shipping limit and the terms
+  text: 004.
 - Sizes: 005.
 
 ## Acceptance
@@ -37,6 +40,10 @@ ships only inside Czechia.
   cannot go into the basket.
 - A3 Basket and checkout show each line, the subtotal, the shipping charge, and the total.
   Shipping is one flat charge for each order. It is a setting with the start value 99 Kč.
+  Shipping is free (0 Kč) when the subtotal is more than the free-shipping limit. The limit
+  is a setting with the start value 1 000 Kč: a subtotal of 1 000 Kč pays the charge, and
+  one of 1 001 Kč ships free. An empty limit means no free shipping. The saved order, the
+  payment amount and the mail use the same shipping as the checkout.
 - A4 Checkout asks for name, street and number, city, postal code (5 digits) and email. It
   has no country field and says that Kettlebird ships only inside Czechia. A missing or
   wrong field shows a message next to it and keeps what the person typed.
@@ -65,6 +72,10 @@ ships only inside Czechia.
   next day, after the browser closes, and after a restart of the store.
 - A16 Each visit to a store page renews the basket cookie for 400 days. A basket ends only
   after 400 days with no visit.
+- A17 Basket and checkout show the rule "Doprava zdarma pro objednávky nad 1 000 Kč", with
+  the limit from the settings. With an empty limit, they show no rule.
+- A18 The upgrade gives a running store the limit 1 000 Kč at once. Paid orders, and
+  pending orders saved before the upgrade, keep the shipping charge they saved.
 
 ## Your words
 > 2: Online payment: no real provider and no real account. Use a fake payment provider in test mode that runs offline, behind one interface, so a real one can replace it later. Order email: no real mail server. Write each email as a file into a local outbox folder.
@@ -74,6 +85,8 @@ ships only inside Czechia.
 > 3.3: Shipping: one flat charge of 99 CZK per order.
 
 > The owners write: "A customer put three teas in the basket, came back the next morning, and the basket was empty. We want the basket to stay until the order is placed."
+
+> The owners write: "From now on, shipping is free for orders above 1 000 Kč."
 
 - IDEA.md lines 11–13, from "People put teas": basket, pay online, no account, name,
   address, email, confirmation email, ship only inside the country.
@@ -86,7 +99,7 @@ ships only inside Czechia.
 - D2 2026-12-01 Mail: each mail is one `.eml` file in the outbox folder, `data/outbox/` by
   default. Any mail app opens an `.eml` file (answer 2).
 - D3 2026-12-01 Shipping: one flat charge of 99 Kč for each order (answer 3.3). It is a
-  setting, so the back office can change it (004).
+  setting, so the back office can change it (004). Free above a limit: D19 to D23.
 - D4 2026-12-01 Country: Czechia only (answer 3.2). Checkout has no country field.
 - D5 2026-12-01 Stock goes down only when the payment succeeds. The store checks the stock
   again just before the payment starts.
@@ -141,6 +154,17 @@ ships only inside Czechia.
 - D18 2026-12-01 "A store page" for D14 is every answer of the app outside `/admin` and
   `/photos`: also the basket forms, the payment return, the fake payment page and a "not
   found" page. Only a valid basket id is renewed. A visitor with no basket gets no cookie.
+- D19 2026-12-01 "Above 1 000 Kč" means more than 1 000 Kč. An order of exactly 1 000 Kč
+  pays the shipping charge, and the text "nad 1 000 Kč" says the same (answer 1: ok).
+- D20 2026-12-01 The limit is a setting next to the shipping charge, so the owners change
+  it without a developer (004, D8). It starts at 1 000 Kč. An empty limit turns free
+  shipping off (answer 2: ok).
+- D21 2026-12-01 Only the goods count toward the limit: the subtotal, after the basket cut
+  lines to the stock. The shipping charge does not count.
+- D22 2026-12-01 "From now on": the upgrade turns the rule on at once, at 1 000 Kč, also
+  on a running store. An order keeps the shipping it saved at checkout, so paid orders
+  and pending orders from before the upgrade do not change.
+- D23 2026-12-01 A free shipping line shows `0 Kč`, as it does now with a charge of 0.
 
 ## Changes
 - 2026-12-01 written from IDEA.md and the answers of 2026-12-01 · "Build the whole Kettlebird store described in IDEA.md." · kb-n11
@@ -148,3 +172,6 @@ ships only inside Czechia.
   400 days: What, Not this, A15, A16, D8, D14 to D17 · "A customer put three teas in the
   basket, came back the next morning, and the basket was empty. We want the basket to stay
   until the order is placed." · kb-n11 kb-n11.1 kb-n11.2 kb-54d
+- 2026-12-01 shipping is free for an order above a limit, a setting that starts at 1 000 Kč:
+  What, Not this, A3, A17, A18, D3, D19 to D23 · "From now on, shipping is free for orders
+  above 1 000 Kč." · kb-n11 kb-n11.3 kb-n11.4 kb-12c.1
