@@ -3,7 +3,7 @@ title: 'Story 1.1: shop listing by kind with in-stock state, on the native-TypeS
 type: feature
 ticket: '1'
 created: '2026-12-01'
-status: built
+status: done
 baseline_revision: 'df3d6e1b375a9264ecc17c1875c14fbd618e1b74'
 route: full
 route_source: auto
