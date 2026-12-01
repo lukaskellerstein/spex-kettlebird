@@ -25,3 +25,6 @@ build/
 test-results/
 playwright-report/
 blob-report/
+
+# Data — holds the data file of the store (data/kettlebird.db), out of git
+data/
