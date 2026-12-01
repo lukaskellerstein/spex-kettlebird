@@ -4,7 +4,7 @@ import { createApp } from './app.ts';
 import type { Db } from './db/index.ts';
 import { migrate, openDatabase } from './db/index.ts';
 import { systemClock } from './lib/clock.ts';
-import { createLog } from './lib/log.ts';
+import { createLog, errorCodeFields } from './lib/log.ts';
 import { loadSettings } from './settings.ts';
 import type { RunningServer } from './web/kernel/index.ts';
 import { listen } from './web/kernel/index.ts';
@@ -30,8 +30,8 @@ async function main(): Promise<number | undefined> {
   try {
     db = openDatabase(settings.dataFile);
   } catch (error) {
-    // The error code only: the message would repeat the DATA_FILE value.
-    log.error('db.open_failed', { code: (error as NodeJS.ErrnoException).code ?? null });
+    // Codes only: the message would repeat the DATA_FILE value.
+    log.error('db.open_failed', errorCodeFields(error));
     return 1;
   }
 
@@ -49,8 +49,7 @@ async function main(): Promise<number | undefined> {
   try {
     server = await listen(app.handler, { host: settings.host, port: settings.port });
   } catch (error) {
-    const code = (error as NodeJS.ErrnoException).code ?? null;
-    log.error('server.listen_failed', { host: settings.host, port: settings.port, code });
+    log.error('server.listen_failed', { host: settings.host, port: settings.port, ...errorCodeFields(error) });
     db.close();
     return 1;
   }

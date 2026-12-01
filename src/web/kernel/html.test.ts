@@ -18,8 +18,43 @@ describe('html', () => {
       '<a href="/x&quot; onclick=&quot;alert(1)">go</a>',
     );
     assert.equal(toHtmlString(html`<input value= ${'a b'}>`), '<input value= "a b">');
-    assert.equal(toHtmlString(html`<p title="${'x'}">`), '<p title="x">');
     assert.equal(toHtmlString(html`<p id=${null}>`), '<p id="">');
+    assert.equal(toHtmlString(html`<p data-n=${7} id=${'a'}>`), '<p data-n="7" id="a">');
+  });
+
+  test('AC 13: text outside a tag is escaped and never quoted, even after =', () => {
+    assert.equal(toHtmlString(html`<p>Total = ${'5 < 6'}</p>`), '<p>Total = 5 &lt; 6</p>');
+    assert.equal(toHtmlString(html`a=${'b'}`), 'a=b');
+    assert.equal(toHtmlString(html`<a href=${'/x'}>${'<b>'}=${'c'}</a>`), '<a href="/x">&lt;b&gt;=c</a>');
+    assert.equal(toHtmlString(html`1 < 2 = ${'yes'}`), '1 < 2 = yes');
+  });
+
+  test('AC 13: inside a quoted attribute value a value is escaped, not quoted again', () => {
+    assert.equal(toHtmlString(html`<p title="${'x'}">`), '<p title="x">');
+    assert.equal(toHtmlString(html`<a href="/p/${'a"b'}?q=${'1'}">`), '<a href="/p/a&quot;b?q=1">');
+    assert.equal(toHtmlString(html`<p title='${"it's"}'>`), '<p title=\'it&#39;s\'>');
+    assert.equal(toHtmlString(html`<p title="a = ${'b'}">`), '<p title="a = b">');
+  });
+
+  test('AC 13: a value anywhere else inside a tag is refused', () => {
+    assert.throws(() => html`<a href=/p/${'slug'}>`, TypeError, 'middle of an unquoted value');
+    assert.throws(() => html`<p ${'x onmouseover=alert(1)'}>`, TypeError, 'attribute-name position');
+    assert.throws(() => html`<p class="a" ${'x'}>`, TypeError, 'after a quoted value');
+    assert.throws(() => html`<${'script'}>`, TypeError, 'tag-name position');
+    assert.throws(() => html`<p ${null}>`, TypeError, 'empty values too');
+  });
+
+  test('AC 13: SafeHtml and arrays are refused anywhere inside a tag', () => {
+    assert.throws(() => html`<a href=${raw`/x`}>`, TypeError, 'after =');
+    assert.throws(() => html`<a href="${raw`/x`}">`, TypeError, 'inside a quoted value');
+    assert.throws(() => html`<a href=${['/x']}>`, TypeError, 'array after =');
+    assert.throws(() => html`<a title="${['a', 'b']}">`, TypeError, 'array inside a quoted value');
+    assert.throws(() => html`<p ${html`class="x"`}>`, TypeError, 'attribute-name position');
+  });
+
+  test('AC 13: SafeHtml that leaves a tag open puts the next value inside the tag', () => {
+    const open = raw`<p `;
+    assert.throws(() => html`${open}${'x'}>`, TypeError);
   });
 
   test('AC 13: SafeHtml and arrays of it pass through; null, undefined and false render empty', () => {

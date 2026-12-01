@@ -6,7 +6,7 @@ import { migrate, openDatabase } from './db/index.ts';
 import type { Clock } from './lib/clock.ts';
 import { systemClock } from './lib/clock.ts';
 import type { Log } from './lib/log.ts';
-import { createLog } from './lib/log.ts';
+import { createLog, errorCodeFields } from './lib/log.ts';
 import { loadSettings } from './settings.ts';
 
 const knownCommands = ['seed:dev'];
@@ -32,8 +32,8 @@ function seedDev(clock: Clock, log: Log): number {
   try {
     db = openDatabase(settings.dataFile);
   } catch (error) {
-    // The error code only: the message would repeat the DATA_FILE value.
-    log.error('db.open_failed', { code: (error as NodeJS.ErrnoException).code ?? null });
+    // Codes only: the message would repeat the DATA_FILE value.
+    log.error('db.open_failed', errorCodeFields(error));
     return 1;
   }
   try {

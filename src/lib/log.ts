@@ -21,6 +21,21 @@ export type CreateLogOptions = {
 
 const reservedKeys = new Set(['time', 'level', 'msg']);
 
+// Log fields that say what went wrong without repeating a setting value: the
+// error's `code`, plus node:sqlite's `errcode` and `errstr` when present.
+// Never the message, which can carry a file path.
+export function errorCodeFields(error: unknown): LogFields {
+  const { code, errcode, errstr } = (typeof error === 'object' && error !== null ? error : {}) as {
+    code?: unknown;
+    errcode?: unknown;
+    errstr?: unknown;
+  };
+  const fields: LogFields = { code: typeof code === 'string' ? code : null };
+  if (typeof errcode === 'number') fields.errcode = errcode;
+  if (typeof errstr === 'string') fields.errstr = errstr;
+  return fields;
+}
+
 function writeToStdout(line: string): void {
   process.stdout.write(`${line}\n`);
 }

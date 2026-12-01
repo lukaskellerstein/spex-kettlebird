@@ -5,7 +5,7 @@ CREATE TABLE products (
   id INTEGER PRIMARY KEY,
   category_id INTEGER NOT NULL REFERENCES categories (id),
   slug TEXT NOT NULL UNIQUE,
-  name TEXT NOT NULL CHECK (length(name) > 0),
+  name TEXT NOT NULL CHECK (length(trim(name, char(9, 10, 13, 32))) > 0),
   hidden INTEGER NOT NULL DEFAULT 0 CHECK (hidden IN (0, 1))
 ) STRICT;
 

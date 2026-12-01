@@ -18,8 +18,9 @@ export const defaultMigrationsDir = path.join(import.meta.dirname, 'migrations')
 
 // Reads and checks every migration file name; throws before anything is applied.
 function listMigrations(dir: string): string[] {
+  // Any case of .sql is a candidate, so the naming check refuses `.SQL`.
   const names = readdirSync(dir)
-    .filter((name) => name.endsWith('.sql'))
+    .filter((name) => /\.sql$/i.test(name))
     .sort();
   const seenNumbers = new Set<string>();
   for (const name of names) {
@@ -45,16 +46,22 @@ export function migrate(db: Db, { clock, log, dir = defaultMigrationsDir }: Migr
   );
   const rows = db.prepare('SELECT name FROM schema_migrations').all() as { name: string }[];
   const done = new Set(rows.map((row) => row.name));
+  const isRecorded = db.prepare('SELECT 1 FROM schema_migrations WHERE name = ?');
   const record = db.prepare('INSERT INTO schema_migrations (name, applied_at) VALUES (?, ?)');
 
   const applied: string[] = [];
   for (const name of names) {
     if (done.has(name)) continue;
     const sql = readFileSync(path.join(dir, name), 'utf8');
-    tx(db, () => {
+    // Checked again under the write lock: another process opening the same
+    // file may have applied it since `done` was read.
+    const ran = tx(db, () => {
+      if (isRecorded.get(name) !== undefined) return false;
       db.exec(sql);
       record.run(name, clock.now().toISOString());
+      return true;
     });
+    if (!ran) continue;
     log.info('migration.applied', { name });
     applied.push(name);
   }

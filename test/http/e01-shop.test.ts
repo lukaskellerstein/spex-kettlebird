@@ -85,9 +85,13 @@ describe('E01 shop listing', () => {
     insertTestProduct(app.db, { kind: 'oolong', name: 'beta', stock: 1 });
     insertTestProduct(app.db, { kind: 'oolong', name: 'Alpha', stock: 1 });
     insertTestProduct(app.db, { kind: 'oolong', name: 'gamma', stock: 1 });
-    const oolong = sections(await shopPage(app)).get('oolong') ?? '';
-    const names = [...oolong.matchAll(/<li>(\w+) /g)].map((match) => match[1]);
-    assert.deepEqual(names, ['Alpha', 'beta', 'gamma']);
+    // Binary order would put `Beta` before `alpha`: A to Z ignores case.
+    insertTestProduct(app.db, { kind: 'herbal', name: 'Beta', stock: 1 });
+    insertTestProduct(app.db, { kind: 'herbal', name: 'alpha', stock: 1 });
+    const bySection = sections(await shopPage(app));
+    const namesIn = (kind: string) => [...(bySection.get(kind) ?? '').matchAll(/<li>(\w+) /g)].map((match) => match[1]);
+    assert.deepEqual(namesIn('oolong'), ['Alpha', 'beta', 'gamma']);
+    assert.deepEqual(namesIn('herbal'), ['alpha', 'Beta']);
   });
 
   test('AC 9: stock 0 shows out of stock, stock 3 in stock, and a stock change shows on the next load', async () => {
@@ -183,7 +187,14 @@ describe('E01 shop listing', () => {
     assert.equal(stockState(body, name), 'In stock');
   });
 
-  test('AC 13: the page is in the shop layout with empty banner and legal-link slots', async () => {
+  test('AC 8: / with a query string still serves the listing', async () => {
+    const app = await start();
+    const res = await app.get('/?x=1');
+    assert.equal(res.status, 200);
+    assert.ok((await res.text()).includes('id="kind-green"'));
+  });
+
+  test('layout: the page is in the shop layout with empty banner and legal-link slots', async () => {
     const app = await start();
     const body = await shopPage(app);
     assert.match(body, /^<!doctype html>\n<html lang="en">/);

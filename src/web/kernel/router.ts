@@ -91,15 +91,34 @@ function matchSegments(segments: Segment[], path: string): Record<string, string
   return params;
 }
 
+// The pattern's shape: param names do not count, so /p/:slug and /p/:id share one.
+function shapeOf(segments: Segment[]): string {
+  return segments.map((segment) => (segment.kind === 'literal' ? `/${segment.text}` : '/:')).join('');
+}
+
+// Negative when a is more specific than b: at the first position where one
+// has a literal and the other a :param, the literal wins.
+function compareSpecificity(a: Segment[], b: Segment[]): number {
+  for (let i = 0; i < Math.min(a.length, b.length); i += 1) {
+    const aKind = a[i]?.kind;
+    const bKind = b[i]?.kind;
+    if (aKind !== bKind) return aKind === 'literal' ? -1 : 1;
+  }
+  return 0;
+}
+
 export function createRouter(): Router {
-  const routes: CompiledRoute[] = [];
+  const routes: (CompiledRoute & { shape: string })[] = [];
 
   function add(method: string, pattern: string, handler: RouteHandler, { label }: RouteOptions): void {
     if (!methodName.test(method)) throw new Error(`bad route method: ${method}`);
-    if (routes.some((route) => route.method === method && route.pattern === pattern)) {
-      throw new Error(`route registered twice: ${method} ${pattern}`);
+    const segments = compilePattern(pattern);
+    const shape = shapeOf(segments);
+    const clash = routes.find((route) => route.method === method && route.shape === shape);
+    if (clash !== undefined) {
+      throw new Error(`route registered twice: ${method} ${pattern} (same shape as ${clash.pattern})`);
     }
-    routes.push({ method, pattern, label, handler, segments: compilePattern(pattern) });
+    routes.push({ method, pattern, label, handler, segments, shape });
   }
 
   function match(method: string, path: string): RouteMatch {
@@ -110,9 +129,19 @@ export function createRouter(): Router {
     }
     if (candidates.length === 0) return { kind: 'not-found' };
 
-    const exact = candidates.find((candidate) => candidate.route.method === method);
-    const viaGet = method === 'HEAD' ? candidates.find((candidate) => candidate.route.method === 'GET') : undefined;
-    const found = exact ?? viaGet;
+    // Among the routes for this method (GET also serves HEAD), the most
+    // specific wins; on a tie, the route registered for the exact method.
+    let found: (typeof candidates)[number] | undefined;
+    for (const candidate of candidates) {
+      const { route } = candidate;
+      if (route.method !== method && !(method === 'HEAD' && route.method === 'GET')) continue;
+      if (found === undefined) {
+        found = candidate;
+        continue;
+      }
+      const order = compareSpecificity(route.segments, found.route.segments);
+      if (order < 0 || (order === 0 && route.method === method)) found = candidate;
+    }
     if (found !== undefined) return { kind: 'found', route: found.route, params: found.params };
 
     const allow: string[] = [];

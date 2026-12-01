@@ -50,6 +50,9 @@ describe('listShopCatalog', () => {
     addProduct(db, 'black', 'beta', [1]);
     addProduct(db, 'black', 'Alpha', [1]);
     addProduct(db, 'black', 'gamma', [1]);
+    // Binary order would put `Beta` first: the A to Z order ignores case.
+    addProduct(db, 'oolong', 'Beta', [1]);
+    addProduct(db, 'oolong', 'alpha', [1]);
     const catalog = listShopCatalog(db);
     assert.deepEqual(
       catalog.map((category) => [category.slug, category.kind]),
@@ -65,6 +68,10 @@ describe('listShopCatalog', () => {
       catalog[1]?.products.map((product) => product.name),
       ['Alpha', 'beta', 'gamma'],
     );
+    assert.deepEqual(
+      catalog[2]?.products.map((product) => product.name),
+      ['alpha', 'Beta'],
+    );
   });
 
   test('AC 9: a product is in stock when any unit is; no unit at all means out of stock', () => {
@@ -72,6 +79,7 @@ describe('listShopCatalog', () => {
     addProduct(db, 'green', 'Empty', [0]);
     addProduct(db, 'green', 'Full', [3]);
     addProduct(db, 'green', 'Mixed', [0, 2]);
+    addProduct(db, 'green', 'Mixed in-stock-first', [2, 0]);
     addProduct(db, 'green', 'No unit', []);
     const green = listShopCatalog(db)[0];
     assert.deepEqual(
@@ -80,6 +88,7 @@ describe('listShopCatalog', () => {
         ['Empty', false],
         ['Full', true],
         ['Mixed', true],
+        ['Mixed in-stock-first', true],
         ['No unit', false],
       ],
     );
@@ -106,6 +115,16 @@ describe('listShopCatalog', () => {
       catalog.map((category) => category.products.length),
       [1, 0, 0, 0, 0],
     );
+  });
+});
+
+describe('products table', () => {
+  test('catalog: a product name that is empty or only whitespace is refused', () => {
+    const db = migratedDb();
+    for (const name of ['', '   ', '\t \n']) {
+      assert.throws(() => addProduct(db, 'green', name, []), /CHECK constraint/, JSON.stringify(name));
+    }
+    assert.doesNotThrow(() => addProduct(db, 'green', ' Sencha ', []));
   });
 });
 

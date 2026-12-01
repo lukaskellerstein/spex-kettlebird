@@ -16,18 +16,25 @@ afterEach(() => {
   for (const cleanup of cleanups.splice(0)) cleanup();
 });
 
-function setup(files: Record<string, string>): { db: Db; dir: string; log: Log; lines: Record<string, unknown>[] } {
+function setup(files: Record<string, string>): {
+  db: Db;
+  dir: string;
+  file: string;
+  log: Log;
+  lines: Record<string, unknown>[];
+} {
   const dir = mkdtempSync(path.join(tmpdir(), 'kettlebird-migrate-'));
   const migrations = path.join(dir, 'migrations');
   writeFiles(migrations, files);
-  const db = openDatabase(path.join(dir, 'store.sqlite'));
+  const file = path.join(dir, 'store.sqlite');
+  const db = openDatabase(file);
   const lines: Record<string, unknown>[] = [];
   const log = createLog({ clock: fixedClock, write: (line) => lines.push(JSON.parse(line) as Record<string, unknown>) });
   cleanups.push(() => {
     db.close();
     rmSync(dir, { recursive: true, force: true });
   });
-  return { db, dir: migrations, log, lines };
+  return { db, dir: migrations, file, log, lines };
 }
 
 function writeFiles(dir: string, files: Record<string, string>): void {
@@ -118,8 +125,16 @@ describe('migrate', () => {
     assert.equal(db.isTransaction, false);
   });
 
-  test('AC 5: a misnamed migration file is refused before anything is applied', () => {
-    for (const bad of ['0002_catalog_bad.sql', '2-catalog-bad.sql', '0002-Catalog-bad.sql', '0002-catalog.sql']) {
+  test('migrate: a misnamed migration file is refused before anything is applied', () => {
+    const misnamed = [
+      '0002_catalog_bad.sql',
+      '2-catalog-bad.sql',
+      '0002-Catalog-bad.sql',
+      '0002-catalog.sql',
+      '0002-catalog-x.SQL',
+      '0002-catalog-x.Sql',
+    ];
+    for (const bad of misnamed) {
       const { db, dir, log } = setup({
         '0001-catalog-first.sql': 'CREATE TABLE first (x INTEGER) STRICT;',
         [bad]: 'CREATE TABLE second (x INTEGER) STRICT;',
@@ -129,13 +144,47 @@ describe('migrate', () => {
     }
   });
 
-  test('AC 5: two migration files with one number are refused before anything is applied', () => {
+  test('migrate: two migration files with one number are refused before anything is applied', () => {
     const { db, dir, log } = setup({
       '0001-catalog-first.sql': 'CREATE TABLE first (x INTEGER) STRICT;',
       '0001-orders-other.sql': 'CREATE TABLE other (x INTEGER) STRICT;',
     });
     assert.throws(() => migrate(db, { clock: fixedClock, log, dir }), /share the number 0001/);
     assert.deepEqual(tableNames(db), []);
+  });
+
+  test('migrate: a second connection that migrates the same file meanwhile causes no double apply and no error', () => {
+    const { db, dir, file } = setup({
+      '0001-catalog-first.sql': 'CREATE TABLE steps (step INTEGER NOT NULL) STRICT; INSERT INTO steps VALUES (1);',
+      '0002-catalog-second.sql': 'CREATE TABLE second (x INTEGER) STRICT; INSERT INTO steps VALUES (2);',
+      '0003-catalog-third.sql': 'CREATE TABLE third (x INTEGER) STRICT; INSERT INTO steps VALUES (3);',
+    });
+    const other = openDatabase(file);
+    cleanups.push(() => other.close());
+    const quiet = createLog({ clock: fixedClock, write: () => {} });
+
+    // Right after the first run commits its first migration, the other
+    // connection applies the remaining ones.
+    let otherApplied: string[] | undefined;
+    const log = createLog({
+      clock: fixedClock,
+      write: () => {
+        otherApplied ??= migrate(other, { clock: fixedClock, log: quiet, dir });
+      },
+    });
+    const applied = migrate(db, { clock: fixedClock, log, dir });
+
+    assert.deepEqual(applied, ['0001-catalog-first.sql']);
+    assert.deepEqual(otherApplied, ['0002-catalog-second.sql', '0003-catalog-third.sql']);
+    assert.deepEqual(
+      (db.prepare('SELECT step FROM steps ORDER BY rowid').all() as { step: number }[]).map((row) => row.step),
+      [1, 2, 3],
+    );
+    assert.deepEqual(
+      recorded(db).map((row) => row.name),
+      ['0001-catalog-first.sql', '0002-catalog-second.sql', '0003-catalog-third.sql'],
+    );
+    assert.equal(db.isTransaction, false);
   });
 
   // The categories the migrations insert are checked by the catalog tests and

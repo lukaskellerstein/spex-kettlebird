@@ -114,11 +114,35 @@ describe('settings', () => {
     });
   });
 
-  test('AC 7: only src/settings.ts reads process.env', () => {
+  test('AC 7: only src/settings.ts reads process.env, in any form', () => {
+    // process.env, process['env'], const { env } = process, and node:process imports.
+    const envAccess = [
+      /\bprocess\s*\.\s*env\b/,
+      /\bprocess\s*\[\s*['"`]env['"`]\s*\]/,
+      /\{[^}]*\benv\b[^}]*\}\s*=\s*(globalThis\s*\.\s*)?process\b/,
+      /\bfrom\s+['"](node:)?process['"]/,
+      /\b(import|require)\s*\(\s*['"](node:)?process['"]\s*\)/,
+    ];
+    const readsEnv = (text: string) => envAccess.some((pattern) => pattern.test(text));
+    for (const sample of [
+      'const port = process.env.PORT;',
+      "const all = process['env'];",
+      'const { env } = process;',
+      'const { argv, env: e } = process;',
+      "import { env } from 'node:process';",
+      "import process from 'process';",
+      "const p = await import('node:process');",
+    ]) {
+      assert.equal(readsEnv(sample), true, sample);
+    }
+    for (const sample of ['process.exitCode = 1;', "process.on('SIGTERM', stop);", 'const env = loadSettings();']) {
+      assert.equal(readsEnv(sample), false, sample);
+    }
+
     const srcDir = path.join(repoRoot, 'src');
     const offenders = readdirSync(srcDir, { recursive: true, encoding: 'utf8' })
       .filter((file) => file.endsWith('.ts') && !file.endsWith('.test.ts') && file !== 'settings.ts')
-      .filter((file) => readFileSync(path.join(srcDir, file), 'utf8').includes('process.env'));
+      .filter((file) => readsEnv(readFileSync(path.join(srcDir, file), 'utf8')));
     assert.deepEqual(offenders, []);
   });
 });

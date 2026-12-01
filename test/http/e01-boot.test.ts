@@ -2,12 +2,14 @@
 
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync } from 'node:fs';
-import { connect } from 'node:net';
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { connect, createServer } from 'node:net';
+import type { AddressInfo } from 'node:net';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { afterEach, describe, test } from 'node:test';
 import { defaultMigrationsDir } from '../../src/db/index.ts';
+import { escapeHtml } from '../../src/web/kernel/index.ts';
 import type { LogEntry, SpawnedStore } from '../harness.ts';
 import { freePort, makeTempDir, spawnStore } from '../harness.ts';
 
@@ -55,9 +57,9 @@ function migrationFiles(): string[] {
     .sort();
 }
 
-function connectionRefused(port: number): Promise<boolean> {
+function connectionRefused(port: number, host = '127.0.0.1'): Promise<boolean> {
   return new Promise((resolve) => {
-    const socket = connect(port, '127.0.0.1');
+    const socket = connect(port, host);
     socket.once('connect', () => {
       socket.destroy();
       resolve(false);
@@ -115,6 +117,8 @@ describe('E01 boot', () => {
     const res = await fetch(`http://127.0.0.1:${port}/`);
     assert.equal(res.status, 200);
     await res.text();
+    // Bound to 127.0.0.1 only: a wildcard (::) bind would accept this.
+    assert.equal(await connectionRefused(port, '::1'), true, 'nothing listens on ::1');
 
     const stopped = await store.stop();
     assert.equal(stopped.code, 0);
@@ -140,8 +144,8 @@ describe('E01 boot', () => {
     const snapshot = () =>
       readDb(dataFile, (db) => ({
         migrations: rows(db, 'SELECT name, applied_at FROM schema_migrations ORDER BY name'),
-        products: rows(db, 'SELECT * FROM products ORDER BY id'),
-        units: rows(db, 'SELECT * FROM sellable_units ORDER BY id'),
+        products: rows<{ id: number; name: string; hidden: number }>(db, 'SELECT * FROM products ORDER BY id'),
+        units: rows<{ product_id: number; stock: number }>(db, 'SELECT * FROM sellable_units ORDER BY id'),
       }));
     const before = snapshot();
     assert.equal(before.migrations.length, migrationFiles().length);
@@ -153,8 +157,21 @@ describe('E01 boot', () => {
       [],
     );
     const body = await (await fetch(`http://127.0.0.1:${port}/`)).text();
-    const visible = before.products.filter((product) => (product as { hidden: number }).hidden === 0);
-    for (const product of visible) assert.ok(body.includes((product as { name: string }).name));
+    const positions = ['green', 'black', 'oolong', 'herbal', 'teaware'].map((slug) => body.indexOf(`id="kind-${slug}"`));
+    for (const position of positions) assert.ok(position >= 0);
+    assert.deepEqual([...positions].sort((a, b) => a - b), positions, 'the five kinds in order');
+    const visible = before.products.filter((product) => product.hidden === 0);
+    for (const product of visible) assert.ok(body.includes(escapeHtml(product.name)), product.name);
+    const hidden = before.products.filter((product) => product.hidden === 1);
+    assert.ok(hidden.length >= 1);
+    for (const product of hidden) assert.ok(!body.includes(product.name), `${product.name} absent`);
+    const outOfStock = visible.filter((product) =>
+      before.units.some((unit) => unit.product_id === product.id && unit.stock === 0),
+    );
+    assert.ok(outOfStock.length >= 1);
+    for (const product of outOfStock) {
+      assert.ok(body.includes(`<li>${escapeHtml(product.name)} <span>Out of stock</span></li>`), product.name);
+    }
     assert.equal((await second.stop()).code, 0);
     assert.deepEqual(snapshot(), before);
   });
@@ -260,7 +277,37 @@ describe('E01 boot', () => {
     assert.equal(existsSync(path.dirname(fresh)), false, 'the file is never opened');
   });
 
-  test('AC 11: an unknown or missing CLI command exits 2 and lists the known ones', async () => {
+  test('boot: a DATA_FILE that is not an SQLite file exits 1 with db.open_failed and listens on no port', async () => {
+    const { dataFile } = tempStore();
+    const port = await freePort();
+    mkdirSync(path.dirname(dataFile), { recursive: true });
+    writeFileSync(dataFile, 'not an sqlite file\n'.repeat(20));
+    const store = spawnStore('src/main.ts', [], { APP_ENV: 'development', DATA_FILE: dataFile, PORT: String(port) });
+    const { code } = await store.exited;
+    assert.equal(code, 1);
+    const failed = store.logs().find((entry) => entry.msg === 'db.open_failed');
+    assert.equal(failed?.errstr, 'file is not a database');
+    assert.equal(typeof failed?.errcode, 'number');
+    assert.ok(!store.stdout().includes(dataFile), 'the path is never logged');
+    assert.ok(!store.logs().some((entry) => entry.msg === 'server.listening'));
+    assert.equal(await connectionRefused(port), true);
+  });
+
+  test('boot: a PORT already in use exits 1 with server.listen_failed', async () => {
+    const { dataFile } = tempStore();
+    const holder = createServer();
+    await new Promise<void>((resolve) => holder.listen(0, '127.0.0.1', resolve));
+    cleanups.push(() => new Promise<void>((resolve) => holder.close(() => resolve())));
+    const { port } = holder.address() as AddressInfo;
+    const store = spawnStore('src/main.ts', [], { APP_ENV: 'development', DATA_FILE: dataFile, PORT: String(port) });
+    const { code } = await store.exited;
+    assert.equal(code, 1);
+    const failed = store.logs().find((entry) => entry.msg === 'server.listen_failed');
+    assert.equal(failed?.code, 'EADDRINUSE');
+    assert.ok(!store.logs().some((entry) => entry.msg === 'server.listening'));
+  });
+
+  test('cli: an unknown or missing command exits 2 and lists the known ones', async () => {
     for (const args of [[], ['nope']]) {
       const result = await runCli(args, { APP_ENV: 'development' });
       assert.equal(result.code, 2);

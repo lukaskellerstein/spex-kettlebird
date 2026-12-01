@@ -109,7 +109,15 @@ export type RunningServer = {
 };
 
 export function listen(handler: RequestListener, { host, port }: { host: string; port: number }): Promise<RunningServer> {
-  const server = createServer(handler);
+  // Responses still being written, so closing can end their keep-alive connections.
+  const inFlight = new Set<ServerResponse>();
+  let closing = false;
+  const server = createServer((req, res) => {
+    inFlight.add(res);
+    res.once('close', () => inFlight.delete(res));
+    if (closing) res.setHeader('Connection', 'close');
+    handler(req, res);
+  });
   return new Promise((resolve, reject) => {
     server.once('error', reject);
     server.listen(port, host, () => {
@@ -119,6 +127,12 @@ export function listen(handler: RequestListener, { host, port }: { host: string;
         port: address.port,
         close: ({ graceMs = 10_000 } = {}) =>
           new Promise<void>((resolveClose) => {
+            closing = true;
+            // A request in flight gets its answer, then its connection closes
+            // instead of lingering as keep-alive until the grace period ends.
+            for (const res of inFlight) {
+              if (!res.headersSent) res.setHeader('Connection', 'close');
+            }
             const force = setTimeout(() => server.closeAllConnections(), graceMs);
             force.unref();
             server.close(() => {

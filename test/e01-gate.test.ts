@@ -3,7 +3,7 @@
 
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { after, describe, test } from 'node:test';
 import { makeTempDir, repoRoot } from './harness.ts';
@@ -49,6 +49,20 @@ function typecheckFixture(name: string, source: string): Promise<{ code: number 
 }
 
 const dbIndex = JSON.stringify(path.join(repoRoot, 'src', 'db', 'index.ts'));
+
+// Every .ts file under src/, as a path relative to src/ with forward slashes.
+function sourceFiles(): string[] {
+  return readdirSync(path.join(repoRoot, 'src'), { recursive: true, encoding: 'utf8' })
+    .filter((file) => file.endsWith('.ts'))
+    .map((file) => file.split(path.sep).join('/'));
+}
+
+function source(file: string): string {
+  return readFileSync(path.join(repoRoot, 'src', file), 'utf8');
+}
+
+const importsHttp = /\b(from|import|require)\s*\(?\s*['"](node:)?(http|https|http2)['"]/;
+const importsWeb = /\b(from|import|require)\s*\(?\s*['"][^'"]*\bweb\//;
 
 describe('E01 gate', () => {
   test('AC 1: package.json declares a module on Node 26 with only the two pinned dev dependencies', () => {
@@ -149,5 +163,34 @@ export function bad(): void {
     assert.notEqual(result.code, 0, result.output);
     // Line 4 is the tx call: its async callback is not assignable to a sync one.
     assert.match(result.output, /fixture\.ts\(4,\d+\): error TS2345/);
+  });
+
+  test('boundaries: only src/web/kernel/ imports node:http', () => {
+    const samples = [
+      "import { createServer } from 'node:http';",
+      "import type { IncomingMessage } from 'http';",
+      "const https = await import('node:https');",
+    ];
+    for (const sample of samples) assert.match(sample, importsHttp, sample);
+    assert.doesNotMatch("import { connect } from 'node:net';", importsHttp);
+    const offenders = sourceFiles().filter((file) => !file.startsWith('web/kernel/') && importsHttp.test(source(file)));
+    assert.deepEqual(offenders, []);
+  });
+
+  test('boundaries: catalog, db, lib and settings never import from web/', () => {
+    const samples = [
+      "import { html } from '../web/kernel/index.ts';",
+      "import type { Router } from '../../web/kernel/router.ts';",
+    ];
+    for (const sample of samples) assert.match(sample, importsWeb, sample);
+    assert.doesNotMatch("import { tx } from '../db/index.ts';", importsWeb);
+    const lower = sourceFiles().filter(
+      (file) => /^(catalog|db|lib)\//.test(file) || file === 'settings.ts' || file === 'settings.test.ts',
+    );
+    assert.ok(lower.length > 0);
+    assert.deepEqual(
+      lower.filter((file) => importsWeb.test(source(file))),
+      [],
+    );
   });
 });
