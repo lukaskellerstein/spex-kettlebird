@@ -27,3 +27,6 @@ build/
 .beads-credential-key
 .beads/proxieddb/
 *.gate.lock*
+
+# Kettlebird data file (the store, photos and orders)
+data/

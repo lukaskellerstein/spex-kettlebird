@@ -1,0 +1,39 @@
+import { DatabaseSync } from 'node:sqlite';
+import { mkdirSync } from 'node:fs';
+import { dirname } from 'node:path';
+import { t } from './texts.ts';
+
+/** One step of the data file's schema. Never change a step that has shipped: add a new one. */
+export type Migration = (db: DatabaseSync) => void;
+
+export const MIGRATIONS: Migration[] = [];
+
+/**
+ * Opens the data file, and makes it if it does not exist.
+ * PRAGMA user_version counts the steps that already ran.
+ */
+export function openDb(file: string, migrations: Migration[] = MIGRATIONS): DatabaseSync {
+  if (file !== ':memory:') mkdirSync(dirname(file), { recursive: true });
+  const db = new DatabaseSync(file);
+  db.exec('PRAGMA foreign_keys = ON');
+  db.exec('PRAGMA busy_timeout = 5000');
+
+  const version = Number(db.prepare('PRAGMA user_version').get()?.user_version ?? 0);
+  if (version > migrations.length) {
+    db.close();
+    throw new Error(t.dataFileTooNew(file, version, migrations.length));
+  }
+  for (let step = version; step < migrations.length; step++) {
+    db.exec('BEGIN IMMEDIATE');
+    try {
+      migrations[step]!(db);
+      db.exec(`PRAGMA user_version = ${step + 1}`);
+      db.exec('COMMIT');
+    } catch (err) {
+      db.exec('ROLLBACK');
+      db.close();
+      throw err;
+    }
+  }
+  return db;
+}

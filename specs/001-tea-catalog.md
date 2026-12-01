@@ -61,6 +61,13 @@ one data file, which two people can run and back up.
 - D5 2026-12-01 Language: Czech, on every page and in every mail (answer 3.2: "your
   pick"). The customers are in Czechia, and Czech consumer law asks for Czech. The back
   office is in Czech too, so the app has one language. All texts sit in one file.
+- D6 2026-12-01 Settings: `KETTLEBIRD_DATA` is the path of the data file, by default
+  `data/kettlebird.sqlite` in the repo. `PORT` is the HTTP port, by default 3000. The
+  schema grows in numbered steps, counted in SQLite's `user_version`, so a running store
+  keeps its data when the app gets new tables (005 needs this).
+- D7 2026-12-01 Type check: `npm run typecheck` runs `tsc` with no output files. TypeScript
+  and `@types/node` are the only packages, and only for development. Node runs the app
+  without them.
 
 ## Changes
 - 2026-12-01 written from IDEA.md and the answers of 2026-12-01 · "Build the whole Kettlebird store described in IDEA.md." · kb-dwx
