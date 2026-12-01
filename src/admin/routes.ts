@@ -188,15 +188,14 @@ export function adminRoutes(s: Services, setup: { code: string | null }): Route[
         const fail = (error: string) => htmlReply(loginPage(email, next, null, error, publicChrome), 401);
 
         if (throttle.isLocked(key)) return fail('Příliš mnoho chybných pokusů. Zkuste to znovu za 15 minut.');
+        // Count the try before the slow password check, so parallel tries cannot slip past the limit.
+        throttle.fail(key);
         const admin = findAdminByEmail(db, email);
         const ok =
           typeof password === 'string' &&
           (await verifyPassword(password, admin ? admin.passwordHash : await dummyPasswordHash())) &&
           admin !== null;
-        if (!ok || !admin) {
-          throttle.fail(key);
-          return fail('E-mail nebo heslo nesouhlasí.');
-        }
+        if (!ok || !admin) return fail('E-mail nebo heslo nesouhlasí.');
         throttle.succeed(key);
         const token = createSession(db, admin.id);
         ctx.setCookie(SESSION_COOKIE, token, { path: '/admin', sameSite: 'Strict', maxAgeSeconds: SESSION_DAYS * 24 * 3600 });
@@ -268,9 +267,13 @@ export function adminRoutes(s: Services, setup: { code: string | null }): Route[
       path: '/admin/products/new',
       maxBody: PRODUCT_FORM_MAX_BODY,
       handler: guard(async (ctx) => {
-        const category = ctx.url.searchParams.get('category') ?? '';
-        if (!isCategory(category)) throw new HttpError(400, 'Neznámý druh zboží.');
-        const { draft, input, errors } = await readProductForm(await ctx.body(), category, null);
+        const started = ctx.url.searchParams.get('category') ?? '';
+        if (!isCategory(started)) throw new HttpError(400, 'Neznámý druh zboží.');
+        // The form lets the owner switch to another kind in the same group (green → oolong).
+        const form = await ctx.body();
+        const chosen = formString(form, 'category');
+        const category = isCategory(chosen) && categoryGroup(chosen) === categoryGroup(started) ? chosen : started;
+        const { draft, input, errors } = await readProductForm(form, category, null);
         if (errors.length || !input) return htmlReply(productFormPage(draft, null, null, errors, ctx.chrome), 422);
         saveProduct(db, input, null);
         return redirect('/admin/products?zprava=ulozeno');

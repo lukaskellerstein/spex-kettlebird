@@ -45,7 +45,8 @@ export async function startPayment(s: Services, order: Order): Promise<string> {
  * Safe to call many times, and from two places at once.
  */
 export async function syncPayment(s: Services, order: Order): Promise<Order> {
-  if (!order.paymentId) return order;
+  // An order paid through an earlier provider cannot be checked with the current one.
+  if (!order.paymentId || order.paymentProvider !== s.payments.name) return order;
   const status = await s.payments.getStatus(order.paymentId);
   if (status === 'paid') {
     if (markPaid(s.db, order.id)) await sendPaidEmails(s, order.id);
@@ -66,7 +67,7 @@ export async function expireUnpaidOrders(s: Services, now = new Date()): Promise
   const cutoff = new Date(now.getTime() - s.config.unpaidOrderMinutes * 60_000).toISOString();
   let cancelled = 0;
   for (const order of pendingOrdersCreatedBefore(s.db, cutoff)) {
-    if (order.paymentId) {
+    if (order.paymentId && order.paymentProvider === s.payments.name) {
       let status: string = 'pending';
       try {
         status = await s.payments.getStatus(order.paymentId);
@@ -80,7 +81,10 @@ export async function expireUnpaidOrders(s: Services, now = new Date()): Promise
       try {
         await s.payments.cancel(order.paymentId);
       } catch (err) {
-        console.error(`Cancel payment for ${order.number} failed:`, err);
+        // Keep the order and its stock. If the payment is still open, the customer can
+        // still pay. The next round (every minute) tries again.
+        console.error(`Cancel payment for ${order.number} failed, will try again:`, err);
+        continue;
       }
     }
     if (cancelOrder(s.db, order.id, 'Platba nepřišla včas.')) cancelled++;

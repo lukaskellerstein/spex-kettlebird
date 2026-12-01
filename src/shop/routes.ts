@@ -1,6 +1,14 @@
+import crypto from 'node:crypto';
 import { getPhoto, getProduct, getVariants, listProducts, sellableVariants } from '../catalog.ts';
 import { HttpError, formString, htmlReply, redirect, type Ctx, type Reply, type Route } from '../http/router.ts';
-import { getOrderByPayment, getOrderByToken, getOrderItems, placeOrder } from '../orders.ts';
+import {
+  getOrderByCheckoutId,
+  getOrderByPayment,
+  getOrderByToken,
+  getOrderItems,
+  placeOrder,
+  type Order,
+} from '../orders.ts';
 import { startPayment, syncPayment, type Services } from '../services.ts';
 import type { ShopChrome } from '../views/layout.ts';
 import {
@@ -15,6 +23,8 @@ import {
 import { basketPage, checkoutPage, homePage, orderPage, productPage, type CheckoutValues } from './views.ts';
 
 const BASKET_MAX_AGE = 30 * 24 * 3600;
+
+const newCheckoutId = () => crypto.randomBytes(16).toString('base64url');
 
 const MESSAGES: Record<string, string> = {
   pridano: 'Zboží je v košíku.',
@@ -143,7 +153,7 @@ export function shopRoutes(s: Services): Route[] {
         const view = loadBasket(s.db, basket);
         if (view.lines.length === 0 || view.hasProblems) return redirect('/kosik');
         const empty = { name: '', email: '', street: '', city: '', postalCode: '' };
-        return htmlReply(checkoutPage(view, s.config.shippingPrice, empty, [], chrome(basket)));
+        return htmlReply(checkoutPage(view, s.config.shippingPrice, empty, [], chrome(basket), newCheckoutId()));
       },
     },
     {
@@ -151,6 +161,19 @@ export function shopRoutes(s: Services): Route[] {
       path: '/pokladna',
       handler: async (ctx) => {
         const form = await ctx.body();
+        const rawId = formString(form, 'checkout_id');
+        const checkoutId = /^[\w-]{16,64}$/.test(rawId) ? rawId : null;
+
+        // The same form sent twice (double click, or Back and send again): go on with the first order.
+        const goToOrder = (order: Order) => {
+          ctx.clearCookie(BASKET_COOKIE);
+          return redirect(
+            order.status === 'pending_payment' && order.paymentUrl ? order.paymentUrl : `/objednavka/${order.publicToken}`,
+          );
+        };
+        const first = checkoutId ? getOrderByCheckoutId(s.db, checkoutId) : null;
+        if (first) return goToOrder(first);
+
         const basket = basketOf(ctx);
         const view = loadBasket(s.db, basket);
         if (view.lines.length === 0) return redirect('/kosik');
@@ -162,19 +185,26 @@ export function shopRoutes(s: Services): Route[] {
           city: formString(form, 'city'),
           postalCode: formString(form, 'postal_code'),
         };
+        const rawTotal = formString(form, 'expected_total');
+        const expectedTotal = /^\d{1,10}$/.test(rawTotal) ? Number(rawTotal) : null;
         const { errors, postalCode } = validateCustomer(values);
         const showForm = (problems: string[]) =>
-          htmlReply(checkoutPage(view, s.config.shippingPrice, values, problems, chrome(basket)), 422);
+          htmlReply(
+            checkoutPage(view, s.config.shippingPrice, values, problems, chrome(basket), checkoutId ?? newCheckoutId()),
+            422,
+          );
         if (errors.length) return showForm(errors);
 
-        const result = placeOrder(
-          s.db,
-          view.lines.map((l) => ({ variantId: l.variant.id, quantity: l.quantity })),
-          { ...values, postalCode },
-          s.config.shippingPrice,
-          s.payments.name,
-        );
+        const result = placeOrder(s.db, {
+          lines: view.lines.map((l) => ({ variantId: l.variant.id, quantity: l.quantity })),
+          customer: { ...values, postalCode },
+          shipping: s.config.shippingPrice,
+          paymentProvider: s.payments.name,
+          checkoutId,
+          expectedTotal,
+        });
         if (!result.ok) return showForm(result.problems);
+        if (result.duplicate) return goToOrder(result.order);
 
         let paymentUrl: string;
         try {

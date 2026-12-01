@@ -178,9 +178,9 @@ export type VariantInput = {
   sizeGrams: number | null;
   active: boolean;
   price: number;
-  /** New stock. */
+  /** Stock that the owner typed. */
   stock: number;
-  /** Stock that the edit form showed. If the owner did not change it, sales since then are kept. */
+  /** Stock that the edit form showed. With it, only the difference (stock − stockShown) is applied. */
   stockShown: number | null;
 };
 
@@ -235,8 +235,11 @@ export function saveProduct(db: Db, input: ProductInput, existingId: number | nu
         .prepare('SELECT id, stock FROM variants WHERE product_id = ? AND size_grams IS ?')
         .get(id, v.sizeGrams) as { id: number; stock: number } | undefined;
       if (existing) {
-        // Keep sales that happened while the form was open, unless the owner typed a new number.
-        const stock = v.stockShown !== null && v.stock === v.stockShown ? existing.stock : v.stock;
+        // Stock = what we can still sell; paid and pending orders are already taken out.
+        // The owner's change is applied as a difference to the number the form showed,
+        // so sales made while the form was open, and holds that come back later, stay correct.
+        const stock =
+          v.stockShown === null ? v.stock : Math.max(0, existing.stock + (v.stock - v.stockShown));
         db.prepare('UPDATE variants SET price = ?, stock = ?, active = ? WHERE id = ?').run(
           v.price,
           stock,

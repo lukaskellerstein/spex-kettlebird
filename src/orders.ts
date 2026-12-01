@@ -183,21 +183,41 @@ export function pendingOrdersCreatedBefore(db: Db, isoTime: string): Order[] {
 
 export type OrderLine = { variantId: number; quantity: number };
 
-export type PlaceOrderResult = { ok: true; order: Order } | { ok: false; problems: string[] };
+export type PlaceOrderInput = {
+  lines: OrderLine[];
+  customer: Customer;
+  shipping: number;
+  paymentProvider: string;
+  /** Random id of the checkout form, or null. A second submit of the same form returns the first order. */
+  checkoutId: string | null;
+  /** The total that the checkout page showed, or null. If prices changed since, the order is refused. */
+  expectedTotal: number | null;
+};
+
+export type PlaceOrderResult =
+  | { ok: true; order: Order; duplicate: boolean }
+  | { ok: false; problems: string[] };
+
+export const PRICE_CHANGED =
+  'Ceny nebo obsah košíku se mezitím změnily. Zkontrolujte prosím novou částku a objednejte znovu.';
+
+export function getOrderByCheckoutId(db: Db, checkoutId: string): Order | null {
+  const row = db.prepare(`${SELECT_ORDER} WHERE o.checkout_id = ?`).get(checkoutId) as OrderRow | undefined;
+  return row ? toOrder(row) : null;
+}
 
 /**
  * Creates an order that waits for payment. In the same transaction it takes
  * the items out of stock, so two customers cannot buy the last piece twice.
  * If the payment fails or never comes, cancelOrder() puts the stock back.
  */
-export function placeOrder(
-  db: Db,
-  lines: OrderLine[],
-  customer: Customer,
-  shipping: number,
-  paymentProvider: string,
-): PlaceOrderResult {
+export function placeOrder(db: Db, input: PlaceOrderInput): PlaceOrderResult {
+  const { lines, customer, shipping, paymentProvider, checkoutId, expectedTotal } = input;
   return tx(db, () => {
+    if (checkoutId) {
+      const first = getOrderByCheckoutId(db, checkoutId);
+      if (first) return { ok: true, order: first, duplicate: true };
+    }
     if (lines.length === 0) return { ok: false, problems: ['Košík je prázdný.'] };
     const variants = getVariants(
       db,
@@ -219,16 +239,18 @@ export function placeOrder(
 
     let itemsTotal = 0;
     for (const line of lines) itemsTotal += variants.get(line.variantId)!.price * line.quantity;
+    if (expectedTotal !== null && itemsTotal + shipping !== expectedTotal) return { ok: false, problems: [PRICE_CHANGED] };
 
     const now = nowIso();
     const r = db
       .prepare(
-        `INSERT INTO orders (public_token, status, customer_name, email, street, city, postal_code,
+        `INSERT INTO orders (public_token, checkout_id, status, customer_name, email, street, city, postal_code,
                              items_total, shipping, total, currency, payment_provider, created_at)
-         VALUES (?, 'pending_payment', ?, ?, ?, ?, ?, ?, ?, ?, 'CZK', ?, ?)`,
+         VALUES (?, ?, 'pending_payment', ?, ?, ?, ?, ?, ?, ?, ?, 'CZK', ?, ?)`,
       )
       .run(
         crypto.randomBytes(18).toString('base64url'),
+        checkoutId,
         customer.name,
         customer.email,
         customer.street,
@@ -252,7 +274,7 @@ export function placeOrder(
       if (takeStock.run(line.quantity, v.id, line.quantity).changes !== 1) throw new Error('Stock changed during order');
       addItem.run(orderId, v.id, v.product.name, v.sizeGrams, v.price, line.quantity);
     }
-    return { ok: true, order: getOrder(db, orderId)! };
+    return { ok: true, order: getOrder(db, orderId)!, duplicate: false };
   });
 }
 

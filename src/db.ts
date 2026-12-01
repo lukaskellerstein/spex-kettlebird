@@ -26,8 +26,9 @@ const MIGRATIONS: string[] = [
     expires_at TEXT NOT NULL
   );
 
+  -- AUTOINCREMENT: an id is never used twice, so a photo URL can be cached forever.
   CREATE TABLE photos (
-    id         INTEGER PRIMARY KEY,
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
     mime       TEXT NOT NULL,
     data       BLOB NOT NULL,
     created_at TEXT NOT NULL
@@ -59,6 +60,8 @@ const MIGRATIONS: string[] = [
   CREATE TABLE orders (
     id             INTEGER PRIMARY KEY,
     public_token   TEXT NOT NULL UNIQUE,
+    -- Random id of the checkout form. A second submit of the same form finds this order.
+    checkout_id    TEXT UNIQUE,
     status         TEXT NOT NULL CHECK (status IN ('pending_payment','paid','shipped','cancelled')),
     customer_name  TEXT NOT NULL,
     email          TEXT NOT NULL,

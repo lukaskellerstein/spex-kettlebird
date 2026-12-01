@@ -71,6 +71,15 @@ How the store treats an order:
 5. If money still arrives for a cancelled order, the order becomes paid again
    and gets a red **Pozor** note for the owners (check the stock).
 
+"Skladem" in the back office is what the store can still sell: paid and
+pending orders are already taken out. When an owner changes the number, the
+store applies only the difference to the number the form showed (for example
++10 after a delivery). So sales during the edit are not lost.
+
+At checkout, a second submit of the same form (double click, or Back and send
+again) leads to the first order, and an order is refused if prices changed
+after the customer saw the total.
+
 ### Add a real provider later
 
 The store talks to payments only through `PaymentProvider` in

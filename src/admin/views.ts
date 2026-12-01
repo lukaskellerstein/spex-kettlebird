@@ -301,7 +301,10 @@ export function productFormPage(
             <thead><tr>${isTea ? html`<th>Velikost</th><th>Prodávat</th>` : ''}<th>Cena</th><th>Skladem</th></tr></thead>
             <tbody>${variantRows}</tbody>
           </table>
-          <p class="muted">Cena je konečná cena pro zákazníka. Když sklad klesne na 0, obchod ukáže „Vyprodáno“.</p>
+          <p class="muted">Cena je konečná cena pro zákazníka.
+            „Skladem“ je počet kusů, které ještě můžeme prodat: zaplacené a rozpracované objednávky jsou už odečtené.
+            Když číslo změníte, obchod přičte nebo odečte jen rozdíl (třeba +10 po nové dodávce), takže prodeje během úprav se neztratí.
+            Při 0 obchod ukáže „Vyprodáno“.</p>
         </fieldset>
 
         <fieldset>

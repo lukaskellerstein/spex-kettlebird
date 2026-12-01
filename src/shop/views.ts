@@ -194,12 +194,15 @@ export function checkoutPage(
   values: CheckoutValues,
   errors: string[],
   chrome: ShopChrome,
+  checkoutId: string,
 ): SafeHtml {
   const body = html`
     <h1>Pokladna</h1>
     ${errorList(errors)}
     <div class="checkout">
       <form method="post" action="/pokladna" class="form">
+        <input type="hidden" name="checkout_id" value="${checkoutId}">
+        <input type="hidden" name="expected_total" value="${view.itemsTotal + shipping}">
         <h2>Doručovací údaje</h2>
         <label>Jméno a příjmení
           <input name="name" value="${values.name}" autocomplete="name" required maxlength="100">
