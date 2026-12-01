@@ -71,6 +71,10 @@ one data file, which two people can run and back up.
 - D8 2026-12-01 Products: names in one kind sort in Czech order ("ch" after "h"). A photo
   is JPEG, PNG, WebP or SVG. A product can be kept without a photo. Kind, price and stock
   are checked in the code and again by the data file.
+- D9 2026-12-01 Store page: the group names are "Zelené čaje", "Černé čaje", "Oolongy",
+  "Bylinné čaje", "Konvice a šálky". The spaces in a price are non-breaking, so "1 290 Kč"
+  never breaks over two lines. Photos are at `/photos/<id>`, and a browser may keep them
+  for 5 minutes. An SVG photo runs no script.
 
 ## Changes
 - 2026-12-01 written from IDEA.md and the answers of 2026-12-01 · "Build the whole Kettlebird store described in IDEA.md." · kb-dwx

@@ -28,6 +28,17 @@ export function layout(title: string, body: string): string {
   header a { color: inherit; text-decoration: none; }
   header h1 { margin: 0; }
   header p { margin: .25rem 0 0; color: #6b6258; }
+  h2 { margin: 2rem 0 1rem; }
+  .products { display: grid; grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr)); gap: 1rem; }
+  .product { background: #fff; border: 1px solid #e4dccf; border-radius: .5rem; overflow: hidden; }
+  .product img, .product .no-photo { display: block; width: 100%; height: auto; aspect-ratio: 4 / 3; object-fit: cover; }
+  .product .no-photo { display: grid; place-items: center; background: #efe8dc; color: #6b6258; }
+  .product h3, .product p { margin: .5rem 1rem; }
+  .product .text { color: #4a433c; }
+  .product .price { font-weight: 600; font-size: 1.1rem; }
+  .product .stock { margin-bottom: 1rem; font-size: .9rem; }
+  .stock.in { color: #2f6b2f; }
+  .stock.out { color: #a33a2a; }
 </style>
 </head>
 <body>

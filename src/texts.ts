@@ -4,6 +4,20 @@ export const t = {
   storeName: 'Kettlebird',
   storeTagline: 'Sypané čaje, konvice a šálky',
 
+  kinds: {
+    green: 'Zelené čaje',
+    black: 'Černé čaje',
+    oolong: 'Oolongy',
+    herbal: 'Bylinné čaje',
+    teaware: 'Konvice a šálky',
+  },
+  inStock: 'Skladem',
+  soldOut: 'Vyprodáno',
+  storeEmpty: 'Zatím tu nic není. Brzy přidáme naše čaje.',
+  noPhoto: 'Bez fotky',
+  /** Whole koruny, for example "1 290 Kč". The spaces are non-breaking. */
+  price: (koruny: number) => `${String(koruny).replace(/\B(?=(\d{3})+(?!\d))/g, ' ')} Kč`,
+
   notFoundTitle: 'Stránka nenalezena',
   notFoundText: 'Tuto stránku jsme nenašli.',
   serverErrorTitle: 'Chyba',
