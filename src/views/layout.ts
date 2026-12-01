@@ -1,12 +1,15 @@
 import { CATEGORIES } from '../catalog.ts';
 import { formatCzk } from '../format.ts';
 import { html, type SafeHtml } from '../http/html.ts';
+import { sellerLine } from '../legal.ts';
+import type { Seller } from '../seller.ts';
 
 export type ShopChrome = {
   shopName: string;
   shopEmail: string;
   basketCount: number;
   shippingPrice: number;
+  seller: Seller;
   /** Categories that have at least one product on sale; the menu links to them. */
   categories?: string[];
 };
@@ -40,7 +43,13 @@ export function shopLayout(title: string, chrome: ShopChrome, body: SafeHtml): S
     <div class="wrap">
       <p><strong>${chrome.shopName}</strong> — sypané čaje, konvice a šálky. Rodinný obchod.</p>
       <p>Doručujeme jen v České republice. Doprava stojí ${formatCzk(chrome.shippingPrice)} za objednávku. Ceny jsou konečné.</p>
-      <p>Kontakt: <a href="mailto:${chrome.shopEmail}">${chrome.shopEmail}</a></p>
+      <p>Kontakt: <a href="mailto:${chrome.shopEmail}">${chrome.shopEmail}</a>${chrome.seller.phone ? html`, ${chrome.seller.phone}` : ''}</p>
+      <p class="muted">Prodávající: ${sellerLine(chrome.seller)}</p>
+      <nav class="legal-links" aria-label="Právní informace">
+        <a href="/obchodni-podminky">Obchodní podmínky</a>
+        <a href="/ochrana-osobnich-udaju">Ochrana osobních údajů</a>
+        <a href="/odstoupeni">Odstoupit od smlouvy zde</a>
+      </nav>
     </div>
   </footer>
 </body>
@@ -51,7 +60,9 @@ export type AdminChrome = {
   shopName: string;
   adminName: string | null;
   csrf: string | null;
-  active?: 'orders' | 'products' | 'account';
+  active?: 'orders' | 'products' | 'settings' | 'account';
+  /** Required seller facts that are still empty. The back office shows a warning. */
+  sellerMissing?: string[];
 };
 
 export function adminLayout(title: string, chrome: AdminChrome, body: SafeHtml): SafeHtml {
@@ -70,6 +81,7 @@ export function adminLayout(title: string, chrome: AdminChrome, body: SafeHtml):
         <nav class="menu">
           ${link('orders', '/admin/orders', 'Objednávky')}
           ${link('products', '/admin/products', 'Zboží')}
+          ${link('settings', '/admin/settings', 'Údaje obchodu')}
           ${link('account', '/admin/account', 'Účet a záloha')}
           <a href="/" target="_blank" rel="noopener">Obchod ↗</a>
         </nav>
@@ -82,7 +94,17 @@ export function adminLayout(title: string, chrome: AdminChrome, body: SafeHtml):
       }
     </div>
   </header>
-  <main class="wrap">${body}</main>
+  <main class="wrap">
+    ${
+      chrome.adminName && chrome.sellerMissing?.length
+        ? html`<div class="notice notice-error" role="alert">
+            <strong>Obchod ještě nesmí prodávat naostro.</strong> Chybí ${chrome.sellerMissing.join(', ')}.
+            Zákon je chce na webu, v obchodních podmínkách i v e-mailech. <a href="/admin/settings">Doplnit údaje</a>
+          </div>`
+        : ''
+    }
+    ${body}
+  </main>
 </body>
 </html>`;
 }

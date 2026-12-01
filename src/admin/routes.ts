@@ -50,6 +50,8 @@ import {
   verifyPassword,
   type Admin,
 } from './auth.ts';
+import { getSeller, missingSellerFacts, parseSellerForm, saveSeller, sellerFormValues, type SellerForm } from '../seller.ts';
+import { getWithdrawal, markWithdrawalHandled, openWithdrawals, withdrawalsForOrder } from '../withdrawals.ts';
 import {
   accountPage,
   chooseCategoryPage,
@@ -58,6 +60,7 @@ import {
   ordersPage,
   productFormPage,
   productsPage,
+  sellerPage,
   setupPage,
   slotKey,
   type ProductDraft,
@@ -75,6 +78,7 @@ const MESSAGES: Record<string, string> = {
   ulozeno: 'Uloženo.',
   odeslano: 'Objednávka je označená jako odeslaná. Zákazník dostal e-mail.',
   heslo: 'Heslo je změněné. Ostatní přihlášení tohoto účtu jsme odhlásili.',
+  vyrizeno: 'Odstoupení je označené jako vyřízené.',
 };
 
 /** Only paths inside the back office, so the login cannot send anyone to another site. */
@@ -103,7 +107,13 @@ export function adminRoutes(s: Services, setup: { code: string | null }): Route[
       if (ctx.method === 'POST' && !safeEqual(formString(await ctx.body(), '_csrf'), csrf)) {
         throw new HttpError(403, 'Formulář vypršel. Vraťte se, obnovte stránku a zkuste to znovu.');
       }
-      return handler({ ...ctx, admin, sessionToken: token, chrome: { shopName: s.config.shopName, adminName: admin.name, csrf } });
+      const sellerMissing = missingSellerFacts(getSeller(db));
+      return handler({
+        ...ctx,
+        admin,
+        sessionToken: token,
+        chrome: { shopName: s.config.shopName, adminName: admin.name, csrf, sellerMissing },
+      });
     };
 
   const intParam = (value: string): number => {
@@ -219,7 +229,9 @@ export function adminRoutes(s: Services, setup: { code: string | null }): Route[
       handler: guard((ctx) => {
         const raw = ctx.url.searchParams.get('stav') ?? 'paid';
         const status = (ORDER_STATUSES as string[]).includes(raw) ? (raw as OrderStatus) : null;
-        return htmlReply(ordersPage(listOrders(db, status), countOrdersByStatus(db), status, ctx.chrome));
+        return htmlReply(
+          ordersPage(listOrders(db, status), countOrdersByStatus(db), status, openWithdrawals(db), ctx.chrome),
+        );
       }),
     },
     {
@@ -228,7 +240,9 @@ export function adminRoutes(s: Services, setup: { code: string | null }): Route[
       handler: guard((ctx) => {
         const order = getOrder(db, intParam(ctx.params.id!));
         if (!order) throw new HttpError(404, 'Objednávka nenalezena.');
-        return htmlReply(orderDetailPage(order, getOrderItems(db, order.id), message(ctx), ctx.chrome));
+        return htmlReply(
+          orderDetailPage(order, getOrderItems(db, order.id), withdrawalsForOrder(db, order.id), message(ctx), ctx.chrome),
+        );
       }),
     },
     {
@@ -242,6 +256,46 @@ export function adminRoutes(s: Services, setup: { code: string | null }): Route[
           return redirect(`/admin/orders/${id}?zprava=odeslano`);
         }
         return redirect(`/admin/orders/${id}`);
+      }),
+    },
+
+    {
+      method: 'POST',
+      path: '/admin/withdrawals/:id/handled',
+      handler: guard((ctx) => {
+        const w = getWithdrawal(db, intParam(ctx.params.id!));
+        if (!w) throw new HttpError(404, 'Odstoupení nenalezeno.');
+        const changed = markWithdrawalHandled(db, w.id, ctx.admin.id);
+        return redirect(`/admin/orders/${w.orderId}${changed ? '?zprava=vyrizeno' : ''}`);
+      }),
+    },
+
+    // -- Seller details ----------------------------------------------------------
+    {
+      method: 'GET',
+      path: '/admin/settings',
+      handler: guard((ctx) => htmlReply(sellerPage(sellerFormValues(getSeller(db)), [], message(ctx), ctx.chrome))),
+    },
+    {
+      method: 'POST',
+      path: '/admin/settings',
+      handler: guard(async (ctx) => {
+        const form = await ctx.body();
+        const values: SellerForm = {
+          name: formString(form, 'name'),
+          ico: formString(form, 'ico'),
+          vatPayer: formString(form, 'vat_payer'),
+          dic: formString(form, 'dic'),
+          address: formString(form, 'address'),
+          register: formString(form, 'register'),
+          phone: formString(form, 'phone'),
+          returnAddress: formString(form, 'return_address'),
+          deliveryDays: formString(form, 'delivery_days'),
+        };
+        const { seller, errors } = parseSellerForm(values);
+        if (errors.length) return htmlReply(sellerPage(values, errors, null, ctx.chrome), 422);
+        saveSeller(db, seller);
+        return redirect('/admin/settings?zprava=ulozeno');
       }),
     },
 

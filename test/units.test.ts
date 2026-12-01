@@ -6,6 +6,9 @@ import { escapeHtml, html, paragraphs } from '../src/http/html.ts';
 import { encodeHeader } from '../src/mail/mailer.ts';
 import { orderNumber } from '../src/orders.ts';
 import { parseBasket, serializeBasket } from '../src/shop/basket.ts';
+import { loadConfig } from '../src/config.ts';
+import { docAsText, termsDoc } from '../src/legal.ts';
+import { EMPTY_SELLER, missingSellerFacts, parseSellerForm, sellerFormValues, validIco } from '../src/seller.ts';
 import { validateCustomer } from '../src/shop/routes.ts';
 import { TINY_PNG } from './helpers.ts';
 
@@ -99,5 +102,33 @@ describe('misc', () => {
     assert.equal(detectImageType(TINY_PNG), 'image/png');
     assert.equal(detectImageType(Uint8Array.from([0xff, 0xd8, 0xff, 0xe0, 0])), 'image/jpeg');
     assert.equal(detectImageType(new TextEncoder().encode('<svg onload=alert(1)>')), null);
+  });
+});
+
+describe('seller and legal texts', () => {
+  it('checks the IČO check digit', () => {
+    assert.equal(validIco('00006947'), true); // remainder 4 → 7
+    assert.equal(validIco('12345679'), true); // remainder 2 → 9
+    assert.equal(validIco('12345678'), false);
+    assert.equal(validIco('1234567'), false);
+  });
+
+  it('reads the seller form', () => {
+    const form = { ...sellerFormValues(EMPTY_SELLER), name: ' Eva ', ico: '1234 5679', vatPayer: '1', dic: 'cz12345678' };
+    const { seller, errors } = parseSellerForm(form);
+    assert.deepEqual(errors, []);
+    assert.equal(seller.name, 'Eva');
+    assert.equal(seller.ico, '12345679');
+    assert.equal(seller.dic, 'CZ12345678');
+    assert.deepEqual(missingSellerFacts(seller), ['sídlo']);
+    assert.match(parseSellerForm({ ...form, dic: 'CZ12' }).errors.join(), /DIČ má tvar/);
+  });
+
+  it('writes the terms as plain text with short lines', () => {
+    const config = loadConfig({});
+    const text = docAsText(termsDoc({ ...EMPTY_SELLER, name: 'Eva Ptáčková', ico: '12345679', address: 'Lipová 7' }, config));
+    assert.match(text, /^OBCHODNÍ PODMÍNKY\n=+\n/);
+    assert.match(text, /\n5\. Odstoupení od smlouvy\n-+\n/);
+    for (const line of text.split('\n')) assert.ok(line.length <= 76 || !line.includes(' '), line);
   });
 });

@@ -8,7 +8,9 @@ import {
 import { formatCzk, formatDateTime, itemLabel, sizeLabel } from '../format.ts';
 import { html, type SafeHtml } from '../http/html.ts';
 import { ORDER_STATUSES, STATUS_LABELS, type Order, type OrderItem, type OrderStatus } from '../orders.ts';
+import type { SellerForm } from '../seller.ts';
 import { adminLayout, errorList, notice, type AdminChrome } from '../views/layout.ts';
+import type { Withdrawal } from '../withdrawals.ts';
 import { MIN_PASSWORD_LENGTH } from './auth.ts';
 
 const csrfField = (chrome: AdminChrome) => html`<input type="hidden" name="_csrf" value="${chrome.csrf}">`;
@@ -77,6 +79,7 @@ export function ordersPage(
   orders: Order[],
   counts: Record<OrderStatus, number>,
   current: OrderStatus | null,
+  withdrawals: Withdrawal[],
   chrome: AdminChrome,
 ): SafeHtml {
   const tab = (status: OrderStatus | null, label: string, count: number | null) =>
@@ -88,6 +91,16 @@ export function ordersPage(
     { ...chrome, active: 'orders' },
     html`
       <h1>Objednávky</h1>
+      ${
+        withdrawals.length
+          ? html`<div class="notice notice-error" role="status">
+              <p><strong>Odstoupení od smlouvy k vyřízení: ${withdrawals.length}</strong></p>
+              <ul>${withdrawals.map(
+                (w) => html`<li><a href="/admin/orders/${w.orderId}">${w.orderNumber}</a> — ${w.name}, ${formatDateTime(w.createdAt)}</li>`,
+              )}</ul>
+            </div>`
+          : ''
+      }
       <nav class="tabs">
         ${ORDER_STATUSES.map((s) => tab(s, STATUS_LABELS[s], counts[s]))}
         ${tab(null, 'Všechny', null)}
@@ -116,7 +129,39 @@ export function ordersPage(
   );
 }
 
-export function orderDetailPage(order: Order, items: OrderItem[], message: string | null, chrome: AdminChrome): SafeHtml {
+function withdrawalsSection(withdrawals: Withdrawal[], chrome: AdminChrome): SafeHtml {
+  if (withdrawals.length === 0) return html``;
+  return html`
+    <section class="withdrawals">
+      <h2>Odstoupení od smlouvy</h2>
+      ${withdrawals.map(
+        (w) => html`
+        <div class="notice ${w.handledAt ? 'notice-ok' : 'notice-error'}">
+          <p><strong>Přijato ${formatDateTime(w.createdAt)}</strong> od ${w.name} (${w.email}).
+            Vrací: ${w.itemsNote || 'celou objednávku'}.</p>
+          ${
+            w.handledAt
+              ? html`<p>Vyřízeno ${formatDateTime(w.handledAt)}${w.handledBy ? ` (${w.handledBy})` : ''}.</p>`
+              : html`
+            <p>Zákazník pošle zboží zpět. Peníze vraťte do 14 dnů od odstoupení, ale až po vrácení zboží
+              (nebo dokladu o odeslání). Vrací se i doprava. Platební brána zde peníze sama nevrací.</p>
+            <form method="post" action="/admin/withdrawals/${w.id}/handled">
+              ${csrfField(chrome)}
+              <button class="button small">Peníze jsou vrácené — vyřízeno</button>
+            </form>`
+          }
+        </div>`,
+      )}
+    </section>`;
+}
+
+export function orderDetailPage(
+  order: Order,
+  items: OrderItem[],
+  withdrawals: Withdrawal[],
+  message: string | null,
+  chrome: AdminChrome,
+): SafeHtml {
   const c = order.customer;
   return adminLayout(
     `Objednávka ${order.number}`,
@@ -126,6 +171,7 @@ export function orderDetailPage(order: Order, items: OrderItem[], message: strin
       <h1>Objednávka ${order.number} ${statusBadge(order.status)}</h1>
       ${notice('ok', message)}
       ${order.attention ? html`<div class="notice notice-error"><strong>Pozor:</strong> ${order.attention}</div>` : ''}
+      ${withdrawalsSection(withdrawals, chrome)}
       ${
         order.status === 'paid'
           ? html`
@@ -162,6 +208,7 @@ export function orderDetailPage(order: Order, items: OrderItem[], message: strin
             ${order.paidAt ? html`<dt>Zaplaceno</dt><dd>${formatDateTime(order.paidAt)}</dd>` : ''}
             ${order.shippedAt ? html`<dt>Odesláno</dt><dd>${formatDateTime(order.shippedAt)}${order.shippedBy ? ` (${order.shippedBy})` : ''}</dd>` : ''}
             ${order.cancelledAt ? html`<dt>Zrušeno</dt><dd>${formatDateTime(order.cancelledAt)} — ${order.cancelReason ?? ''}</dd>` : ''}
+            ${order.termsVersion ? html`<dt>Obchodní podmínky</dt><dd>verze ${order.termsVersion}</dd>` : ''}
             <dt>Platba</dt><dd>${order.paymentProvider}${order.paymentProvider === 'fake' ? ' (testovací)' : ''} · <code>${order.paymentId ?? '—'}</code></dd>
           </dl>
         </section>
@@ -329,6 +376,54 @@ export function productFormPage(
 
 // ---------------------------------------------------------------------------
 // Account and backup
+
+// ---------------------------------------------------------------------------
+// Seller details
+
+export function sellerPage(values: SellerForm, errors: string[], message: string | null, chrome: AdminChrome): SafeHtml {
+  return adminLayout(
+    'Údaje obchodu',
+    { ...chrome, active: 'settings' },
+    html`
+      <h1>Údaje obchodu</h1>
+      ${notice('ok', message)}
+      <p>Zákon chce, aby e-shop ukázal, kdo prodává. Tyto údaje jsou v patičce webu, v
+        <a href="/obchodni-podminky" target="_blank" rel="noopener">obchodních podmínkách</a>, v
+        <a href="/ochrana-osobnich-udaju" target="_blank" rel="noopener">zásadách ochrany osobních údajů</a> a v e-mailech zákazníkům.</p>
+      ${errorList(errors)}
+      <form method="post" action="/admin/settings" class="form narrow">
+        ${csrfField(chrome)}
+        <label>Jméno a příjmení podnikatele, nebo název firmy
+          <input name="name" value="${values.name}" maxlength="120" placeholder="Jana Nováková">
+        </label>
+        <label>IČO
+          <input name="ico" value="${values.ico}" inputmode="numeric" maxlength="10" size="10">
+        </label>
+        <label class="check"><input type="checkbox" name="vat_payer" value="1" ${values.vatPayer === '1' ? 'checked' : ''}> Jsme plátci DPH</label>
+        <label>DIČ <small class="muted">— jen pro plátce DPH, například CZ12345678</small>
+          <input name="dic" value="${values.dic}" maxlength="14" size="14">
+        </label>
+        <label>Sídlo nebo místo podnikání <small class="muted">— každý řádek adresy na nový řádek</small>
+          <textarea name="address" rows="3" maxlength="300">${values.address}</textarea>
+        </label>
+        <label>Zápis v rejstříku <small class="muted">— nepovinné, například „Zapsán v živnostenském rejstříku.“</small>
+          <input name="register" value="${values.register}" maxlength="200">
+        </label>
+        <label>Telefon <small class="muted">— nepovinné</small>
+          <input name="phone" value="${values.phone}" maxlength="40" autocomplete="tel">
+        </label>
+        <label>Adresa pro vrácení zboží <small class="muted">— jen když je jiná než sídlo</small>
+          <textarea name="return_address" rows="3" maxlength="300">${values.returnAddress}</textarea>
+        </label>
+        <label>Dodací lhůta <small class="muted">— pracovní dny od zaplacení do odeslání</small>
+          <input name="delivery_days" type="number" min="1" max="30" value="${values.deliveryDays}" required>
+        </label>
+        <button class="button">Uložit</button>
+      </form>
+      <p class="muted">Texty obchodních podmínek a zásad jsou v programu (soubor <code>src/legal.ts</code>).
+        Před spuštěním naostro je musí zkontrolovat právník.</p>`,
+  );
+}
 
 export function accountPage(message: string | null, errors: string[], chrome: AdminChrome): SafeHtml {
   return adminLayout(

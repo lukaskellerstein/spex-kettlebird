@@ -9,6 +9,8 @@ export type Email = {
   text: string;
   /** Short word for the file name, for example "confirmation". */
   tag: string;
+  /** Plain text files that go with the email, for example the terms. */
+  attachments?: { filename: string; text: string }[];
 };
 
 /**
@@ -44,10 +46,7 @@ export class OutboxMailer implements Mailer {
       `Date: ${date.toUTCString().replace('GMT', '+0000')}`,
       `Message-ID: <${crypto.randomUUID()}@${domain}>`,
       'MIME-Version: 1.0',
-      'Content-Type: text/plain; charset=utf-8',
-      'Content-Transfer-Encoding: 8bit',
-      '',
-      email.text.replace(/\r?\n/g, '\r\n'),
+      ...body(email),
     ].join('\r\n');
 
     const stamp = date.toISOString().replace(/[:.]/g, '-');
@@ -57,6 +56,30 @@ export class OutboxMailer implements Mailer {
     await fs.writeFile(tmp, message, 'utf8');
     await fs.rename(tmp, path.join(this.#dir, name));
   }
+}
+
+const crlf = (text: string) => text.replace(/\r?\n/g, '\r\n');
+
+/** Content headers and body. With attachments, a multipart/mixed message (RFC 2046). */
+function body(email: Email): string[] {
+  const textPart = ['Content-Type: text/plain; charset=utf-8', 'Content-Transfer-Encoding: 8bit', '', crlf(email.text)];
+  if (!email.attachments?.length) return textPart;
+  const boundary = `kb-${crypto.randomBytes(12).toString('hex')}`;
+  const lines = [`Content-Type: multipart/mixed; boundary="${boundary}"`, '', `--${boundary}`, ...textPart];
+  for (const a of email.attachments) {
+    if (!/^[\w.-]+$/.test(a.filename)) throw new Error(`Attachment name must be plain ASCII: ${a.filename}`);
+    const base64 = Buffer.from(crlf(a.text), 'utf8').toString('base64');
+    lines.push(
+      `--${boundary}`,
+      `Content-Type: text/plain; charset=utf-8; name="${a.filename}"`,
+      `Content-Disposition: attachment; filename="${a.filename}"`,
+      'Content-Transfer-Encoding: base64',
+      '',
+      ...(base64.match(/.{1,76}/g) ?? []),
+    );
+  }
+  lines.push(`--${boundary}--`, '');
+  return lines;
 }
 
 /**

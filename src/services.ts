@@ -1,9 +1,16 @@
 import type { Config } from './config.ts';
 import type { Db } from './db.ts';
 import type { Mailer } from './mail/mailer.ts';
-import { newOrderForShopEmail, orderConfirmationEmail, orderShippedEmail } from './mail/templates.ts';
+import {
+  newOrderForShopEmail,
+  orderConfirmationEmail,
+  orderShippedEmail,
+  withdrawalForShopEmail,
+  withdrawalReceivedEmail,
+} from './mail/templates.ts';
 import {
   cancelOrder,
+  forgetUnpaidOrdersBefore,
   getOrder,
   getOrderItems,
   markPaid,
@@ -12,6 +19,8 @@ import {
   type Order,
 } from './orders.ts';
 import type { PaymentProvider } from './payments/provider.ts';
+import { getSeller } from './seller.ts';
+import type { Withdrawal } from './withdrawals.ts';
 
 export type Services = {
   db: Db;
@@ -102,13 +111,27 @@ export async function expireUnpaidOrders(s: Services, now = new Date()): Promise
 async function sendPaidEmails(s: Services, orderId: number): Promise<void> {
   const order = getOrder(s.db, orderId)!;
   const items = getOrderItems(s.db, orderId);
-  await sendSafely(s, orderConfirmationEmail(order, items, s.config));
+  await sendSafely(s, orderConfirmationEmail(order, items, s.config, getSeller(s.db)));
   await sendSafely(s, newOrderForShopEmail(order, items, s.config));
 }
 
 export async function sendShippedEmail(s: Services, orderId: number): Promise<void> {
   const order = getOrder(s.db, orderId)!;
-  await sendSafely(s, orderShippedEmail(order, getOrderItems(s.db, orderId), s.config));
+  await sendSafely(s, orderShippedEmail(order, getOrderItems(s.db, orderId), s.config, getSeller(s.db)));
+}
+
+/** The receipt to the customer at once, and a note to the owners. */
+export async function sendWithdrawalEmails(s: Services, w: Withdrawal): Promise<void> {
+  const order = getOrder(s.db, w.orderId)!;
+  await sendSafely(s, withdrawalReceivedEmail(w, order, s.config, getSeller(s.db)));
+  await sendSafely(s, withdrawalForShopEmail(w, order, s.config));
+}
+
+/** Unpaid orders made no contract. Their personal data goes after 1 year (see the privacy page). */
+export const FORGET_UNPAID_AFTER_DAYS = 365;
+
+export function forgetOldUnpaidOrders(s: Services, now = new Date()): number {
+  return forgetUnpaidOrdersBefore(s.db, new Date(now.getTime() - FORGET_UNPAID_AFTER_DAYS * 24 * 3600_000).toISOString());
 }
 
 /** An email that fails must not undo a payment. It is logged, and the order stays correct. */

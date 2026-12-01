@@ -2,12 +2,13 @@ import assert from 'node:assert/strict';
 import { after, before, describe, it } from 'node:test';
 import { getProduct, listProducts, type ProductWithVariants } from '../src/catalog.ts';
 import { cancelOrder, getOrder, getOrderByToken } from '../src/orders.ts';
-import { expireUnpaidOrders, syncPayment } from '../src/services.ts';
+import { TERMS_VERSION } from '../src/legal.ts';
+import { expireUnpaidOrders, FORGET_UNPAID_AFTER_DAYS, forgetOldUnpaidOrders, syncPayment } from '../src/services.ts';
 import { Client, csrfFrom, startTestApp, TINY_PNG, type TestApp } from './helpers.ts';
 
 const PASSWORD_1 = 'zeleny-caj-123';
 const PASSWORD_2 = 'cerny-caj-456';
-const CUSTOMER = { name: 'Jana Nováková', email: 'jana@example.cz', street: 'Dlouhá 12', city: 'Praha', postal_code: '110 00' };
+const CUSTOMER = { name: 'Jana Nováková', email: 'jana@example.cz', street: 'Dlouhá 12', city: 'Praha', postal_code: '110 00', terms: '1' };
 
 let t: TestApp;
 let admin: Client;
@@ -639,5 +640,172 @@ describe('back office: editing and backup', () => {
     const res = await admin.get('/admin/orders');
     assert.equal(res.status, 303);
     assert.match(res.location!, /^\/admin\/login/);
+  });
+});
+
+describe('legal pages, seller details and withdrawal', () => {
+  const SELLER = {
+    name: 'Eva Ptáčková',
+    ico: '1234 5679',
+    dic: '',
+    address: 'Lipová 7\n602 00 Brno',
+    register: 'Zapsána v živnostenském rejstříku.',
+    phone: '+420 600 123 456',
+    return_address: '',
+    delivery_days: '3',
+  };
+  let cup: ProductWithVariants;
+  let paid: { shopper: Client; token: string; number: string };
+
+  const settingsPost = async (fields: Record<string, string>) => {
+    const page = await admin.get('/admin/settings');
+    return admin.post('/admin/settings', { _csrf: csrfFrom(page.text), ...fields });
+  };
+  const attachmentOf = (eml: string) => {
+    const m = /filename="([^"]+)"\r\nContent-Transfer-Encoding: base64\r\n\r\n([A-Za-z0-9+/=\r\n]+?)\r\n--/.exec(eml);
+    return m ? { name: m[1]!, text: Buffer.from(m[2]!.replace(/\r\n/g, ''), 'base64').toString('utf8') } : null;
+  };
+
+  it('warns the owners until the seller details are filled', async () => {
+    admin = t.client();
+    assert.equal((await login(admin, 'eva@kettlebird.example', 'novy-oolong-789')).status, 303);
+    assert.match((await admin.get('/admin/orders')).text, /Obchod ještě nesmí prodávat naostro/);
+    assert.match((await t.client().get('/')).text, /\[chybí IČO – doplňte v administraci\]/);
+
+    const bad = await settingsPost({ ...SELLER, ico: '12345678', vat_payer: '1' });
+    assert.equal(bad.status, 422);
+    assert.match(bad.text, /poslední je kontrolní/);
+    assert.match(bad.text, /Plátce DPH musí uvést DIČ/);
+
+    const ok = await settingsPost(SELLER);
+    assert.equal(ok.status, 303);
+    const page = await admin.get(ok.location!);
+    assert.match(page.text, /Uloženo/);
+    assert.doesNotMatch(page.text, /nesmí prodávat naostro/);
+    assert.match(page.text, /value="12345679"/);
+  });
+
+  it('shows the seller and the legal links on every store page', async () => {
+    const home = await t.client().get('/');
+    assert.match(home.text, /Prodávající: Eva Ptáčková, IČO 12345679, sídlo Lipová 7, 602 00 Brno/);
+    for (const href of ['/obchodni-podminky', '/ochrana-osobnich-udaju', '/odstoupeni']) {
+      assert.ok(home.text.includes(`href="${href}"`), href);
+      assert.equal((await t.client().get(href)).status, 200, href);
+    }
+    const terms = await t.client().get('/obchodni-podminky');
+    assert.match(terms.text, /Prodávající není plátcem DPH/);
+    assert.match(terms.text, /do 3 pracovních dnů/);
+    assert.match(terms.text, /Vzorový formulář pro odstoupení od smlouvy/);
+    assert.ok(terms.text.includes(`<a href="${t.config.baseUrl}/odstoupeni">`), 'the withdrawal address is a link');
+    const privacy = await t.client().get('/ochrana-osobnich-udaju');
+    assert.match(privacy.text, /kb_basket/);
+    assert.match(privacy.text, /do 1 roku/);
+  });
+
+  it('takes no order without consent to the terms', async () => {
+    assert.equal(
+      (await createProduct('cup', { name: 'Šálek Hagi', visible: '1', price_single: '250', stock_single: '10' })).status,
+      303,
+    );
+    cup = product('Šálek Hagi');
+    const { res } = await checkout([[variantId(cup, null), 1]], { ...CUSTOMER, terms: '' });
+    assert.equal(res.status, 422);
+    assert.match(res.text, /souhlasíte s obchodními podmínkami/);
+    assert.match(res.text, /Objednat s povinností platby/);
+    assert.equal(stockOf(cup, null), 10);
+  });
+
+  it('records the terms version and sends the terms with the confirmation', async () => {
+    const before = t.emails().length;
+    const { shopper, res } = await checkout([[variantId(cup, null), 2]]);
+    const page = await payAt(shopper, res.location!, 'pay');
+    const token = /\/objednavka\/([\w-]+)/.exec(page.url)![1]!;
+    const order = getOrderByToken(t.app.services.db, token)!;
+    assert.equal(order.status, 'paid');
+    assert.equal(order.termsVersion, TERMS_VERSION);
+    assert.ok(page.text.includes(`href="/odstoupeni?t=${token}"`));
+    paid = { shopper, token, number: order.number };
+
+    const confirmation = t.emails().slice(before).find((e) => e.text.includes(`To: ${CUSTOMER.email}`))!;
+    assert.ok(confirmation.text.includes(`/odstoupeni?t=${token}`));
+    assert.match(confirmation.text, /Prodávající: Eva Ptáčková, IČO 12345679/);
+    const attachment = attachmentOf(confirmation.text);
+    assert.equal(attachment?.name, `obchodni-podminky-${TERMS_VERSION}.txt`);
+    assert.match(attachment!.text, /^OBCHODNÍ PODMÍNKY/);
+    assert.match(attachment!.text, /Eva Ptáčková/);
+  });
+
+  it('refuses a withdrawal when the email does not match the order', async () => {
+    const before = t.emails().length;
+    const res = await t.client().post('/odstoupeni', { order_number: paid.number, name: 'Cizí Člověk', email: 'cizi@example.cz' });
+    assert.equal(res.status, 422);
+    assert.match(res.text, /s tímto číslem a e-mailem jsme nenašli/);
+    const unknown = await t.client().post('/odstoupeni', { order_number: 'KB-99999', name: 'Cizí Člověk', email: 'cizi@example.cz' });
+    assert.equal(unknown.status, 422);
+    assert.equal(unknown.text.match(/jsme nenašli[^<]*/)![0], res.text.match(/jsme nenašli[^<]*/)![0], 'same answer: no hint');
+    assert.equal(t.emails().length, before, 'no email to a stranger');
+  });
+
+  it('refuses a withdrawal from an order that is not paid', async () => {
+    const { shopper, res } = await checkout([[variantId(cup, null), 1]]);
+    assert.equal(res.status, 303);
+    const pending = getOrderByToken(t.app.services.db, shopper.cookies.get('kb_order')!)!;
+    const r = await t.client().post('/odstoupeni', { order_number: pending.number, name: CUSTOMER.name, email: CUSTOMER.email });
+    assert.equal(r.status, 422);
+    assert.match(r.text, /ještě není zaplacená/);
+  });
+
+  it('withdraws in two steps, confirms by email at once, and shows it to the owners', async () => {
+    const form = await paid.shopper.get(`/odstoupeni?t=${paid.token}`);
+    assert.ok(form.text.includes(`name="order_number" value="${paid.number}"`));
+    assert.match(form.text, /name="email" type="email" value="jana@example.cz"/);
+
+    const step1 = await paid.shopper.post('/odstoupeni', {
+      order_number: paid.number.toLowerCase(),
+      name: CUSTOMER.name,
+      email: 'JANA@example.cz',
+      items_note: '1× Šálek Hagi',
+    });
+    assert.equal(step1.status, 200);
+    assert.match(step1.text, /Potvrdit odstoupení od smlouvy/);
+    const formId = /name="form_id" value="([^"]+)"/.exec(step1.text)![1]!;
+
+    const before = t.emails().length;
+    const body = { order_number: paid.number, name: CUSTOMER.name, email: 'JANA@example.cz', items_note: '1× Šálek Hagi', form_id: formId };
+    const done = await paid.shopper.post('/odstoupeni/potvrdit', body);
+    assert.equal(done.status, 200);
+    assert.match(done.text, /Odstoupení jsme přijali/);
+    const sent = t.emails().slice(before);
+    assert.equal(sent.length, 2);
+    const receipt = sent.find((e) => e.text.includes(`To: ${CUSTOMER.email}`))!;
+    assert.match(receipt.text, /Vracené zboží: 1× Šálek Hagi/);
+    assert.match(receipt.text, /Lipová 7, 602 00 Brno/);
+    assert.ok(sent.some((e) => e.text.includes(`To: ${t.config.shopEmail}`)));
+
+    const again = await paid.shopper.post('/odstoupeni/potvrdit', body);
+    assert.equal(again.status, 200);
+    assert.equal(t.emails().length, before + 2, 'a second submit sends nothing new');
+
+    const orders = await admin.get('/admin/orders');
+    assert.match(orders.text, /Odstoupení od smlouvy k vyřízení: 1/);
+    const id = getOrderByToken(t.app.services.db, paid.token)!.id;
+    const detail = await admin.get(`/admin/orders/${id}`);
+    assert.match(detail.text, /Vrací: 1× Šálek Hagi/);
+    assert.ok(detail.text.includes(`verze ${TERMS_VERSION}`));
+    const action = /action="(\/admin\/withdrawals\/\d+\/handled)"/.exec(detail.text)![1]!;
+    const handled = await admin.post(action, { _csrf: csrfFrom(detail.text) });
+    assert.equal(handled.status, 303);
+    assert.match((await admin.get(handled.location!)).text, /Vyřízeno .*\(Eva\)/);
+    assert.doesNotMatch((await admin.get('/admin/orders')).text, /k vyřízení/);
+  });
+
+  it('clears personal data of unpaid orders after a year, and keeps paid ones', async () => {
+    const { shopper, res } = await checkout([[variantId(cup, null), 1]], { ...CUSTOMER, email: 'zapomen@example.cz' });
+    await payAt(shopper, res.location!, 'fail');
+    const later = new Date(Date.now() + (FORGET_UNPAID_AFTER_DAYS + 1) * 24 * 3600_000);
+    assert.ok(forgetOldUnpaidOrders(t.app.services, later) >= 1);
+    const db = t.app.services.db;
+    assert.equal((db.prepare(`SELECT count(*) AS n FROM orders WHERE email = 'zapomen@example.cz'`).get() as { n: number }).n, 0);
+    assert.equal(getOrderByToken(db, paid.token)!.customer.email, CUSTOMER.email);
   });
 });

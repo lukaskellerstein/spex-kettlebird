@@ -204,7 +204,15 @@ export function basketPage(
   return shopLayout('Košík', chrome, body);
 }
 
-export type CheckoutValues = { name: string; email: string; street: string; city: string; postalCode: string };
+export type CheckoutValues = {
+  name: string;
+  email: string;
+  street: string;
+  city: string;
+  postalCode: string;
+  /** The customer ticked "I agree with the terms". */
+  terms?: boolean;
+};
 
 export function checkoutPage(
   view: BasketView,
@@ -242,7 +250,13 @@ export function checkoutPage(
           </label>
         </div>
         <p class="muted">Země: Česká republika. Jinam zatím neposíláme.</p>
-        <button class="button big">Objednat a zaplatit ${formatCzk(view.itemsTotal + shipping)}</button>
+        <label class="check">
+          <input type="checkbox" name="terms" value="1" required ${values.terms ? 'checked' : ''}>
+          Přečetl(a) jsem si <a href="/obchodni-podminky" target="_blank" rel="noopener">obchodní podmínky</a> včetně poučení o odstoupení od smlouvy a souhlasím s nimi.
+        </label>
+        <p class="muted">S Vašimi údaji zacházíme podle <a href="/ochrana-osobnich-udaju" target="_blank" rel="noopener">zásad ochrany osobních údajů</a>.</p>
+        <p class="big-price">K zaplacení ${formatCzk(view.itemsTotal + shipping)}</p>
+        <button class="button big">Objednat s povinností platby</button>
         <p class="muted">Potom Vás přesměrujeme na platební bránu. Účet si zakládat nemusíte.</p>
       </form>
       <aside class="summary">
@@ -312,6 +326,12 @@ export function orderPage(order: Order, items: OrderItem[], chrome: ShopChrome):
         <p class="muted">Objednáno ${formatDateTime(order.createdAt)}</p>
       </aside>
     </div>
+    ${
+      order.status === 'paid' || order.status === 'shipped'
+        ? html`<p class="muted">Od smlouvy můžete odstoupit bez udání důvodu do 14 dnů od převzetí zboží.
+            <a href="/odstoupeni?t=${order.publicToken}">Odstoupit od smlouvy zde</a></p>`
+        : ''
+    }
     <p><a href="/">Zpět do obchodu</a></p>`;
   return shopLayout(`Objednávka ${order.number}`, chrome, body);
 }

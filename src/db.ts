@@ -110,6 +110,32 @@ const MIGRATIONS: string[] = [
     updated_at  TEXT NOT NULL
   );
   `,
+  `
+  -- Small store-wide values, for example the seller details (key 'seller', JSON).
+  CREATE TABLE settings (
+    key   TEXT PRIMARY KEY,
+    value TEXT NOT NULL
+  );
+
+  -- The version of the terms (obchodní podmínky) that the customer accepted at checkout.
+  ALTER TABLE orders ADD COLUMN terms_version TEXT;
+
+  -- A customer withdraws from the contract (odstoupení od smlouvy) through the online form.
+  CREATE TABLE withdrawals (
+    id          INTEGER PRIMARY KEY,
+    -- Random id of the confirm form. A second submit of the same form finds this row.
+    form_id     TEXT UNIQUE,
+    order_id    INTEGER NOT NULL REFERENCES orders(id),
+    name        TEXT NOT NULL,
+    email       TEXT NOT NULL,
+    items_note  TEXT NOT NULL DEFAULT '',
+    created_at  TEXT NOT NULL,
+    handled_at  TEXT,
+    handled_by  INTEGER REFERENCES admins(id)
+  );
+  CREATE INDEX withdrawals_by_order ON withdrawals(order_id);
+  CREATE INDEX withdrawals_open ON withdrawals(handled_at, created_at);
+  `,
 ];
 
 export function openDb(file: string): Db {

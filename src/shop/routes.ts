@@ -10,7 +10,10 @@ import {
   placeOrder,
   type Order,
 } from '../orders.ts';
-import { closeUnpaidOrder, startPayment, syncPayment, type Services } from '../services.ts';
+import { privacyDoc, termsDoc, TERMS_VERSION } from '../legal.ts';
+import { getSeller } from '../seller.ts';
+import { closeUnpaidOrder, sendWithdrawalEmails, startPayment, syncPayment, type Services } from '../services.ts';
+import { createWithdrawal } from '../withdrawals.ts';
 import type { ShopChrome } from '../views/layout.ts';
 import {
   BASKET_COOKIE,
@@ -23,6 +26,13 @@ import {
   type Basket,
   type BasketView,
 } from './basket.ts';
+import {
+  legalPage,
+  withdrawalConfirmPage,
+  withdrawalDonePage,
+  withdrawalFormPage,
+  type WithdrawalValues,
+} from './legal-views.ts';
 import { basketPage, checkoutPage, homePage, orderPage, productPage, type CheckoutValues } from './views.ts';
 
 const BASKET_MAX_AGE = 30 * 24 * 3600;
@@ -34,6 +44,10 @@ type BasketState = { basket: Basket; unpaid: Order | null };
 const isPlaced = (order: Order) => order.status === 'paid' || order.status === 'shipped';
 
 const newCheckoutId = () => crypto.randomBytes(16).toString('base64url');
+const FORM_ID = /^[\w-]{16,64}$/;
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+export const TERMS_NOT_ACCEPTED = 'Před objednáním prosím potvrďte, že souhlasíte s obchodními podmínkami.';
 
 const MESSAGES: Record<string, string> = {
   pridano: 'Zboží je v košíku.',
@@ -45,7 +59,7 @@ export function validateCustomer(values: CheckoutValues): { errors: string[]; po
   const errors: string[] = [];
   if (values.name.length < 2) errors.push('Vyplňte prosím jméno a příjmení.');
   if (values.name.length > 100) errors.push('Jméno je příliš dlouhé.');
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(values.email) || values.email.length > 254) {
+  if (!EMAIL.test(values.email) || values.email.length > 254) {
     errors.push('Zadejte prosím platný e-mail.');
   }
   if (!values.street || values.street.length > 120) errors.push('Vyplňte prosím ulici a číslo domu.');
@@ -103,8 +117,46 @@ export function shopRoutes(s: Services): Route[] {
     shopName: s.config.shopName,
     shopEmail: s.config.shopEmail,
     shippingPrice: s.config.shippingPrice,
+    seller: getSeller(s.db),
     basketCount: basketCount(basket),
   });
+
+  const withdrawalValues = (form: FormData): WithdrawalValues => ({
+    orderNumber: formString(form, 'order_number'),
+    name: formString(form, 'name'),
+    email: formString(form, 'email'),
+    itemsNote: formString(form, 'items_note').slice(0, 1000),
+  });
+
+  /**
+   * Finds the paid order that a withdrawal is about. The number and the email
+   * must both match, so the form sends nothing to a stranger's address, and
+   * it does not tell which order numbers exist.
+   */
+  const findWithdrawalOrder = (v: WithdrawalValues): { order: Order } | { errors: string[] } => {
+    const errors: string[] = [];
+    const number = /^(?:KB-?)?0*(\d{1,9})$/i.exec(v.orderNumber.replace(/\s/g, ''));
+    if (!number) errors.push('Číslo objednávky má tvar KB-00042. Najdete ho v potvrzovacím e-mailu.');
+    if (v.name.length < 2 || v.name.length > 100) errors.push('Vyplňte prosím jméno a příjmení.');
+    if (!EMAIL.test(v.email) || v.email.length > 254) errors.push('Zadejte prosím platný e-mail.');
+    if (errors.length) return { errors };
+    const order = getOrder(s.db, Number(number![1]));
+    if (!order || order.customer.email.toLowerCase() !== v.email.toLowerCase()) {
+      return {
+        errors: [
+          'Objednávku s tímto číslem a e-mailem jsme nenašli. Zadejte e-mail, na který přišlo potvrzení objednávky. ' +
+            `Když to nepůjde, napište nám na ${s.config.shopEmail}. Odstoupení platí i e-mailem.`,
+        ],
+      };
+    }
+    if (order.status === 'pending_payment') {
+      return { errors: [`Objednávka ${order.number} ještě není zaplacená, takže smlouva nevznikla. Když ji nezaplatíte, sama se zruší.`] };
+    }
+    if (order.status === 'cancelled') {
+      return { errors: [`Objednávka ${order.number} je zrušená. Smlouva nevznikla a peníze jsme nepřijali.`] };
+    }
+    return { order };
+  };
 
   const intParam = (value: string): number => {
     if (!/^\d{1,9}$/.test(value)) throw new HttpError(404, 'Stránka nenalezena.');
@@ -198,7 +250,7 @@ export function shopRoutes(s: Services): Route[] {
         const state = basketOf(ctx);
         const view = viewOf(state);
         if (view.lines.length === 0 || view.hasProblems) return redirect('/kosik');
-        const empty = { name: '', email: '', street: '', city: '', postalCode: '' };
+        const empty = { name: '', email: '', street: '', city: '', postalCode: '', terms: false };
         return htmlReply(
           checkoutPage(view, s.config.shippingPrice, empty, [], chrome(state.basket), newCheckoutId(), state.unpaid),
         );
@@ -234,6 +286,7 @@ export function shopRoutes(s: Services): Route[] {
           street: formString(form, 'street'),
           city: formString(form, 'city'),
           postalCode: formString(form, 'postal_code'),
+          terms: formString(form, 'terms') === '1',
         };
         const rawTotal = formString(form, 'expected_total');
         const expectedTotal = /^\d{1,10}$/.test(rawTotal) ? Number(rawTotal) : null;
@@ -251,6 +304,7 @@ export function shopRoutes(s: Services): Route[] {
             ),
             422,
           );
+        if (!values.terms) errors.push(TERMS_NOT_ACCEPTED);
         if (errors.length) return showForm(errors);
 
         // An earlier order from this browser still waits for payment. Close it first:
@@ -278,6 +332,7 @@ export function shopRoutes(s: Services): Route[] {
           paymentProvider: s.payments.name,
           checkoutId,
           expectedTotal,
+          termsVersion: TERMS_VERSION,
         });
         if (!result.ok) return showForm(result.problems);
         if (result.duplicate) return goToOrder(result.order);
@@ -326,6 +381,76 @@ export function shopRoutes(s: Services): Route[] {
           saveBasket(ctx, basket);
         }
         return redirect(`/objednavka/${order.publicToken}`);
+      },
+    },
+    // -- Legal pages and the withdrawal form --------------------------------------
+    {
+      method: 'GET',
+      path: '/obchodni-podminky',
+      handler: (ctx) => {
+        const c = chrome(basketOf(ctx).basket);
+        return htmlReply(legalPage(termsDoc(c.seller, s.config), c));
+      },
+    },
+    {
+      method: 'GET',
+      path: '/ochrana-osobnich-udaju',
+      handler: (ctx) => {
+        const c = chrome(basketOf(ctx).basket);
+        return htmlReply(legalPage(privacyDoc(c.seller, s.config), c));
+      },
+    },
+    {
+      // "Odstoupit od smlouvy zde": the withdrawal function that EU law asks for (since 19 June 2026).
+      method: 'GET',
+      path: '/odstoupeni',
+      handler: (ctx) => {
+        const q = ctx.url.searchParams;
+        const token = q.get('t');
+        const order = token ? getOrderByToken(s.db, token) : null;
+        const values: WithdrawalValues = order
+          ? { orderNumber: order.number, name: order.customer.name, email: order.customer.email, itemsNote: '' }
+          : {
+              orderNumber: (q.get('objednavka') ?? '').slice(0, 20),
+              name: (q.get('jmeno') ?? '').slice(0, 100),
+              email: (q.get('email') ?? '').slice(0, 254),
+              itemsNote: (q.get('zbozi') ?? '').slice(0, 1000),
+            };
+        return htmlReply(withdrawalFormPage(values, [], chrome(basketOf(ctx).basket)));
+      },
+    },
+    {
+      method: 'POST',
+      path: '/odstoupeni',
+      handler: async (ctx) => {
+        const values = withdrawalValues(await ctx.body());
+        const c = chrome(basketOf(ctx).basket);
+        const found = findWithdrawalOrder(values);
+        if ('errors' in found) return htmlReply(withdrawalFormPage(values, found.errors, c), 422);
+        return htmlReply(withdrawalConfirmPage(values, found.order, newCheckoutId(), c));
+      },
+    },
+    {
+      method: 'POST',
+      path: '/odstoupeni/potvrdit',
+      handler: async (ctx) => {
+        const form = await ctx.body();
+        const values = withdrawalValues(form);
+        const formId = formString(form, 'form_id');
+        const c = chrome(basketOf(ctx).basket);
+        if (!FORM_ID.test(formId)) throw new HttpError(400, 'Formulář je neúplný. Vyplňte ho prosím znovu.');
+        // Never trust the hidden fields: check the order again.
+        const found = findWithdrawalOrder(values);
+        if ('errors' in found) return htmlReply(withdrawalFormPage(values, found.errors, c), 422);
+        const { withdrawal, duplicate } = createWithdrawal(s.db, {
+          formId,
+          orderId: found.order.id,
+          name: values.name,
+          email: values.email,
+          itemsNote: values.itemsNote.trim(),
+        });
+        if (!duplicate) await sendWithdrawalEmails(s, withdrawal);
+        return htmlReply(withdrawalDonePage(withdrawal, c));
       },
     },
     {

@@ -37,6 +37,8 @@ export type Order = {
   paymentUrl: string | null;
   attention: string | null;
   cancelReason: string | null;
+  /** Version of the terms that the customer accepted at checkout. Null for orders before terms existed. */
+  termsVersion: string | null;
   createdAt: string;
   paidAt: string | null;
   shippedAt: string | null;
@@ -71,6 +73,7 @@ type OrderRow = {
   payment_url: string | null;
   attention: string | null;
   cancel_reason: string | null;
+  terms_version: string | null;
   created_at: string;
   paid_at: string | null;
   shipped_at: string | null;
@@ -114,6 +117,7 @@ function toOrder(r: OrderRow): Order {
     paymentUrl: r.payment_url,
     attention: r.attention,
     cancelReason: r.cancel_reason,
+    termsVersion: r.terms_version,
     createdAt: r.created_at,
     paidAt: r.paid_at,
     shippedAt: r.shipped_at,
@@ -192,6 +196,8 @@ export type PlaceOrderInput = {
   checkoutId: string | null;
   /** The total that the checkout page showed, or null. If prices changed since, the order is refused. */
   expectedTotal: number | null;
+  /** Version of the terms that the customer accepted. */
+  termsVersion: string;
 };
 
 export type PlaceOrderResult =
@@ -212,7 +218,7 @@ export function getOrderByCheckoutId(db: Db, checkoutId: string): Order | null {
  * If the payment fails or never comes, cancelOrder() puts the stock back.
  */
 export function placeOrder(db: Db, input: PlaceOrderInput): PlaceOrderResult {
-  const { lines, customer, shipping, paymentProvider, checkoutId, expectedTotal } = input;
+  const { lines, customer, shipping, paymentProvider, checkoutId, expectedTotal, termsVersion } = input;
   return tx(db, () => {
     if (checkoutId) {
       const first = getOrderByCheckoutId(db, checkoutId);
@@ -245,8 +251,8 @@ export function placeOrder(db: Db, input: PlaceOrderInput): PlaceOrderResult {
     const r = db
       .prepare(
         `INSERT INTO orders (public_token, checkout_id, status, customer_name, email, street, city, postal_code,
-                             items_total, shipping, total, currency, payment_provider, created_at)
-         VALUES (?, ?, 'pending_payment', ?, ?, ?, ?, ?, ?, ?, ?, 'CZK', ?, ?)`,
+                             items_total, shipping, total, currency, payment_provider, terms_version, created_at)
+         VALUES (?, ?, 'pending_payment', ?, ?, ?, ?, ?, ?, ?, ?, 'CZK', ?, ?, ?)`,
       )
       .run(
         crypto.randomBytes(18).toString('base64url'),
@@ -260,6 +266,7 @@ export function placeOrder(db: Db, input: PlaceOrderInput): PlaceOrderResult {
         shipping,
         itemsTotal + shipping,
         paymentProvider,
+        termsVersion,
         now,
       );
     const orderId = Number(r.lastInsertRowid);
@@ -339,4 +346,21 @@ export function markShipped(db: Db, orderId: number, adminId: number): boolean {
     .prepare(`UPDATE orders SET status = 'shipped', shipped_at = ?, shipped_by = ? WHERE id = ? AND status = 'paid'`)
     .run(nowIso(), adminId, orderId);
   return r.changes === 1;
+}
+
+/**
+ * Clears the customer's personal data from orders that were never paid and
+ * were created before the given time. No contract came from them, so there
+ * is no reason to keep the data. The privacy page promises this (1 year).
+ * Returns how many orders it cleared.
+ */
+export function forgetUnpaidOrdersBefore(db: Db, isoTime: string): number {
+  return Number(
+    db
+      .prepare(
+        `UPDATE orders SET customer_name = '', email = '', street = '', city = '', postal_code = ''
+         WHERE status = 'cancelled' AND paid_at IS NULL AND created_at < ? AND email != ''`,
+      )
+      .run(isoTime).changes,
+  );
 }

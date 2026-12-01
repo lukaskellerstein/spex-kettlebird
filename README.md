@@ -9,7 +9,9 @@ The online store of Kettlebird, a small family tea business (see `IDEA.md`).
   only, a flat 99 Kč per order.
 - **Back office** at `/admin` for the two owners: add and edit products and
   photos, change prices and stock, hide a product, see new orders, mark an
-  order as shipped, change your password, download a backup.
+  order as shipped, see withdrawals, fill in the seller details, change your
+  password, download a backup.
+- **Legal pages**: terms, privacy, and an online withdrawal form. See below.
 
 It is one Node.js process and one SQLite data file. There is no build step and
 no runtime dependency: Node runs the TypeScript directly, and SQLite is built
@@ -111,6 +113,41 @@ second class with the same `send()` method (SMTP or a mail API) and use it in
 - order confirmation → customer (after payment)
 - new order → the shop address (`SHOP_EMAIL`)
 - order shipped → customer
+- withdrawal received → customer (at once), and a copy to the shop address
+
+## Legal pages
+
+Before the store goes live, fill in *Údaje obchodu* in the back office: the
+seller's name, IČO, address, and if the seller pays VAT. Until then, every
+back office page shows a red warning, and the store pages show `[chybí …]`
+where a fact is missing.
+
+What the store has:
+
+- `/obchodni-podminky`: the terms, with the model withdrawal form at the end.
+- `/ochrana-osobnich-udaju`: privacy and cookies. The store sets only the
+  cookies it needs, so it asks for no cookie consent.
+- `/odstoupeni`: "Odstoupit od smlouvy zde", the online withdrawal form. EU law
+  asks for it since 19 June 2026 (Directive 2023/2673). It has two steps, and
+  the customer gets a receipt email at once.
+- The footer of every store page names the seller and links the three pages.
+
+At checkout the customer must tick the terms box, and the button says
+"Objednat s povinností platby". Each order keeps the version of the terms that
+its customer accepted. The confirmation email carries the terms as a text
+attachment.
+
+A withdrawal needs the number and the email of a paid order, so the form never
+sends email to a stranger. The order then shows the withdrawal in red until an
+owner marks it as handled. The store does not send money back by itself:
+return it through the payment provider or by bank transfer.
+
+Orders that were never paid lose the customer's name, email and address after
+1 year. The privacy page promises this.
+
+The texts live in `src/legal.ts`. They are a starting point, not legal advice.
+A lawyer must read them before the store goes live. When you change the terms,
+set `TERMS_VERSION` in that file to the date the new text applies.
 
 ## Backup and restore
 
@@ -155,6 +192,9 @@ src/
   catalog.ts         products, sizes, photos
   orders.ts          orders, stock hold and release
   services.ts        payment flow, expiry of unpaid orders, emails
+  seller.ts          seller details (name, IČO, address) from the back office
+  legal.ts           texts of the terms and the privacy page
+  withdrawals.ts     withdrawals from a contract (odstoupení od smlouvy)
   format.ts          money (stored as haléře) and dates
   http/              tiny router, HTML templates with escaping
   shop/              store pages and basket
@@ -171,8 +211,7 @@ for the customer.
 
 ## Not built yet
 
-- Legal pages that a Czech e-shop needs before it goes live: terms and
-  conditions (obchodní podmínky), the 14-day return right, privacy (GDPR), and
-  the seller's identity (IČO, address).
+- A lawyer's check of the texts in `src/legal.ts`.
 - Invoices and VAT.
+- Refunds through the payment provider. Owners return money by hand.
 - A real payment provider, real email, hosting, and a domain.

@@ -10,7 +10,7 @@ import { htmlReply, createRouter, HttpError, type Reply, type Route } from './ht
 import { OutboxMailer, type Mailer } from './mail/mailer.ts';
 import { createPaymentProvider } from './payments/index.ts';
 import type { PaymentProvider } from './payments/provider.ts';
-import { expireUnpaidOrders, type Services } from './services.ts';
+import { expireUnpaidOrders, forgetOldUnpaidOrders, type Services } from './services.ts';
 import { shopRoutes } from './shop/routes.ts';
 import { errorPage } from './views/layout.ts';
 
@@ -91,6 +91,11 @@ export function createApp(config: Config, overrides: { payments?: PaymentProvide
           }
           timer = setInterval(() => {
             expireUnpaidOrders(services).catch((err) => console.error('Expiring unpaid orders failed:', err));
+            try {
+              forgetOldUnpaidOrders(services);
+            } catch (err) {
+              console.error('Clearing old unpaid orders failed:', err);
+            }
           }, 60_000);
           timer.unref();
           resolve();

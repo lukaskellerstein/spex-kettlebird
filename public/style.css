@@ -196,3 +196,12 @@ address { font-style: normal; }
   .basket td { border: 0; padding: 0.2rem 0.5rem; }
   .row { flex-direction: column; }
 }
+
+/* Legal pages and withdrawal */
+.legal-links { display: flex; flex-wrap: wrap; gap: 0.4rem 1.2rem; margin-top: 0.5rem; }
+.legal { max-width: 46rem; }
+.legal h2 { font-size: 1.15rem; margin-top: 1.6rem; }
+.legal ul { padding-left: 1.3rem; }
+.legal li { margin: 0.25rem 0; }
+.withdrawals { margin: 1rem 0; }
+.withdrawals form { margin-top: 0.5rem; }
