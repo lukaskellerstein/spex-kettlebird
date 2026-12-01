@@ -1,0 +1,25 @@
+{
+  "name": "kettlebird",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=26"
+  },
+  "scripts": {
+    "start": "node bin/start.mjs",
+    "test": "node --test \"tests/unit/**/*.test.ts\" \"tests/integration/**/*.test.ts\" \"tests/process/**/*.test.ts\"",
+    "test:e2e": "playwright test",
+    "typecheck": "tsc --noEmit",
+    "lint": "biome check ."
+  },
+  "dependencies": {
+    "@hono/node-server": "^2.1.11",
+    "hono": "^4.13.23"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^2.6.9",
+    "@playwright/test": "^1.65.1",
+    "@types/node": "^26.6.11",
+    "typescript": "^7.0.2"
+  }
+}

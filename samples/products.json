@@ -1,0 +1,117 @@
+{
+  "$schema": "../specs/001-store-catalog/contracts/sample-products.schema.json",
+  "products": [
+    {
+      "name": "Sencha",
+      "group": "green",
+      "text": "A fresh, grassy green tea from Japan.",
+      "priceCzk": 189,
+      "stock": 12,
+      "photo": "sencha.png"
+    },
+    {
+      "name": "Matcha 抹茶",
+      "group": "green",
+      "text": "Stone-ground green tea powder from Uji. Whisk it with hot water, not boiling water.",
+      "priceCzk": 590,
+      "stock": 6,
+      "photo": "matcha.png"
+    },
+    {
+      "name": "Gyokuro",
+      "group": "green",
+      "text": "A shade-grown green tea, sweet and rich. Brew it with water that is only warm.",
+      "priceCzk": 1290,
+      "stock": 0,
+      "photo": "gyokuro.png"
+    },
+    {
+      "name": "Assam",
+      "group": "black",
+      "text": "A strong, malty black tea from India. Good with milk.",
+      "priceCzk": 159,
+      "stock": 20,
+      "photo": "assam.png"
+    },
+    {
+      "name": "Lapsang Souchong",
+      "group": "black",
+      "text": "Smoky — dried over pine fires.",
+      "priceCzk": 219,
+      "stock": 8,
+      "photo": "lapsang-souchong.png"
+    },
+    {
+      "name": "Pu'er",
+      "group": "black",
+      "text": "An aged tea from Yunnan with a deep, earthy taste.",
+      "priceCzk": 349,
+      "stock": 5,
+      "photo": "pu-er.png"
+    },
+    {
+      "name": "Tie Guan Yin",
+      "group": "oolong",
+      "text": "A light, flowery oolong from Fujian.",
+      "priceCzk": 289,
+      "stock": 7,
+      "photo": "tie-guan-yin.png"
+    },
+    {
+      "name": "Da Hong Pao",
+      "group": "oolong",
+      "text": "A roasted rock oolong with notes of stone fruit and caramel.",
+      "priceCzk": 459,
+      "stock": 3,
+      "photo": "da-hong-pao.png"
+    },
+    {
+      "name": "Chamomile",
+      "group": "herbal",
+      "text": "Whole chamomile flowers. Calm and soft, with no caffeine.",
+      "priceCzk": 129,
+      "stock": 15,
+      "photo": "chamomile.png"
+    },
+    {
+      "name": "Peppermint",
+      "group": "herbal",
+      "text": "Cool peppermint leaves. No caffeine.",
+      "priceCzk": 119,
+      "stock": 18,
+      "photo": "peppermint.png"
+    },
+    {
+      "name": "Rooibos",
+      "group": "herbal",
+      "text": "A red bush tea from South Africa, sweet and nutty. No caffeine.",
+      "priceCzk": 139,
+      "stock": 10,
+      "photo": "rooibos.png"
+    },
+    {
+      "name": "Cast-iron teapot",
+      "group": "teaware",
+      "text": "Holds 0.8 l. Keeps the tea hot for a long time.",
+      "priceCzk": 1290,
+      "stock": 3,
+      "photo": "cast-iron-teapot.png"
+    },
+    {
+      "name": "Yixing clay teapot",
+      "group": "teaware",
+      "text": "A small, hand-made teapot of purple clay from Yixing. Holds 0.2 l. Best for oolong and pu'er.",
+      "priceCzk": 12490,
+      "stock": 1,
+      "photo": "yixing-clay-teapot.png"
+    },
+    {
+      "name": "Porcelain cup",
+      "group": "teaware",
+      "text": "A thin, white porcelain cup with no handle. Holds 0.1 l.",
+      "priceCzk": 249,
+      "stock": 0,
+      "photo": "porcelain-cup.png"
+    }
+  ]
+}

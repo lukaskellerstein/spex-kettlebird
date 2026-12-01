@@ -20,3 +20,10 @@ build/
 .DS_Store
 *.swp
 *~
+
+# Store data, made on first start
+data/
+
+# Playwright output
+test-results/
+playwright-report/

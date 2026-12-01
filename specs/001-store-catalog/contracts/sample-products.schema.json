@@ -1,0 +1,75 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Kettlebird sample products",
+  "description": "Format of samples/products.json. The store reads it once, on the first start with no data. The store's own check (data-model.md, 'Checks before the first start') is the source of truth and gives the plain-word messages. This schema documents the same rules for editors and reviewers.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["products"],
+  "properties": {
+    "$schema": { "type": "string" },
+    "products": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/product" }
+    }
+  },
+  "$defs": {
+    "product": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "group", "text", "priceCzk", "stock"],
+      "properties": {
+        "name": {
+          "description": "Product name, shown as written. Any Unicode text.",
+          "type": "string",
+          "pattern": "\\S"
+        },
+        "group": {
+          "description": "green, black, oolong and herbal are teas: the price and stock count 100 g packs. teaware is teapots and cups: the price and stock count items.",
+          "enum": ["green", "black", "oolong", "herbal", "teaware"]
+        },
+        "text": {
+          "description": "Short text, shown in full.",
+          "type": "string",
+          "pattern": "\\S"
+        },
+        "priceCzk": {
+          "description": "Price in whole Czech korunas. For a tea: one 100 g pack. For teaware: one item.",
+          "type": "integer",
+          "minimum": 1
+        },
+        "stock": {
+          "description": "Packs or items on hand. 0 means out of stock. Never shown to visitors as a number.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "photo": {
+          "description": "File name in samples/photos/. JPEG, PNG or WebP, up to 2 MB. Leave out for no photo: the page then shows the placeholder.",
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*\\.(jpg|jpeg|png|webp)$"
+        }
+      }
+    }
+  },
+  "examples": [
+    {
+      "products": [
+        {
+          "name": "Sencha",
+          "group": "green",
+          "text": "A fresh, grassy green tea from Japan.",
+          "priceCzk": 189,
+          "stock": 12,
+          "photo": "sencha.jpg"
+        },
+        {
+          "name": "Cast-iron teapot",
+          "group": "teaware",
+          "text": "Holds 0.8 l. Keeps the tea hot for a long time.",
+          "priceCzk": 1290,
+          "stock": 0,
+          "photo": "cast-iron-teapot.jpg"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,168 @@
+/*
+ * Kettlebird store styles. System fonts only, no files from other sites.
+ *
+ * Text contrast (contracts/store-page.md → Accessibility rules: at least 4.5 : 1),
+ * checked on 2026-12-01 with the WCAG 2 formula. Change a color: check it again.
+ *
+ *   Text                  Color     Background  Ratio
+ *   body text             #1f2421   #fbfaf6     15.09
+ *   links, h1, h2         #2f4a32   #fbfaf6      9.37
+ *   header line           #4f564f   #fbfaf6      7.24
+ *   empty, closed         #1f2421   #fbfaf6     15.09
+ *   product name, price   #1f2421   #ffffff     15.76
+ *   product text          #3d433e   #ffffff     10.14
+ *   price unit            #4f564f   #ffffff      7.56
+ *   In stock              #1d5e2a   #ffffff      7.82
+ *   Out of stock          #8a2c0d   #ffffff      8.58
+ */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  padding: 0 1rem 2rem;
+  font-family:
+    system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Noto Sans", sans-serif;
+  font-size: 1rem;
+  line-height: 1.5;
+  color: #1f2421;
+  background: #fbfaf6;
+}
+
+/* Long words wrap, so they never push the page wider than the screen. */
+h1,
+h2,
+h3,
+p {
+  overflow-wrap: anywhere;
+}
+
+a {
+  color: #2f4a32;
+}
+
+header,
+main {
+  max-width: 72rem;
+  margin: 0 auto;
+}
+
+header {
+  padding: 1.5rem 0 1rem;
+  border-bottom: 1px solid #d9d4c7;
+}
+
+header h1 {
+  margin: 0;
+  font-size: 2rem;
+  line-height: 1.2;
+  color: #2f4a32;
+}
+
+header p {
+  margin: 0.25rem 0 0;
+  color: #4f564f;
+}
+
+/* Groups and products (contracts/store-page.md → Layout rules). */
+
+.group {
+  margin-top: 2rem;
+}
+
+.group h2 {
+  margin: 0 0 1rem;
+  font-size: 1.5rem;
+  line-height: 1.25;
+  color: #2f4a32;
+}
+
+/* One product for each row on a 360 px phone, several on a desktop. */
+.products {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 16rem), 1fr));
+  gap: 1.25rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.product {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  background: #ffffff;
+  border: 1px solid #e2ddd0;
+  border-radius: 0.5rem;
+  overflow: hidden;
+}
+
+/* The space stays the same if the photo fails (FR-013). */
+.product img {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+  background: #e4e1d9;
+}
+
+.product h3 {
+  margin: 0.75rem 1rem 0.25rem;
+  font-size: 1.125rem;
+  line-height: 1.3;
+}
+
+.product .text {
+  margin: 0 1rem 0.75rem;
+  color: #3d433e;
+}
+
+.product .price {
+  margin: auto 1rem 0.25rem;
+  font-weight: 600;
+  font-size: 1.125rem;
+}
+
+/* The price itself never breaks: "1 290 Kč" uses no-break spaces. */
+.product .price .unit {
+  font-weight: 400;
+  font-size: 0.9375rem;
+  color: #4f564f;
+}
+
+/*
+ * The stock mark is in words. The color is extra, never the only signal
+ * (FR-010, SC-007). An out-of-stock product is not hidden, blurred, or faded.
+ */
+.product .stock {
+  margin: 0 1rem 1rem;
+  font-size: 0.9375rem;
+  font-weight: 600;
+}
+
+.product .stock-in {
+  color: #1d5e2a;
+}
+
+.product .stock-out {
+  color: #8a2c0d;
+}
+
+.empty,
+.closed {
+  margin: 3rem 0;
+  font-size: 1.25rem;
+  text-align: center;
+  color: #1f2421;
+}

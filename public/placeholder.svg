@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="600" viewBox="0 0 800 600">
+  <title>No photo yet</title>
+  <rect width="800" height="600" fill="#e4e1d9"/>
+  <g fill="none" stroke="#a8a297" stroke-width="16" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M260 250 H520 V330 A130 110 0 0 1 260 330 Z"/>
+    <path d="M520 270 H560 A40 40 0 0 1 560 350 H516"/>
+    <path d="M220 470 H580"/>
+    <path d="M330 200 C310 170 350 150 330 120"/>
+    <path d="M400 200 C380 170 420 150 400 120"/>
+    <path d="M470 200 C450 170 490 150 470 120"/>
+  </g>
+</svg>
