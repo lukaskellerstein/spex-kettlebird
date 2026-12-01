@@ -3,7 +3,7 @@ import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { createAccountsTable } from './accounts.ts';
 import { addBasketSizes, createBasketTable } from './basket.ts';
-import { addShippedAt, createOrderTables } from './orders.ts';
+import { addOrderSizes, addShippedAt, createOrderTables } from './orders.ts';
 import { addPhotoVersion, createProductSizes, createProductsTable } from './products.ts';
 import { createSessionsTable } from './sessions.ts';
 import { createSignInLimitTables } from './sign-in-limit.ts';
@@ -28,6 +28,7 @@ export const MIGRATIONS: Migration[] = [
   addFreeShippingLimit, // 12
   createProductSizes, // 13
   addBasketSizes, // 14
+  addOrderSizes, // 15
 ];
 
 /**

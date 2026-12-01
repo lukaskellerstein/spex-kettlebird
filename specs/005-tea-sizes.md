@@ -49,6 +49,9 @@ When the store works, Kettlebird wants to sell each tea in three sizes: 50 g, 10
   column. A tea line in a basket from before the upgrade becomes its 100 g size.
 - D6 2026-12-01 Until the back office has a field for each size, one price and stock that it
   saves for a tea go to the 100 g size, as in D1.
+- D7 2026-12-01 Mail and back office show a tea line as "Sencha, 50 g". An order line from
+  before the upgrade keeps no size and shows as before. If such an order is paid after the
+  upgrade, its tea lines take stock from the 100 g size (D1).
 
 ## Changes
 - 2026-12-01 written from IDEA.md and the answers of 2026-12-01 · "Build the whole Kettlebird store described in IDEA.md." · kb-654

@@ -31,7 +31,7 @@ export function orderPage(order: Order & { number: string; paidAt: string }, ses
   const items = order.items
     .map(
       (i) =>
-        `<tr class="item"><td>${esc(i.name)}</td><td>${i.quantity}</td><td class="money">${esc(t.price(i.price))}</td><td class="money">${esc(t.price(i.price * i.quantity))}</td></tr>`,
+        `<tr class="item"><td>${esc(t.sizedName(i.name, i.grams))}</td><td>${i.quantity}</td><td class="money">${esc(t.price(i.price))}</td><td class="money">${esc(t.price(i.price * i.quantity))}</td></tr>`,
     )
     .join('\n');
   const sum = (cls: string, label: string, koruny: number) =>

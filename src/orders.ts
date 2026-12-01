@@ -2,6 +2,7 @@ import type { DatabaseSync, SQLOutputValue } from 'node:sqlite';
 import { randomBytes } from 'node:crypto';
 import type { BasketLine, Totals } from './basket.ts';
 import type { CheckoutValues } from './checkout.ts';
+import type { Grams } from './products.ts';
 import { transaction } from './transaction.ts';
 
 /**
@@ -77,9 +78,9 @@ export function createPendingOrder(db: DatabaseSync, o: NewOrder): { id: number;
       );
     const id = Number(result.lastInsertRowid);
     const line = db.prepare(
-      'INSERT INTO order_items (order_id, product_id, name, price, quantity) VALUES (?, ?, ?, ?, ?)',
+      'INSERT INTO order_items (order_id, product_id, grams, name, price, quantity) VALUES (?, ?, ?, ?, ?, ?)',
     );
-    for (const l of o.lines) line.run(id, l.productId, l.name, l.price, l.quantity);
+    for (const l of o.lines) line.run(id, l.productId, l.grams, l.name, l.price, l.quantity);
     return { id, token };
   });
 }
@@ -110,7 +111,8 @@ export type Order = {
   paidAt: string | null;
   /** Set when the owners mark the order as shipped (spec 004, A3). */
   shippedAt: string | null;
-  items: { productId: number | null; name: string; price: number; quantity: number }[];
+  /** `grams` null: a teapot or cup, or a line from before sizes (spec 005, A7). */
+  items: { productId: number | null; grams: Grams | null; name: string; price: number; quantity: number }[];
 };
 
 /** An order with its lines, found by its token. */
@@ -126,10 +128,11 @@ export function readPaidOrder(db: DatabaseSync, number: string): Order | undefin
 function orderOf(db: DatabaseSync, r: Record<string, SQLOutputValue> | undefined): Order | undefined {
   if (!r) return undefined;
   const items = db
-    .prepare('SELECT product_id, name, price, quantity FROM order_items WHERE order_id = ? ORDER BY id')
+    .prepare('SELECT product_id, grams, name, price, quantity FROM order_items WHERE order_id = ? ORDER BY id')
     .all(r.id as number)
     .map((i) => ({
       productId: i.product_id === null ? null : Number(i.product_id),
+      grams: i.grams === null ? null : (Number(i.grams) as Grams),
       name: String(i.name),
       price: Number(i.price),
       quantity: Number(i.quantity),
@@ -183,15 +186,42 @@ export function markPaid(db: DatabaseSync, orderId: number, now = new Date()): {
       now.toISOString(),
       orderId,
     );
-    db.prepare(
-      `UPDATE products SET stock = max(stock - (
-         SELECT sum(quantity) FROM order_items WHERE order_id = ? AND product_id = products.id
-       ), 0)
-       WHERE id IN (SELECT product_id FROM order_items WHERE order_id = ?)`,
-    ).run(orderId, orderId);
+    takeStock(db, orderId);
     db.prepare('DELETE FROM basket_items WHERE basket_id = ?').run(String(row.basket_id));
     return { number, justPaid: true };
   });
+}
+
+/**
+ * The stock of each ordered size goes down, on its own (spec 005, A5). A teapot or cup
+ * takes its one stock. A tea line from before sizes takes the 100 g size (spec 005, D1).
+ * Stock never goes below 0.
+ */
+function takeStock(db: DatabaseSync, orderId: number): void {
+  const lines = db
+    .prepare(
+      `SELECT i.product_id, i.grams, i.quantity, p.kind FROM order_items i
+       JOIN products p ON p.id = i.product_id WHERE i.order_id = ?`,
+    )
+    .all(orderId);
+  const fromSize = db.prepare(
+    'UPDATE product_sizes SET stock = max(stock - ?, 0) WHERE product_id = ? AND grams = ?',
+  );
+  const fromProduct = db.prepare('UPDATE products SET stock = max(stock - ?, 0) WHERE id = ?');
+  for (const l of lines) {
+    const quantity = Number(l.quantity);
+    const productId = Number(l.product_id);
+    if (l.kind === 'teaware') fromProduct.run(quantity, productId);
+    else fromSize.run(quantity, productId, l.grams === null ? 100 : Number(l.grams));
+  }
+}
+
+/**
+ * Schema step 15: each order line keeps the size of a tea (spec 005, A4). Lines from
+ * before the upgrade keep no size, so they show as they did (spec 005, A7).
+ */
+export function addOrderSizes(db: DatabaseSync): void {
+  db.exec('ALTER TABLE order_items ADD COLUMN grams INTEGER CHECK (grams IS NULL OR grams IN (50, 100, 250))');
 }
 
 /**

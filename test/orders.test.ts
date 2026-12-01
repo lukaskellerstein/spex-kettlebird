@@ -11,8 +11,9 @@ function item(over: Partial<NewProduct>): NewProduct {
   return { name: 'Sencha', kind: 'green', description: 'Svěží japonský čaj.', price: 320, stock: 5, ...over };
 }
 
+/** The stock of the 100 g size of a tea. */
 function stockOf(db: DatabaseSync, id: number): number {
-  return Number(db.prepare('SELECT stock FROM products WHERE id = ?').get(id)?.stock);
+  return Number(db.prepare('SELECT stock FROM product_sizes WHERE product_id = ? AND grams = 100').get(id)?.stock);
 }
 
 function allOrders(db: DatabaseSync) {
@@ -92,7 +93,7 @@ test('stock never goes below 0', async (ctx) => {
   const { app, sencha, finish } = await startedPayment(db);
   ctx.after(app.close);
 
-  db.prepare('UPDATE products SET stock = 1 WHERE id = ?').run(sencha);
+  db.prepare('UPDATE product_sizes SET stock = 1 WHERE product_id = ? AND grams = 100').run(sencha);
   await finish('pay');
   assert.equal(stockOf(db, sencha), 0);
   assert.equal(allOrders(db)[0]?.status, 'paid');

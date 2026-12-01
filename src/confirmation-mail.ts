@@ -28,7 +28,7 @@ export function confirmationMail(order: Order & { number: string }, from = MAIL_
     t.orderNumber(order.number),
     '',
     m.items,
-    ...order.items.map((i) => `- ${m.line(i.name, i.quantity, i.price)}`),
+    ...order.items.map((i) => `- ${m.line(t.sizedName(i.name, i.grams), i.quantity, i.price)}`),
     '',
     `${t.subtotal}: ${t.price(order.subtotal)}`,
     `${t.shipping}: ${t.price(order.shipping)}`,

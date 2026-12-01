@@ -88,8 +88,8 @@ test('after a paid payment, one confirmation mail goes to the customer, in Czech
 
   const body = eml.split('\r\n\r\n').slice(1).join('\r\n\r\n');
   assert.ok(body.includes(t.orderNumber(number)), 'order number');
-  assert.ok(body.includes(t.mail.line('Sencha', 2, 320)), 'first item');
-  assert.ok(body.includes(t.mail.line('Assam', 1, 240)), 'second item');
+  assert.ok(body.includes(t.mail.line(t.sizedName('Sencha', 100), 2, 320)), 'first item');
+  assert.ok(body.includes(t.mail.line(t.sizedName('Assam', 100), 1, 240)), 'second item');
   assert.ok(body.includes(`${t.subtotal}: ${t.price(880)}`));
   assert.ok(body.includes(`${t.shipping}: ${t.price(99)}`), 'shipping charge');
   assert.ok(body.includes(`${t.mail.total}: ${t.price(979)}`), 'total');

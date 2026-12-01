@@ -8,7 +8,7 @@ import { markPaid, readOrder } from '../src/orders.ts';
 import { addProduct, type NewProduct } from '../src/products.ts';
 import { FREE_SHIPPING_START, shippingRule } from '../src/settings.ts';
 import { t } from '../src/texts.ts';
-import { freshDataFile, goodAddress, outboxMails, paidOrder, pendingOrder, serve, Visitor } from './helpers.ts';
+import { freshDataFile, goodAddress, outboxMails, serve, Visitor } from './helpers.ts';
 
 function item(over: Partial<NewProduct>): NewProduct {
   return { name: 'Sencha', kind: 'green', description: 'Svěží japonský čaj.', price: 320, stock: 5, ...over };
@@ -102,9 +102,21 @@ test('the saved order, the payment amount and the mail use the free shipping of 
 test('the upgrade gives a running store the limit, and saved orders keep their shipping', () => {
   const file = freshDataFile();
   const before = openDb(file, MIGRATIONS.slice(0, 11));
-  paidOrder(before, { items: [{ name: 'Konvice', price: 1290, quantity: 1 }] });
-  const pending = pendingOrder(before, { items: [{ name: 'Konvice', price: 1290, quantity: 1 }] });
-  const token = String(before.prepare('SELECT token FROM orders WHERE id = ?').get(pending)?.token);
+  // Two orders as the store of that time wrote them: one paid, one pending.
+  const pot = Number(
+    before.prepare("INSERT INTO products (name, kind, price, stock) VALUES ('Konvice', 'teaware', 1290, 5)").run().lastInsertRowid,
+  );
+  const order = before.prepare(
+    `INSERT INTO orders (token, status, number, basket_id, name, street, city, postal_code, email,
+                         subtotal, shipping, total, payment_provider, created_at, paid_at)
+     VALUES (?, ?, ?, ?, 'Jana', 'Dlouhá 12', 'Praha', '110 00', 'jana@example.cz', 1290, 99, 1389, 'fake', ?, ?)`,
+  );
+  const line = before.prepare("INSERT INTO order_items (order_id, product_id, name, price, quantity) VALUES (?, ?, 'Konvice', 1290, 1)");
+  const at = '2026-03-05T13:04:00Z';
+  line.run(Number(order.run('paid', 'paid', '2026-0001', 'b'.repeat(22), at, at).lastInsertRowid), pot);
+  const pending = Number(order.run('pending', 'pending', null, 'b'.repeat(22), at, null).lastInsertRowid);
+  line.run(pending, pot);
+  const token = 'pending';
   before.close();
 
   const db = openDb(file);
