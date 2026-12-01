@@ -8,6 +8,7 @@ import { makePaymentProvider } from "./payments/index.ts";
 import { logSender, smtpSender } from "./email/transport.ts";
 import { startJobs } from "./jobs.ts";
 import type { Deps } from "./context.ts";
+import { missingLegal } from "./legal.ts";
 
 const MAX_BODY_BYTES = 8 * 1024 * 1024;
 
@@ -46,6 +47,8 @@ function main(): void {
   server.listen(config.port, config.host, () => {
     log.info(`${config.shopName} runs on ${config.baseUrl} (listening on ${config.host}:${config.port})`);
     log.info(`Database: ${config.databasePath}. Payments: ${config.payment.provider}. Email: ${config.mail.transport}.`);
+    const missing = missingLegal(db);
+    if (missing.length > 0) log.warn(`Before you go live, fill in ${missing.join(", ")} (back office → Legal).`);
   });
 
   const stop = () => {

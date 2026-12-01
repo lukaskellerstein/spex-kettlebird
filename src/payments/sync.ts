@@ -7,6 +7,7 @@ import { addAdminNote, cancelOrder, getOrder, markPaid, markProcessing, type Ord
 import { enqueueEmail, flushOutbox } from "../email/outbox.ts";
 import { orderConfirmation, shopNotice } from "../email/templates.ts";
 import { errorInfo } from "../log.ts";
+import { getLegalText, getVatMode, vatNote } from "../legal.ts";
 import type { PaymentStatus } from "./types.ts";
 
 export function applyPaymentStatus(deps: Deps, orderId: number, status: PaymentStatus): Order | null {
@@ -33,7 +34,10 @@ export function applyPaymentStatus(deps: Deps, orderId: number, status: PaymentS
         break;
       }
       const changed = markPaid(db, orderId, clock(), (paid) => {
-        const mail = orderConfirmation(paid, config);
+        const mail = orderConfirmation(paid, config, {
+          vatNote: vatNote(getVatMode(db)),
+          returnsText: getLegalText(db, "returns"),
+        });
         enqueueEmail(db, { orderId, kind: "confirmation", to: paid.email, ...mail, now: clock() });
         if (config.shopNotifyEmail) {
           const notice = shopNotice(paid, config);

@@ -3,9 +3,16 @@ import { html, type SafeHtml } from "../lib/html.ts";
 import { formatMoney } from "../lib/money.ts";
 import { KINDS } from "../catalog.ts";
 import { basketItemCount } from "../store/basket.ts";
+import { getVatMode, LEGAL_PAGES, vatNote } from "../legal.ts";
 
 export function money(ctx: Ctx, cents: number): string {
   return formatMoney(cents, { currency: ctx.deps.config.currency, locale: ctx.deps.config.locale });
+}
+
+/** The VAT sentence under prices, or nothing when the owners have not chosen yet. */
+export function vatLine(ctx: Ctx): SafeHtml {
+  const note = vatNote(getVatMode(ctx.deps.db));
+  return note ? html`<p class="hint vat">${note}</p>` : html``;
 }
 
 type PageOpts = { title: string; body: SafeHtml; notice?: string | null; error?: string | null };
@@ -45,6 +52,8 @@ ${opts.body}
 </main>
 <footer class="site-footer">
   <p>${config.shopName} · Loose-leaf tea, teapots and cups · We ship within ${config.country}.</p>
+  ${vatLine(ctx)}
+  <nav class="legal-links">${LEGAL_PAGES.map((p) => html`<a href="${p.path}">${p.title}</a>`)}</nav>
 </footer>
 </body>
 </html>`;
@@ -63,6 +72,7 @@ ${head(ctx, opts.title)}
     <a href="/admin">Orders</a>
     <a href="/admin/products">Products</a>
     <a href="/admin/settings">Shipping</a>
+    <a href="/admin/legal">Legal</a>
     <a href="/admin/account">Account</a>
     <a href="/" target="_blank" rel="noopener">View store</a>
   </nav>

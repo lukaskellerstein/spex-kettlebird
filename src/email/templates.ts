@@ -22,7 +22,25 @@ function address(order: Order, config: Config): string {
     .join("\n");
 }
 
-export function orderConfirmation(order: Order, config: Config): { subject: string; text: string } {
+/** What the owners wrote in the back office, for the confirmation email. */
+export type LegalTexts = {
+  /** The VAT sentence, or null when the owners have not chosen yet. */
+  vatNote: string | null;
+  /** The text of the Returns page. Empty when it is not written yet. */
+  returnsText: string;
+};
+
+export function orderConfirmation(order: Order, config: Config, legal: LegalTexts): { subject: string; text: string } {
+  // The law asks us to give the customer the return rules in a form they can
+  // keep. An email is such a form, so the whole Returns text goes in.
+  const returns = legal.returnsText
+    ? `
+
+Returns
+-------
+
+${legal.returnsText}`
+    : "";
   return {
     subject: `${config.shopName}: order ${order.number} confirmed`,
     text: `Hello ${order.name},
@@ -31,7 +49,7 @@ thank you for your order. We have your payment, and we will pack your tea soon.
 
 Order ${order.number}
 
-${lines(order, config)}
+${lines(order, config)}${legal.vatNote ? `\n\n  ${legal.vatNote}` : ""}
 
 We ship to:
 ${address(order, config)}
@@ -41,7 +59,10 @@ ${config.baseUrl}/order/${order.token}
 
 If something is wrong, just reply to this email.
 
-${config.shopName}
+${config.shopName}${returns}
+
+Terms of sale: ${config.baseUrl}/terms
+Privacy: ${config.baseUrl}/privacy
 `,
   };
 }

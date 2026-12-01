@@ -51,3 +51,33 @@ export function paragraphs(text: string): SafeHtml {
     .filter((p) => p.length > 0);
   return html`${parts.map((p) => html`<p>${p}</p>`)}`;
 }
+
+/**
+ * Plain text with a few simple marks, escaped. For the texts that the owners
+ * write in the back office:
+ * - a blank line starts a new paragraph, and a line break stays a line break
+ * - a line "## Title" is a heading
+ * - lines that start with "- " are a list
+ */
+export function richText(text: string): SafeHtml {
+  const blocks = text
+    .replace(/\r\n?/g, "\n")
+    .split(/\n\s*\n/)
+    .map((b) => b.trim())
+    .filter((b) => b.length > 0);
+  const out: SafeHtml[] = [];
+  for (const block of blocks) {
+    let lines = block.split("\n").map((l) => l.trim());
+    while (lines.length > 0 && lines[0]!.startsWith("## ")) {
+      out.push(html`<h2>${lines[0]!.slice(3).trim()}</h2>`);
+      lines = lines.slice(1);
+    }
+    if (lines.length === 0) continue;
+    if (lines.every((l) => l.startsWith("- "))) {
+      out.push(html`<ul>${lines.map((l) => html`<li>${l.slice(2).trim()}</li>`)}</ul>`);
+    } else {
+      out.push(html`<p>${lines.map((l, i) => html`${i > 0 ? html`<br>` : ""}${l}`)}</p>`);
+    }
+  }
+  return html`${out}`;
+}

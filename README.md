@@ -82,8 +82,11 @@ the terminal instead of sent.
 8. Buy something with the Stripe test card `4242 4242 4242 4242` (any future
    date, any CVC). Check that the order shows under **New** in the back
    office and that the confirmation email arrives.
-9. When all works: put the live key (`sk_live_...`) and the live webhook
-   secret into `.env`, and restart.
+9. Write the legal texts in the back office under **Legal** (see
+   [Legal texts](#legal-texts)). Until they are done, the back office and the
+   server log show a warning.
+10. When all works: put the live key (`sk_live_...`) and the live webhook
+    secret into `.env`, and restart.
 
 If the store does not start, `journalctl -u kettlebird -n 50` shows why. The
 store refuses to start with a setting that is missing or unsafe, and it says
@@ -105,6 +108,7 @@ which one.
   keep their names and prices.
 - **Shipping**: one price for one parcel, and the order total from which
   shipping is free.
+- **Legal**: the VAT choice and the four legal pages. See below.
 - **Account**: change your password.
 
 A forgotten password: on the server, run `npm run user:password`.
@@ -150,6 +154,33 @@ what one parcel costs you at the post office, and set free shipping from an
 order total that leaves you enough margin. Change it any time under
 **Shipping**.
 
+## Legal texts
+
+A shop that sells to consumers must tell them who runs it, the terms of sale,
+how to send items back, and what happens with their data. The rules differ by
+country, and the facts (your address, company and VAT numbers) are yours. So
+the store does not come with these texts. You write them under **Legal** in
+the back office:
+
+| Page | Address | What goes on it |
+|:--|:--|:--|
+| Legal notice | `/legal-notice` | Who runs the shop, address, email, company and VAT numbers |
+| Terms | `/terms` | How an order, payment and delivery work |
+| Returns | `/returns` | The right to cancel (EU: usually 14 days) and how to return |
+| Privacy | `/privacy` | Which customer data you keep, why, how long, who else gets it |
+
+Every store page links the four pages in the footer, and the checkout links
+the terms, returns and privacy pages next to the payment button. The order
+confirmation email carries the whole Returns text, because the law asks you
+to give customers the return rules in a form they can keep.
+
+On the same page, say if you are registered for VAT. The store then shows "All
+prices include VAT." (or that you charge no VAT) in the basket, at checkout,
+in the footer, and in the order email. Ask your accountant which one is right.
+
+Please have someone who knows the rules in your country check the texts
+before you go live.
+
 ---
 
 ## For developers
@@ -168,7 +199,7 @@ order total that leaves you enough margin. Change it any time under
 | `src/server.ts` | Starts the HTTP server and the minute jobs |
 | `src/app.ts` | Request → Response; routes, errors, security headers |
 | `src/db.ts` | Database and migrations (add new ones at the end) |
-| `src/catalog.ts`, `src/orders.ts`, `src/auth.ts` | The shop's rules |
+| `src/catalog.ts`, `src/orders.ts`, `src/auth.ts`, `src/legal.ts` | The shop's rules |
 | `src/store/` | Customer pages: products, basket, checkout |
 | `src/admin/` | Back office pages |
 | `src/payments/` | Payment providers (Stripe, fake) and webhook |

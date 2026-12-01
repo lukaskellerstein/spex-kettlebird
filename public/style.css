@@ -126,3 +126,10 @@ dl.facts dd { margin: 0; }
 pre.address { font: inherit; margin: 0; white-space: pre-wrap; }
 .photo-preview { width: 160px; height: auto; border-radius: 6px; margin-bottom: 0.5rem; }
 [hidden] { display: none !important; }
+.site-footer p { margin: 0.25rem 0; }
+.site-footer .legal-links { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.25rem 1.25rem; margin-top: 0.5rem; }
+.site-footer .legal-links a { color: var(--muted); }
+.legal { max-width: 44rem; }
+.legal h2 { font-size: 1.25rem; margin: 1.75rem 0 0.5rem; }
+textarea.legal-text { min-height: 14rem; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 0.9rem; }
+label.choice { font-weight: normal; margin: 0; }

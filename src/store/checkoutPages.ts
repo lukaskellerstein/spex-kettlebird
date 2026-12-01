@@ -16,7 +16,8 @@ import {
 } from "../orders.ts";
 import { refreshPayment } from "../payments/sync.ts";
 import { errorInfo } from "../log.ts";
-import { money, storePage } from "../views/layout.ts";
+import { legalPage } from "../legal.ts";
+import { money, storePage, vatLine } from "../views/layout.ts";
 import { quoteBasket, readBasket, writeBasket, type Quote } from "./basket.ts";
 import { freeShippingHint, totalsRows } from "./basketPages.ts";
 
@@ -56,9 +57,17 @@ function summary(ctx: Ctx, q: Quote): SafeHtml {
   )}</tbody>
   <tfoot>${totalsRows(ctx, q)}</tfoot>
 </table>
+${vatLine(ctx)}
 ${freeShippingHint(ctx, q)}
 <p><a href="/basket">Change the basket</a></p>
 </div>`;
+}
+
+/** Before the customer pays, show where the terms, the right to return, and the privacy note are. */
+function legalLinks(): SafeHtml {
+  const link = (id: "terms" | "returns" | "privacy", text: string) =>
+    html`<a href="${legalPage(id).path}" target="_blank" rel="noopener">${text}</a>`;
+  return html`<p class="hint">When you pay, you accept our ${link("terms", "terms of sale")}. You can cancel and send items back as our ${link("returns", "returns page")} explains. Our ${link("privacy", "privacy note")} says what we do with your details.</p>`;
 }
 
 function checkoutPage(ctx: Ctx, q: Quote, c: Customer, errors: FieldErrors, status = 200): Response {
@@ -85,6 +94,7 @@ function checkoutPage(ctx: Ctx, q: Quote, c: Customer, errors: FieldErrors, stat
   <textarea id="note" name="note" rows="3">${c.note}</textarea>
   <div class="actions"><button>Go to payment · ${money(ctx, q.totalCents)}</button></div>
   <p class="hint">You pay on the next page. We keep the items for you for ${ctx.deps.config.orderHoldMinutes} minutes.</p>
+  ${legalLinks()}
 </form>
 ${summary(ctx, q)}
 </div>`;

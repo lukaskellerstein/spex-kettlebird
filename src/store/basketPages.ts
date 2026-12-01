@@ -3,7 +3,7 @@ import type { Ctx } from "../context.ts";
 import { getVariants, itemName } from "../catalog.ts";
 import { html, type SafeHtml } from "../lib/html.ts";
 import { formString, htmlResponse, readForm, redirect } from "../lib/http.ts";
-import { money, storePage } from "../views/layout.ts";
+import { money, storePage, vatLine } from "../views/layout.ts";
 import { addToBasket, MAX_QUANTITY, quoteBasket, readBasket, setQuantity, writeBasket, type Quote } from "./basket.ts";
 
 const MESSAGES: Record<string, string> = {
@@ -61,6 +61,7 @@ function basketPage(ctx: Ctx): Response {
   </tbody>
   <tfoot>${totalsRows(ctx, q)}</tfoot>
 </table>
+${vatLine(ctx)}
 ${freeShippingHint(ctx, q)}
 <div class="actions">
   <button class="secondary" name="update" value="1">Update basket</button>

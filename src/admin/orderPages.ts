@@ -7,6 +7,7 @@ import { countOrders, getOrder, listOrders, markShipped, type Order, type OrderS
 import { errorInfo } from "../log.ts";
 import { adminPage, csrfField, money } from "../views/layout.ts";
 import { guarded, type AdminCtx } from "./guard.ts";
+import { legalWarning } from "./legalPages.ts";
 
 const TABS: { status: OrderStatus; label: string; help: string }[] = [
   { status: "paid", label: "New", help: "Paid and waiting to ship. Oldest first." },
@@ -37,7 +38,7 @@ function ordersPage(ctx: AdminCtx): Response {
   const counts = countOrders(ctx.deps.db);
   const orders = listOrders(ctx.deps.db, tab.status);
   const locale = ctx.deps.config.locale;
-  const body = html`<h1>Orders</h1>
+  const body = html`${legalWarning(ctx)}<h1>Orders</h1>
 <nav class="tabs">${TABS.map(
     (t) => html`<a href="/admin?status=${t.status}" class="${t.status === tab.status ? "active" : ""}">${t.label} (${counts[t.status]})</a>`,
   )}</nav>
