@@ -80,6 +80,10 @@ function legalLinks(): SafeHtml {
   return html`<p class="hint">When you pay, you accept our ${link("terms", "terms of sale")}. You can cancel and send items back as our ${link("returns", "returns page")} explains. Our ${link("privacy", "privacy note")} says what we do with your details.</p>`;
 }
 
+/**
+ * The checkout form. Its button places the order, so EU law (Consumer Rights Directive,
+ * art. 8(2)) wants it to say clearly that the order costs money: "Order and pay".
+ */
 function checkoutPage(ctx: Ctx, q: Quote, c: Customer, errors: FieldErrors, status = 200): Response {
   const country = ctx.deps.config.country;
   const hasErrors = Object.keys(errors).length > 0;
@@ -102,7 +106,7 @@ function checkoutPage(ctx: Ctx, q: Quote, c: Customer, errors: FieldErrors, stat
   <label for="note">Note for us <span class="hint">(optional)</span></label>
   ${errors.note ? html`<p class="error">${errors.note}</p>` : ""}
   <textarea id="note" name="note" rows="3">${c.note}</textarea>
-  <div class="actions"><button>Go to payment · ${money(ctx, q.totalCents)}</button></div>
+  <div class="actions"><button>Order and pay · ${money(ctx, q.totalCents)}</button></div>
   <p class="hint">You pay on the next page. We keep the items for you for ${ctx.deps.config.orderHoldMinutes} minutes.</p>
   ${legalLinks()}
 </form>

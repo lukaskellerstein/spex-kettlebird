@@ -34,7 +34,7 @@ test("full flow: basket -> checkout -> pay -> paid, with one confirmation email"
   await c.post("/basket/add", { variant: pot.variantIds[0]!, quantity: 2 });
 
   const form = await c.page("/checkout");
-  assert.match(form, /Go to payment · €44\.90/, "40 + 4.90 shipping");
+  assert.match(form, /<button>Order and pay · €44\.90<\/button>/, "40 + 4.90 shipping; the button says that the order costs money");
 
   const res = await checkout(c);
   assert.equal(res.status, 303);
