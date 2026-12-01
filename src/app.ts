@@ -7,7 +7,8 @@ import { adminRoutes } from './admin/routes.ts';
 import type { Config } from './config.ts';
 import { openDb } from './db.ts';
 import { htmlReply, createRouter, HttpError, type Reply, type Route } from './http/router.ts';
-import { OutboxMailer, type Mailer } from './mail/mailer.ts';
+import type { Mailer } from './mail/mailer.ts';
+import { createMailer } from './mail/smtp.ts';
 import { createPaymentProvider } from './payments/index.ts';
 import type { PaymentProvider } from './payments/provider.ts';
 import { expireUnpaidOrders, forgetOldUnpaidOrders, type Services } from './services.ts';
@@ -54,8 +55,7 @@ export function createApp(config: Config, overrides: { payments?: PaymentProvide
     db,
     config,
     payments: overrides.payments ?? createPaymentProvider(db, config),
-    mailer:
-      overrides.mailer ?? new OutboxMailer({ dir: config.outboxDir, from: config.shopEmail, fromName: config.shopName }),
+    mailer: overrides.mailer ?? createMailer(config),
   };
   const setup = { code: adminCount(db) === 0 ? newSetupCode() : null };
 

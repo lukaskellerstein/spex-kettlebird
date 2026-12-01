@@ -35,20 +35,9 @@ export class OutboxMailer implements Mailer {
   }
 
   async send(email: Email): Promise<void> {
-    if (/[\r\n]/.test(email.to)) throw new Error('Invalid recipient');
-    await fs.mkdir(this.#dir, { recursive: true });
     const date = new Date();
-    const domain = this.#from.split('@')[1] ?? 'localhost';
-    const message = [
-      `From: ${encodeHeader(this.#fromName)} <${this.#from}>`,
-      `To: ${email.to}`,
-      `Subject: ${encodeHeader(email.subject)}`,
-      `Date: ${date.toUTCString().replace('GMT', '+0000')}`,
-      `Message-ID: <${crypto.randomUUID()}@${domain}>`,
-      'MIME-Version: 1.0',
-      ...body(email),
-    ].join('\r\n');
-
+    const message = buildMessage(email, { from: this.#from, fromName: this.#fromName }, date);
+    await fs.mkdir(this.#dir, { recursive: true });
     const stamp = date.toISOString().replace(/[:.]/g, '-');
     const safeTag = email.tag.replace(/[^a-zA-Z0-9-]/g, '_');
     const name = `${stamp}_${safeTag}_${crypto.randomBytes(3).toString('hex')}.eml`;
@@ -56,6 +45,45 @@ export class OutboxMailer implements Mailer {
     await fs.writeFile(tmp, message, 'utf8');
     await fs.rename(tmp, path.join(this.#dir, name));
   }
+}
+
+/**
+ * Sends each email to the main mailer. If that fails, the email is kept in
+ * the backup (the outbox) with "unsent" in its name, and the error goes on to
+ * the caller, which logs it. So no email is lost when the mail server is down.
+ */
+export class FallbackMailer implements Mailer {
+  readonly #main: Mailer;
+  readonly #backup: Mailer;
+
+  constructor(main: Mailer, backup: Mailer) {
+    this.#main = main;
+    this.#backup = backup;
+  }
+
+  async send(email: Email): Promise<void> {
+    try {
+      await this.#main.send(email);
+    } catch (err) {
+      await this.#backup.send({ ...email, tag: `unsent-${email.tag}` });
+      throw err;
+    }
+  }
+}
+
+/** The whole message (headers and body) as it goes into a file or over SMTP. Lines end with CRLF. */
+export function buildMessage(email: Email, sender: { from: string; fromName: string }, date = new Date()): string {
+  if (!/^[^\s<>@,;"]+@[^\s<>@,;"]+$/.test(email.to)) throw new Error('Invalid recipient');
+  const domain = sender.from.split('@')[1] ?? 'localhost';
+  return [
+    `From: ${encodeHeader(sender.fromName)} <${sender.from}>`,
+    `To: ${email.to}`,
+    `Subject: ${encodeHeader(email.subject)}`,
+    `Date: ${date.toUTCString().replace('GMT', '+0000')}`,
+    `Message-ID: <${crypto.randomUUID()}@${domain}>`,
+    'MIME-Version: 1.0',
+    ...body(email),
+  ].join('\r\n');
 }
 
 const crlf = (text: string) => text.replace(/\r?\n/g, '\r\n');

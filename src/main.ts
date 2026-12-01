@@ -9,7 +9,12 @@ console.log(`Kettlebird runs at ${config.baseUrl}`);
 console.log(`  Store:        ${config.baseUrl}/`);
 console.log(`  Back office:  ${config.baseUrl}/admin`);
 console.log(`  Data file:    ${config.dbFile}`);
-console.log(`  Email outbox: ${config.outboxDir}`);
+if (config.smtp) {
+  const { host, port, security } = config.smtp;
+  console.log(`  Email:        SMTP ${host}:${port} (${security}), failed emails go to ${config.outboxDir}`);
+} else {
+  console.log(`  Email outbox: ${config.outboxDir} (no SMTP_HOST, so nothing is really sent)`);
+}
 console.log('  Payments:     fake provider, test mode — no real money');
 if (app.setup.code) {
   console.log('');

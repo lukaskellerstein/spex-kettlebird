@@ -53,7 +53,7 @@ password. A new code is printed on each start until the setup is done.
 | What | Where |
 |:--|:--|
 | All data: products, photos, orders, accounts | `data/kettlebird.db` (one file) |
-| Every email the store sends | `outbox/*.eml` — open with any mail program |
+| Every email (without SMTP), or every email that failed (with SMTP) | `outbox/*.eml` — open with any mail program |
 | Backups made with `npm run backup` | `backups/` |
 
 All three folders are ignored by git.
@@ -109,10 +109,31 @@ provider for the status.
 
 ## Email
 
-The store writes each email as an `.eml` file into `outbox/`, through the
-`Mailer` interface in `src/mail/mailer.ts`. To send real email later, write a
-second class with the same `send()` method (SMTP or a mail API) and use it in
-`src/app.ts`. Emails that go out:
+Without settings, the store sends nothing. It writes each email as an `.eml`
+file into `outbox/`. To send real email, give the store the SMTP server of your
+mail hosting (or of a sending service) in environment variables:
+
+| Variable | Meaning | Default |
+|:--|:--|:--|
+| `SMTP_HOST` | the mail server, for example `smtp.seznam.cz` | not set: outbox only |
+| `SMTP_SECURITY` | `starttls`, `tls`, or `none` (only for `localhost`) | `starttls` |
+| `SMTP_PORT` | the port | 587, 465 for `tls`, 25 for `none` |
+| `SMTP_USER`, `SMTP_PASSWORD` | the sign-in of the mailbox | no sign-in |
+| `SHOP_EMAIL` | the sender address; must be a mailbox the server lets you send from | `obchod@kettlebird.example` |
+| `BASE_URL` | its host name is the name the store gives in the SMTP hello | `http://localhost:3000` |
+
+```sh
+SMTP_HOST=smtp.example.cz SMTP_USER=obchod@kettlebird.cz SMTP_PASSWORD='…' \
+SHOP_EMAIL=obchod@kettlebird.cz BASE_URL=https://kettlebird.cz npm start
+```
+
+The first lines in the terminal show which way email goes. With SMTP, an
+email that the server refuses (or a server that is down) is not lost: it lands
+in `outbox/` with `unsent` in its name, and the error is in the log. Send it
+again from any mail program. The store does not try again by itself.
+
+The code: `src/mail/smtp.ts` (the SMTP client, no extra package) and the
+`Mailer` interface in `src/mail/mailer.ts`. Emails that go out:
 
 - order confirmation → customer (after payment)
 - new order → the shop address (`SHOP_EMAIL`)
@@ -204,7 +225,7 @@ src/
   shop/              store pages and basket
   admin/             back office pages, sign-in, sessions
   payments/          PaymentProvider interface and the fake provider
-  mail/              Mailer interface, outbox mailer, email texts
+  mail/              Mailer interface, outbox and SMTP mailers, email texts
 public/              CSS and icons
 scripts/             seed and backup
 test/                unit tests and end-to-end flows over HTTP
@@ -218,4 +239,4 @@ for the customer.
 - A lawyer's check of the texts in `src/legal.ts`.
 - Invoices and VAT.
 - Refunds through the payment provider. Owners return money by hand.
-- A real payment provider, real email, hosting, and a domain.
+- A real payment provider, hosting, and a domain. Email over SMTP is built, but not yet tried with a real mail server.
