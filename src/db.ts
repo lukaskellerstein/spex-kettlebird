@@ -3,6 +3,7 @@ import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { createBasketTable } from './basket.ts';
 import { createProductsTable } from './products.ts';
+import { createSettingsTable } from './settings.ts';
 import { t } from './texts.ts';
 
 /** One step of the data file's schema. Never change a step that has shipped: add a new one. */
@@ -11,6 +12,7 @@ export type Migration = (db: DatabaseSync) => void;
 export const MIGRATIONS: Migration[] = [
   createProductsTable, // 1
   createBasketTable, // 2
+  createSettingsTable, // 3
 ];
 
 /**

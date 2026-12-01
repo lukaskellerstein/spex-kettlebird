@@ -1,5 +1,5 @@
 import { esc, layout } from './html.ts';
-import type { BasketFix, BasketLine } from './basket.ts';
+import type { BasketFix, BasketLine, Totals } from './basket.ts';
 import { t } from './texts.ts';
 
 export type BasketNotice = keyof typeof t.basketNotice;
@@ -8,35 +8,63 @@ export function isBasketNotice(value: string | null): value is BasketNotice {
   return value !== null && Object.hasOwn(t.basketNotice, value);
 }
 
-function line(l: BasketLine): string {
-  const product = `<input type="hidden" name="product" value="${l.productId}">`;
-  return `<tr class="line">
+/** The messages above the basket: one notice, and the lines that changed with the stock. */
+export function basketNotes(fixes: BasketFix[], notice?: BasketNotice): string {
+  return [...(notice ? [t.basketNotice[notice]] : []), ...fixes.map((f) => t.basketFix(f.name, f.now))]
+    .map((text) => `<p class="notice">${esc(text)}</p>`)
+    .join('\n');
+}
+
+/** Subtotal, shipping and total, as the last rows of a basket table. */
+function totalRows(totals: Totals, extraCells: number): string {
+  const extra = '<td></td>'.repeat(extraCells);
+  const row = (name: string, label: string, koruny: number) =>
+    `<tr class="${name}"><th colspan="3">${esc(label)}</th><td class="money">${esc(t.price(koruny))}</td>${extra}</tr>`;
+  return [
+    row('subtotal', t.subtotal, totals.subtotal),
+    row('shipping', t.shipping, totals.shipping),
+    row('total', t.total, totals.total),
+  ].join('\n');
+}
+
+/** The basket as a table. With `editable`, each line has forms to change the amount or remove it. */
+export function basketTable(lines: BasketLine[], totals: Totals, editable: boolean): string {
+  const row = (l: BasketLine) => {
+    const product = `<input type="hidden" name="product" value="${l.productId}">`;
+    const amount = editable
+      ? `<form method="post" action="/basket/update">${product}<input type="number" name="quantity" value="${l.quantity}" min="0" max="${l.stock}" required aria-label="${esc(t.basketQuantity)}"> <button>${esc(t.basketChange)}</button></form>`
+      : String(l.quantity);
+    const remove = editable
+      ? `\n<td><form method="post" action="/basket/remove">${product}<button>${esc(t.basketRemove)}</button></form></td>`
+      : '';
+    return `<tr class="line">
 <td class="name">${esc(l.name)}</td>
 <td class="money">${esc(t.price(l.price))}</td>
-<td><form method="post" action="/basket/update">${product}<input type="number" name="quantity" value="${l.quantity}" min="0" max="${l.stock}" required aria-label="${esc(t.basketQuantity)}"> <button>${esc(t.basketChange)}</button></form></td>
-<td class="money">${esc(t.price(l.lineTotal))}</td>
-<td><form method="post" action="/basket/remove">${product}<button>${esc(t.basketRemove)}</button></form></td>
+<td>${amount}</td>
+<td class="money">${esc(t.price(l.lineTotal))}</td>${remove}
 </tr>`;
+  };
+  return `<table class="basket">
+<thead><tr><th>${esc(t.basketProduct)}</th><th class="money">${esc(t.basketPrice)}</th><th>${esc(t.basketQuantity)}</th><th class="money">${esc(t.basketLineTotal)}</th>${editable ? '<th></th>' : ''}</tr></thead>
+<tbody>
+${lines.map(row).join('\n')}
+</tbody>
+<tfoot>
+${totalRows(totals, editable ? 1 : 0)}
+</tfoot>
+</table>`;
 }
 
 /** The basket page: one row for each line, where the visitor changes the amount or removes it. */
-export function basketPage(lines: BasketLine[], fixes: BasketFix[], notice?: BasketNotice): string {
-  const notes = [
-    ...(notice ? [t.basketNotice[notice]] : []),
-    ...fixes.map((f) => t.basketFix(f.name, f.now)),
-  ].map((text) => `<p class="notice">${esc(text)}</p>`);
-  const table =
+export function basketPage(lines: BasketLine[], fixes: BasketFix[], totals: Totals, notice?: BasketNotice): string {
+  const content =
     lines.length === 0
       ? `<p class="empty">${esc(t.basketEmpty)}</p>`
-      : `<table class="basket">
-<thead><tr><th>${esc(t.basketProduct)}</th><th class="money">${esc(t.basketPrice)}</th><th>${esc(t.basketQuantity)}</th><th class="money">${esc(t.basketLineTotal)}</th><th></th></tr></thead>
-<tbody>
-${lines.map(line).join('\n')}
-</tbody>
-</table>`;
+      : `${basketTable(lines, totals, true)}
+<p class="next"><a href="/checkout" class="button">${esc(t.toCheckout)}</a></p>`;
   const body = `<h2>${esc(t.basketTitle)}</h2>
-${notes.join('\n')}
-${table}
+${basketNotes(fixes, notice)}
+${content}
 <p><a href="/">${esc(t.backToStore)}</a></p>`;
   return layout(t.basketTitle, body);
 }

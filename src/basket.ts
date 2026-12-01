@@ -37,6 +37,14 @@ export type BasketLine = {
   lineTotal: number;
 };
 
+export type Totals = { subtotal: number; shipping: number; total: number };
+
+/** One flat shipping charge for each order (spec 002, D3). */
+export function totalsOf(lines: BasketLine[], shipping: number): Totals {
+  const subtotal = lines.reduce((sum, l) => sum + l.lineTotal, 0);
+  return { subtotal, shipping, total: subtotal + shipping };
+}
+
 /** A line the basket changed because the stock dropped or the product was hidden. `now` 0: removed. */
 export type BasketFix = { name: string; now: number };
 

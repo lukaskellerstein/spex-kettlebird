@@ -86,6 +86,11 @@ ships only inside Czechia.
   the basket page. The lines show in the order they were added. The amount is a whole
   number, and 0 removes the line. If the stock drops below a line, or the product is
   hidden, the basket page cuts or removes that line and says which one.
+- D9 2026-12-01 Checkout form: the settings live in one row of the data file, and the
+  shipping charge starts at 99 Kč there. The postal code takes "11000" or "110 00" and
+  keeps it as "110 00". The street must have a house number (a digit). Each field holds
+  200 characters at most. The email needs one "@" and a dot after it. A wrong form comes
+  back with status 422.
 
 ## Changes
 - 2026-12-01 written from IDEA.md and the answers of 2026-12-01 · "Build the whole Kettlebird store described in IDEA.md." · kb-n11

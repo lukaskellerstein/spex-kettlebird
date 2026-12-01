@@ -48,6 +48,14 @@ export function layout(title: string, body: string): string {
   table.basket th, table.basket td { padding: .5rem; border-bottom: 1px solid #e4dccf; text-align: left; }
   table.basket .money { text-align: right; white-space: nowrap; }
   table.basket input[type=number] { width: 4.5rem; }
+  table.basket tfoot th { text-align: right; font-weight: normal; }
+  table.basket tr.total th, table.basket tr.total td { font-weight: 700; }
+  a.button { display: inline-block; padding: .5rem 1rem; border-radius: .35rem; background: #8a6d4b; color: #fff; text-decoration: none; font-weight: 600; }
+  form.checkout { max-width: 30rem; }
+  .field { margin: 0 0 1rem; }
+  .field label { display: block; margin-bottom: .25rem; font-weight: 600; }
+  .field input[type=text], .field input[type=email] { box-sizing: border-box; width: 100%; padding: .4rem; font: inherit; }
+  .field .error { margin: .25rem 0 0; color: #a33a2a; }
 </style>
 </head>
 <body>

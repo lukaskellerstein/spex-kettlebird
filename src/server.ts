@@ -8,8 +8,12 @@ import {
   readBasket,
   removeFromBasket,
   setAmount,
+  totalsOf,
 } from './basket.ts';
 import { basketPage, isBasketNotice, type BasketNotice } from './basket-page.ts';
+import { CHECKOUT_FIELDS, readCheckout } from './checkout.ts';
+import { checkoutPage } from './checkout-page.ts';
+import { shippingCharge } from './settings.ts';
 import { esc, layout } from './html.ts';
 import { BadRequest, cookieOf, readForm, redirect } from './http.ts';
 import { storePhoto } from './products.ts';
@@ -51,11 +55,35 @@ const AMOUNT = /^\d{1,6}$/;
 /** The basket cookie lasts 30 days (spec 002, Decisions). */
 const BASKET_COOKIE_SECONDS = 30 * 24 * 60 * 60;
 
-function sendBasket(db: DatabaseSync, req: IncomingMessage, url: URL, res: ServerResponse): void {
+/** The visitor's basket. A visitor with no basket cookie has an empty one. */
+function basketOf(db: DatabaseSync, req: IncomingMessage) {
   const id = cookieOf(req, BASKET_COOKIE);
   const { lines, fixes } = isBasketId(id) ? readBasket(db, id) : { lines: [], fixes: [] };
+  return { id, lines, fixes, totals: totalsOf(lines, shippingCharge(db)) };
+}
+
+function sendBasket(db: DatabaseSync, req: IncomingMessage, url: URL, res: ServerResponse): void {
+  const { lines, fixes, totals } = basketOf(db, req);
   const notice = url.searchParams.get('notice');
-  sendHtml(res, 200, basketPage(lines, fixes, isBasketNotice(notice) ? notice : undefined));
+  sendHtml(res, 200, basketPage(lines, fixes, totals, isBasketNotice(notice) ? notice : undefined));
+}
+
+/** GET shows the form. POST checks it. An empty basket goes back to the basket page. */
+async function checkout(db: DatabaseSync, req: IncomingMessage, res: ServerResponse): Promise<void> {
+  const form = req.method === 'POST' ? await readForm(req) : undefined;
+  const { lines, fixes, totals } = basketOf(db, req);
+  if (lines.length === 0) {
+    redirect(res, '/basket');
+    return;
+  }
+  if (!form) {
+    sendHtml(res, 200, checkoutPage(lines, fixes, totals));
+    return;
+  }
+  const typed = Object.fromEntries(CHECKOUT_FIELDS.map(({ input }) => [input, form.get(input) ?? '']));
+  const { errors } = readCheckout(form);
+  const status = Object.keys(errors).length > 0 ? 422 : 200;
+  sendHtml(res, status, checkoutPage(lines, fixes, totals, typed, errors));
 }
 
 type BasketAction = 'add' | 'update' | 'remove';
@@ -109,6 +137,10 @@ async function handle(db: DatabaseSync, req: IncomingMessage, res: ServerRespons
   }
   if (read && url.pathname === '/basket') {
     sendBasket(db, req, url, res);
+    return;
+  }
+  if ((read || req.method === 'POST') && url.pathname === '/checkout') {
+    await checkout(db, req, res);
     return;
   }
   const action = BASKET_ACTIONS[url.pathname];
