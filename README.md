@@ -129,6 +129,11 @@ The copy replaces all data. Orders and changes made after that backup are gone.
 People put teas in a basket and order at the checkout. They need no account. The store
 ships only inside Czechia, with one shipping charge for each order (see Nastavení).
 
+- **Shipping is free when the goods cost more than 1 000 Kč.** An order of exactly
+  1 000 Kč pays the shipping charge. The shipping charge itself does not count. Basket and
+  checkout show the rule "Doprava zdarma pro objednávky nad 1 000 Kč". An order keeps the
+  shipping it had at checkout, so older orders do not change.
+
 - **The basket stays until the order is paid.** It stays in the same browser: the next
   day, after the browser closes, and after you restart the store. Each visit gives it 400
   more days, so it ends only after 400 days with no visit. A sold-out or hidden product
