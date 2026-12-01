@@ -16,7 +16,8 @@ import { checkoutPage } from './checkout-page.ts';
 import { shippingCharge } from './settings.ts';
 import { esc, layout } from './html.ts';
 import { BadRequest, cookieOf, readForm, redirect, sendHtml } from './http.ts';
-import { createPendingOrder, endUnpaid, setPaymentId } from './orders.ts';
+import { createPendingOrder, endUnpaid, markPaid, readOrder, setPaymentId } from './orders.ts';
+import { paymentPendingPage, thanksPage } from './order-pages.ts';
 import type { PaymentProvider } from './payment.ts';
 import { storePhoto } from './products.ts';
 import { storePage } from './store-page.ts';
@@ -110,6 +111,33 @@ async function checkout(db: DatabaseSync, deps: AppDeps, req: IncomingMessage, r
   redirect(res, started.payUrl);
 }
 
+/**
+ * The provider sends the person back here. The store asks the provider for the result
+ * (spec 002, D10). Paid: the order is paid once, and the person sees the thank-you page.
+ * Cancelled or failed: back to the basket, which stays.
+ */
+async function paymentReturn(db: DatabaseSync, deps: AppDeps, token: string, res: ServerResponse) {
+  const order = readOrder(db, token);
+  if (!order) {
+    notFound(res);
+    return;
+  }
+  const status = order.paymentId ? await deps.payment.status(order.paymentId) : 'failed';
+  if (status === 'paid') {
+    const { number } = markPaid(db, order.id);
+    if (number) {
+      sendHtml(res, 200, thanksPage(number));
+      return;
+    }
+  }
+  if (status === 'pending') {
+    sendHtml(res, 200, paymentPendingPage());
+    return;
+  }
+  if (status === 'cancelled' || status === 'failed') endUnpaid(db, order.id, status);
+  redirect(res, '/basket?notice=unpaid');
+}
+
 type BasketAction = 'add' | 'update' | 'remove';
 
 /** A basket form: add one piece, set the amount, or remove a line. Then back to the basket page. */
@@ -165,6 +193,11 @@ async function handle(db: DatabaseSync, deps: AppDeps, req: IncomingMessage, res
   }
   if ((read || req.method === 'POST') && url.pathname === '/checkout') {
     await checkout(db, deps, req, res);
+    return;
+  }
+  const back = url.pathname.match(/^\/payment\/return\/([A-Za-z0-9_-]{22})$/);
+  if (read && back) {
+    await paymentReturn(db, deps, back[1]!, res);
     return;
   }
   const action = BASKET_ACTIONS[url.pathname];

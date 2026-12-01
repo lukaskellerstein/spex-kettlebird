@@ -88,6 +88,101 @@ export function setPaymentId(db: DatabaseSync, orderId: number, paymentId: strin
   db.prepare('UPDATE orders SET payment_id = ? WHERE id = ?').run(paymentId, orderId);
 }
 
+export type OrderStatus = 'pending' | 'paid' | 'cancelled' | 'failed';
+
+export type Order = {
+  id: number;
+  token: string;
+  status: OrderStatus;
+  /** Set when the order is paid, for example "2026-0007". */
+  number: string | null;
+  basketId: string;
+  name: string;
+  street: string;
+  city: string;
+  postalCode: string;
+  email: string;
+  subtotal: number;
+  shipping: number;
+  total: number;
+  paymentId: string | null;
+  createdAt: string;
+  paidAt: string | null;
+  items: { productId: number | null; name: string; price: number; quantity: number }[];
+};
+
+/** An order with its lines, found by its token. */
+export function readOrder(db: DatabaseSync, token: string): Order | undefined {
+  const r = db.prepare('SELECT * FROM orders WHERE token = ?').get(token);
+  if (!r) return undefined;
+  const items = db
+    .prepare('SELECT product_id, name, price, quantity FROM order_items WHERE order_id = ? ORDER BY id')
+    .all(r.id as number)
+    .map((i) => ({
+      productId: i.product_id === null ? null : Number(i.product_id),
+      name: String(i.name),
+      price: Number(i.price),
+      quantity: Number(i.quantity),
+    }));
+  return {
+    id: Number(r.id),
+    token: String(r.token),
+    status: r.status as OrderStatus,
+    number: r.number === null ? null : String(r.number),
+    basketId: String(r.basket_id),
+    name: String(r.name),
+    street: String(r.street),
+    city: String(r.city),
+    postalCode: String(r.postal_code),
+    email: String(r.email),
+    subtotal: Number(r.subtotal),
+    shipping: Number(r.shipping),
+    total: Number(r.total),
+    paymentId: r.payment_id === null ? null : String(r.payment_id),
+    createdAt: String(r.created_at),
+    paidAt: r.paid_at === null ? null : String(r.paid_at),
+    items,
+  };
+}
+
+const pragueYear = new Intl.DateTimeFormat('en', { timeZone: 'Europe/Prague', year: 'numeric' });
+
+/** The next order number of the year, for example "2026-0007". */
+function nextNumber(db: DatabaseSync, now: Date): string {
+  const year = pragueYear.format(now);
+  const row = db.prepare("SELECT count(*) AS n FROM orders WHERE number LIKE ? || '-%'").get(year);
+  return `${year}-${String(Number(row?.n ?? 0) + 1).padStart(4, '0')}`;
+}
+
+/**
+ * Marks a pending order as paid, in one transaction: it gets its number, the stock goes
+ * down by the ordered amounts (never below 0), and the basket empties. An order that is
+ * already paid does not change, so the same result twice gives one paid order.
+ * `justPaid` is true only the first time.
+ */
+export function markPaid(db: DatabaseSync, orderId: number, now = new Date()): { number: string | null; justPaid: boolean } {
+  return transaction(db, () => {
+    const row = db.prepare('SELECT status, number, basket_id FROM orders WHERE id = ?').get(orderId);
+    if (!row || row.status !== 'pending') {
+      return { number: row && row.number !== null ? String(row.number) : null, justPaid: false };
+    }
+    const number = nextNumber(db, now);
+    db.prepare("UPDATE orders SET status = 'paid', number = ?, paid_at = ? WHERE id = ?").run(
+      number,
+      now.toISOString(),
+      orderId,
+    );
+    db.prepare(
+      `UPDATE products SET stock = max(stock - (
+         SELECT sum(quantity) FROM order_items WHERE order_id = ? AND product_id = products.id
+       ), 0)
+       WHERE id IN (SELECT product_id FROM order_items WHERE order_id = ?)`,
+    ).run(orderId, orderId);
+    db.prepare('DELETE FROM basket_items WHERE basket_id = ?').run(String(row.basket_id));
+    return { number, justPaid: true };
+  });
+}
+
 /** A pending order whose payment did not go through. A paid order never changes back. */
 export function endUnpaid(db: DatabaseSync, orderId: number, status: 'cancelled' | 'failed'): void {
   db.prepare("UPDATE orders SET status = ? WHERE id = ? AND status = 'pending'").run(status, orderId);

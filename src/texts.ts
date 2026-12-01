@@ -32,6 +32,7 @@ export const t = {
     limit: 'Víc kusů nemáme skladem. V košíku je tolik, kolik máme.',
     unavailable: 'Toto zboží je vyprodané nebo už není v nabídce.',
     invalid: 'Počet zadejte jako celé číslo, 0 nebo více.',
+    unpaid: 'Platba neproběhla, objednávka není zaplacená. Zboží zůstává v košíku.',
   },
   /** A basket line changed because the stock dropped. `now` 0: the line was removed. */
   basketFix: (name: string, now: number) =>
@@ -73,6 +74,12 @@ export const t = {
   fakePayAmount: 'Částka:',
   fakePay: 'Zaplatit',
   fakeCancel: 'Zrušit platbu',
+
+  thanksTitle: 'Děkujeme za objednávku',
+  orderNumber: (number: string) => `Číslo objednávky: ${number}`,
+  thanksText: 'Platba proběhla. Zboží vám pošleme co nejdřív.',
+  paymentPendingTitle: 'Čekáme na platbu',
+  paymentPending: 'Platba ještě není dokončená. Obnovte prosím tuto stránku za chvíli.',
 
   notFoundTitle: 'Stránka nenalezena',
   notFoundText: 'Tuto stránku jsme nenašli.',

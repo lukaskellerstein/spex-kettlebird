@@ -100,6 +100,11 @@ ships only inside Czechia.
   payment that is not finished: that order stays pending, and the basket stays. If the
   stock changed just before the payment starts, the checkout page comes back with status
   409 and names the items.
+- D11 2026-12-01 Paid order: the order number is the year and a count of the paid orders
+  in that year, for example `2026-0001`. The year is the year in Prague. Only a pending
+  order can become paid. The whole basket empties, also a line added after the payment
+  started. A cancelled or failed payment sends the person back to the basket with a
+  message.
 
 ## Changes
 - 2026-12-01 written from IDEA.md and the answers of 2026-12-01 · "Build the whole Kettlebird store described in IDEA.md." · kb-n11
