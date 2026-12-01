@@ -168,6 +168,7 @@ export function pendingOrder(db: DatabaseSync, o: OrderInput = {}): number {
   const lines: BasketLine[] = items.map((i) => ({
     ...i,
     productId: addProduct(db, { name: i.name, kind: 'teaware', description: '', price: i.price, stock: 100 }),
+    grams: null,
     stock: 100,
     lineTotal: i.price * i.quantity,
   }));

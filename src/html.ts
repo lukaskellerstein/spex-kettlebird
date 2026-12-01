@@ -45,6 +45,10 @@ export function layout(title: string, body: string, header = storeHeader): strin
   header { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: .5rem; }
   nav a { font-weight: 600; }
   .product form { margin: 0 1rem 1rem; }
+  .product .sizes { list-style: none; margin: .5rem 1rem 1rem; padding: 0; }
+  .product .size { display: flex; flex-wrap: wrap; align-items: baseline; gap: .5rem; padding: .35rem 0; border-top: 1px solid #efe8dc; }
+  .product .size .stock { margin: 0; }
+  .product .size form { display: inline; margin: 0 0 0 auto; }
   button { font: inherit; padding: .35rem .8rem; border: 1px solid #8a6d4b; border-radius: .35rem; background: #fff; cursor: pointer; }
   .notice { padding: .5rem 1rem; border-left: .25rem solid #a33a2a; background: #fff; }
   table.basket { width: 100%; border-collapse: collapse; background: #fff; }

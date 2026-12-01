@@ -27,10 +27,15 @@ export const t = {
   /** Whole koruny, for example "1 290 Kč". The spaces are non-breaking. */
   price: (koruny: number) => `${String(koruny).replace(/\B(?=(\d{3})+(?!\d))/g, ' ')} Kč`,
 
+  /** A size of a tea, for example "250 g". The space never breaks the line. */
+  size: (grams: number) => `${grams} g`,
+  /** A product with its size, for example "Sencha, 50 g". No size: the name alone. */
+  sizedName: (name: string, grams: number | null) => (grams === null ? name : `${name}, ${t.size(grams)}`),
   addToBasket: 'Do košíku',
   basketTitle: 'Košík',
   basketEmpty: 'Košík je prázdný.',
   basketProduct: 'Zboží',
+  basketSize: 'Velikost',
   basketPrice: 'Cena za kus',
   basketQuantity: 'Počet',
   basketLineTotal: 'Celkem',

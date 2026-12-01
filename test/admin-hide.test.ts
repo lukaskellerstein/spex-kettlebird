@@ -50,7 +50,7 @@ test('a hidden product cannot go into a basket', async () => {
   try {
     await press('hide', sencha);
     const visitor = new Visitor(url);
-    const res = await visitor.post('/basket/add', { product: String(sencha) });
+    const res = await visitor.post('/basket/add', { product: String(sencha), size: '100' });
     assert.equal(res.headers.get('location'), '/basket?notice=unavailable');
     assert.equal(basketLines(await visitor.page('/basket')).size, 0);
   } finally {
@@ -62,10 +62,10 @@ test('a basket that holds a product hidden later cannot start payment', async ()
   const { db, sencha, assam, press, payment, url, close } = await setup();
   try {
     const only = new Visitor(url);
-    await only.post('/basket/add', { product: String(sencha) });
+    await only.post('/basket/add', { product: String(sencha), size: '100' });
     const mixed = new Visitor(url);
-    await mixed.post('/basket/add', { product: String(sencha) });
-    await mixed.post('/basket/add', { product: String(assam) });
+    await mixed.post('/basket/add', { product: String(sencha), size: '100' });
+    await mixed.post('/basket/add', { product: String(assam), size: '100' });
 
     await press('hide', sencha);
 

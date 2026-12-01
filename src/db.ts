@@ -2,7 +2,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { createAccountsTable } from './accounts.ts';
-import { createBasketTable } from './basket.ts';
+import { addBasketSizes, createBasketTable } from './basket.ts';
 import { addShippedAt, createOrderTables } from './orders.ts';
 import { addPhotoVersion, createProductSizes, createProductsTable } from './products.ts';
 import { createSessionsTable } from './sessions.ts';
@@ -27,6 +27,7 @@ export const MIGRATIONS: Migration[] = [
   addMailAddress, // 11
   addFreeShippingLimit, // 12
   createProductSizes, // 13
+  addBasketSizes, // 14
 ];
 
 /**

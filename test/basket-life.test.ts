@@ -25,10 +25,10 @@ function shopFile() {
 
 /** Three lines, not in the order of the product ids. */
 async function fillBasket(visitor: Visitor, ids: { sencha: number; assam: number; rooibos: number }) {
-  await visitor.post('/basket/add', { product: String(ids.rooibos) });
-  await visitor.post('/basket/add', { product: String(ids.sencha) });
-  await visitor.post('/basket/update', { product: String(ids.sencha), quantity: '3' });
-  await visitor.post('/basket/add', { product: String(ids.assam) });
+  await visitor.post('/basket/add', { product: String(ids.rooibos), size: '100' });
+  await visitor.post('/basket/add', { product: String(ids.sencha), size: '100' });
+  await visitor.post('/basket/update', { product: String(ids.sencha), size: '100', quantity: '3' });
+  await visitor.post('/basket/add', { product: String(ids.assam), size: '100' });
 }
 
 /**
@@ -54,7 +54,7 @@ test('the basket cookie has a Max-Age, so it does not end when the browser close
   ctx.after(app.close);
 
   const visitor = new Visitor(app.url);
-  const res = await visitor.post('/basket/add', { product: String(sencha) });
+  const res = await visitor.post('/basket/add', { product: String(sencha), size: '100' });
   const [cookie = ''] = res.headers.getSetCookie();
   const maxAge = Number(cookie.match(/;\s*Max-Age=(\d+)/i)?.[1] ?? 0);
   assert.ok(maxAge >= 24 * 60 * 60, `Max-Age ${maxAge}: the basket must live at least to the next day`);
@@ -140,15 +140,17 @@ test('only a paid order, the visitor, or a product that sells out or is hidden t
   ctx.after(app.close);
 
   const jana = new Visitor(app.url);
-  for (const id of [sencha, assam, rooibos, pot]) await jana.post('/basket/add', { product: String(id) });
-  await jana.post('/basket/update', { product: String(sencha), quantity: '2' });
+  for (const id of [sencha, assam, rooibos, pot]) {
+    await jana.post('/basket/add', { product: String(id), ...(id === pot ? {} : { size: '100' }) });
+  }
+  await jana.post('/basket/update', { product: String(sencha), size: '100', quantity: '2' });
   const basket = jana.jar.get(BASKET_COOKIE)!;
   const full = [[sencha, 2], [assam, 1], [rooibos, 1], [pot, 1]];
   assert.deepEqual(linesOf(db, basket), full);
 
   // None of these take a line out.
   const petr = new Visitor(app.url);
-  await petr.post('/basket/update', { product: String(sencha), quantity: '3' });
+  await petr.post('/basket/update', { product: String(sencha), size: '100', quantity: '3' });
   const payUrl = (await petr.post('/checkout', goodAddress)).headers.get('location') ?? '';
   await petr.get((await petr.post(payUrl, { action: 'pay' })).headers.get('location') ?? '');
   assert.equal(Number(db.prepare("SELECT count(*) AS n FROM orders WHERE status = 'paid'").get()?.n), 1);
@@ -162,7 +164,7 @@ test('only a paid order, the visitor, or a product that sells out or is hidden t
   assert.deepEqual(linesOf(db, basket), full);
 
   // The visitor takes a line out.
-  await jana.post('/basket/remove', { product: String(rooibos) });
+  await jana.post('/basket/remove', { product: String(rooibos), size: '100' });
   assert.deepEqual(linesOf(db, basket), [[sencha, 2], [assam, 1], [pot, 1]]);
   // A product that is hidden, or sells out, leaves the basket when the visitor next looks.
   setHidden(db, assam, true);
@@ -188,7 +190,7 @@ test('a new basket cookie lasts 400 days', async (ctx) => {
   assert.equal(FOUR_HUNDRED_DAYS, 34_560_000);
 
   const visitor = new Visitor(app.url);
-  const res = await visitor.post('/basket/add', { product: String(sencha) });
+  const res = await visitor.post('/basket/add', { product: String(sencha), size: '100' });
   assert.deepEqual(basketCookies(res), [renewed(visitor.jar.get(BASKET_COOKIE)!)]);
 });
 
@@ -198,7 +200,7 @@ test('every store page renews the basket cookie for 400 days, with the same id',
   const app = await serve(db);
   ctx.after(app.close);
   const visitor = new Visitor(app.url);
-  await visitor.post('/basket/add', { product: String(sencha) });
+  await visitor.post('/basket/add', { product: String(sencha), size: '100' });
   const id = visitor.jar.get(BASKET_COOKIE)!;
 
   const visits: [string, () => Promise<Response>][] = [
@@ -209,11 +211,11 @@ test('every store page renews the basket cookie for 400 days, with the same id',
     ['POST /checkout', () => visitor.post('/checkout', { ...goodAddress, email: 'no' })],
     ['GET /terms', () => visitor.get('/terms')],
     ['GET /privacy', () => visitor.get('/privacy')],
-    ['POST /basket/add', () => visitor.post('/basket/add', { product: String(sencha) })],
-    ['POST /basket/update', () => visitor.post('/basket/update', { product: String(sencha), quantity: '1' })],
+    ['POST /basket/add', () => visitor.post('/basket/add', { product: String(sencha), size: '100' })],
+    ['POST /basket/update', () => visitor.post('/basket/update', { product: String(sencha), size: '100', quantity: '1' })],
     ['GET /payment/return/…', () => visitor.get('/payment/return/AAAAAAAAAAAAAAAAAAAAAA')],
     ['GET a page that does not exist', () => visitor.get('/no-such-page')],
-    ['POST /basket/remove', () => visitor.post('/basket/remove', { product: String(sencha) })],
+    ['POST /basket/remove', () => visitor.post('/basket/remove', { product: String(sencha), size: '100' })],
     ['GET / with an empty basket', () => visitor.get('/')],
   ];
   for (const [name, visit] of visits) {
@@ -230,7 +232,7 @@ test('the back office and the photos do not touch the basket cookie', async (ctx
   const app = await serve(db);
   ctx.after(app.close);
   const visitor = new Visitor(app.url);
-  await visitor.post('/basket/add', { product: String(sencha) });
+  await visitor.post('/basket/add', { product: String(sencha), size: '100' });
 
   for (const path of ['/admin', '/admin/sign-in', `/admin/products/${sencha}`, `/photos/${sencha}`, '/photos/999']) {
     const res = await visitor.get(path);
@@ -254,7 +256,7 @@ test('a visitor with no basket cookie, or a cookie that is not a basket id, gets
       ['GET /checkout', () => visitor.get('/checkout')],
       ['GET /terms', () => visitor.get('/terms')],
       ['GET a page that does not exist', () => visitor.get('/no-such-page')],
-      ['POST /basket/remove', () => visitor.post('/basket/remove', { product: String(sencha) })],
+      ['POST /basket/remove', () => visitor.post('/basket/remove', { product: String(sencha), size: '100' })],
     ];
     for (const [name, visit] of visits) {
       const res = await visit();

@@ -33,7 +33,7 @@ async function shopWithBasket(db: DatabaseSync) {
   const pot = addProduct(db, item({ kind: 'teaware', name: 'Litinová konvice', price: 1290, stock: 4 }));
   const app = await serve(db);
   const visitor = new Visitor(app.url);
-  await visitor.post('/basket/update', { product: String(sencha), quantity: '2' });
+  await visitor.post('/basket/update', { product: String(sencha), size: '100', quantity: '2' });
   await visitor.post('/basket/add', { product: String(pot) });
   return { app, visitor };
 }
@@ -185,7 +185,7 @@ test('an empty basket cannot go to checkout', async (ctx) => {
   }
 
   const visitor = new Visitor(app.url);
-  await visitor.post('/basket/add', { product: String(sencha) });
-  await visitor.post('/basket/remove', { product: String(sencha) });
+  await visitor.post('/basket/add', { product: String(sencha), size: '100' });
+  await visitor.post('/basket/remove', { product: String(sencha), size: '100' });
   assert.equal((await visitor.get('/checkout')).headers.get('location'), '/basket');
 });

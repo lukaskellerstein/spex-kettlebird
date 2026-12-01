@@ -13,7 +13,7 @@ export function isBasketNotice(value: string | null): value is BasketNotice {
 
 /** The messages above the basket: one notice, and the lines that changed with the stock. */
 export function basketNotes(fixes: BasketFix[], notice?: BasketNotice): string {
-  return [...(notice ? [t.basketNotice[notice]] : []), ...fixes.map((f) => t.basketFix(f.name, f.now))]
+  return [...(notice ? [t.basketNotice[notice]] : []), ...fixes.map((f) => t.basketFix(t.sizedName(f.name, f.grams), f.now))]
     .map((text) => `<p class="notice">${esc(text)}</p>`)
     .join('\n');
 }
@@ -22,7 +22,7 @@ export function basketNotes(fixes: BasketFix[], notice?: BasketNotice): string {
 function totalRows(totals: Totals, extraCells: number): string {
   const extra = '<td></td>'.repeat(extraCells);
   const row = (name: string, label: string, koruny: number) =>
-    `<tr class="${name}"><th colspan="3">${esc(label)}</th><td class="money">${esc(t.price(koruny))}</td>${extra}</tr>`;
+    `<tr class="${name}"><th colspan="4">${esc(label)}</th><td class="money">${esc(t.price(koruny))}</td>${extra}</tr>`;
   return [
     row('subtotal', t.subtotal, totals.subtotal),
     row('shipping', t.shipping, totals.shipping),
@@ -31,12 +31,14 @@ function totalRows(totals: Totals, extraCells: number): string {
 }
 
 /**
- * The basket as a table, and the free-shipping rule under it (spec 002, A17). With
- * `editable`, each line has forms to change the amount or remove it.
+ * The basket as a table, and the free-shipping rule under it (spec 002, A17). Each line
+ * shows the size of a tea (spec 005, A4). With `editable`, each line has forms to change
+ * the amount or remove it.
  */
 export function basketTable(lines: BasketLine[], totals: ShownTotals, editable: boolean): string {
   const row = (l: BasketLine) => {
-    const product = `<input type="hidden" name="product" value="${l.productId}">`;
+    const size = l.grams === null ? '' : `<input type="hidden" name="size" value="${l.grams}">`;
+    const product = `<input type="hidden" name="product" value="${l.productId}">${size}`;
     const amount = editable
       ? `<form method="post" action="/basket/update">${product}<input type="number" name="quantity" value="${l.quantity}" min="0" max="${l.stock}" required aria-label="${esc(t.basketQuantity)}"> <button>${esc(t.basketChange)}</button></form>`
       : String(l.quantity);
@@ -45,13 +47,14 @@ export function basketTable(lines: BasketLine[], totals: ShownTotals, editable: 
       : '';
     return `<tr class="line">
 <td class="name">${esc(l.name)}</td>
+<td class="size">${l.grams === null ? '' : esc(t.size(l.grams))}</td>
 <td class="money">${esc(t.price(l.price))}</td>
 <td>${amount}</td>
 <td class="money">${esc(t.price(l.lineTotal))}</td>${remove}
 </tr>`;
   };
   return `<table class="basket">
-<thead><tr><th>${esc(t.basketProduct)}</th><th class="money">${esc(t.basketPrice)}</th><th>${esc(t.basketQuantity)}</th><th class="money">${esc(t.basketLineTotal)}</th>${editable ? '<th></th>' : ''}</tr></thead>
+<thead><tr><th>${esc(t.basketProduct)}</th><th>${esc(t.basketSize)}</th><th class="money">${esc(t.basketPrice)}</th><th>${esc(t.basketQuantity)}</th><th class="money">${esc(t.basketLineTotal)}</th>${editable ? '<th></th>' : ''}</tr></thead>
 <tbody>
 ${lines.map(row).join('\n')}
 </tbody>

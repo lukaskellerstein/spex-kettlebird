@@ -15,7 +15,7 @@ function item(over: Partial<NewProduct>): NewProduct {
 }
 
 function line(price: number, quantity = 1): BasketLine {
-  return { productId: 1, name: 'Sencha', price, quantity, stock: 10, lineTotal: price * quantity };
+  return { productId: 1, grams: 100, name: 'Sencha', price, quantity, stock: 10, lineTotal: price * quantity };
 }
 
 /** The subtotal, shipping and total rows of a basket or checkout page. */
@@ -71,7 +71,7 @@ test('basket and checkout charge shipping at 1 000 Kč and ship free at 1 001 K�
   assert.deepEqual(totals(await visitor.page('/basket')), paying);
   assert.deepEqual(totals(await visitor.page('/checkout')), paying);
 
-  await visitor.post('/basket/add', { product: String(sample) });
+  await visitor.post('/basket/add', { product: String(sample), size: '100' });
   const free = { subtotal: t.price(1001), shipping: t.price(0), total: t.price(1001) };
   assert.deepEqual(totals(await visitor.page('/basket')), free);
   assert.deepEqual(totals(await visitor.page('/checkout')), free);
@@ -85,7 +85,7 @@ test('the saved order, the payment amount and the mail use the free shipping of 
   const { app, visitor, pot, sample } = await shop(db);
   ctx.after(app.close);
   await visitor.post('/basket/add', { product: String(pot) });
-  await visitor.post('/basket/add', { product: String(sample) });
+  await visitor.post('/basket/add', { product: String(sample), size: '100' });
 
   const payUrl = (await visitor.post('/checkout', goodAddress)).headers.get('location') ?? '';
   const order = db.prepare('SELECT subtotal, shipping, total FROM orders').get();
@@ -132,7 +132,7 @@ test('basket and checkout name the free-shipping rule, with the limit from the s
   const db = openDb(':memory:');
   const { app, visitor, sample } = await shop(db);
   ctx.after(app.close);
-  await visitor.post('/basket/add', { product: String(sample) });
+  await visitor.post('/basket/add', { product: String(sample), size: '100' });
 
   const rule = `Doprava zdarma pro objednávky nad ${t.price(1000)}`;
   assert.equal(t.freeShippingRule(1000), rule);

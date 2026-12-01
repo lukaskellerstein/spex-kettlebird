@@ -25,8 +25,8 @@ async function startedPayment(db: DatabaseSync) {
   const assam = addProduct(db, item({ kind: 'black', name: 'Assam', price: 240, stock: 3 }));
   const app = await serve(db);
   const visitor = new Visitor(app.url);
-  await visitor.post('/basket/update', { product: String(sencha), quantity: '2' });
-  await visitor.post('/basket/add', { product: String(assam) });
+  await visitor.post('/basket/update', { product: String(sencha), size: '100', quantity: '2' });
+  await visitor.post('/basket/add', { product: String(assam), size: '100' });
   const payUrl = (await visitor.post('/checkout', goodAddress)).headers.get('location') ?? '';
   const paymentId = payUrl.split('/').pop() ?? '';
   /** Pay or cancel on the fake page, and come back to the store. */
@@ -152,7 +152,7 @@ test('each paid order gets the next number', async (ctx) => {
   ctx.after(app.close);
   await finish('pay');
 
-  await visitor.post('/basket/add', { product: String(sencha) });
+  await visitor.post('/basket/add', { product: String(sencha), size: '100' });
   const payUrl = (await visitor.post('/checkout', goodAddress)).headers.get('location') ?? '';
   const back = (await visitor.post(payUrl, { action: 'pay' })).headers.get('location') ?? '';
   await visitor.get(back);

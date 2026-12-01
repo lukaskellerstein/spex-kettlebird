@@ -51,7 +51,12 @@ export type StoreProduct = {
   hasPhoto: boolean;
   /** Goes up with each new photo, so a new photo gets a new URL. */
   photoVersion: number;
+  /** A tea: its sizes that have a price, smallest first. A teapot or cup: none. */
+  sizes: PricedSize[];
 };
+
+/** A size of a tea that has a price, so it shows in the store (spec 005, A3). */
+export type PricedSize = { grams: Grams; price: number; stock: number };
 
 /** Schema step 8: a version for each photo. A new photo gets a new URL, so no browser shows an old one. */
 export function addPhotoVersion(db: DatabaseSync): void {
@@ -175,7 +180,10 @@ export function countProducts(db: DatabaseSync): number {
 
 const byName = new Intl.Collator('cs').compare;
 
-/** The products for sale: not hidden, by kind in the store order, then by name in Czech order. */
+/**
+ * The products for sale: not hidden, by kind in the store order, then by name in Czech order.
+ * A tea with no priced size is left out (spec 005, A3).
+ */
 export function storeProducts(db: DatabaseSync): StoreProduct[] {
   const rows = db
     .prepare(
@@ -193,11 +201,18 @@ export function storeProducts(db: DatabaseSync): StoreProduct[] {
       stock: Number(r.stock),
       hasPhoto: r.has_photo === 1,
       photoVersion: Number(r.photo_version),
+      sizes: pricedSizes(db, Number(r.id)),
     }))
+    .filter((p) => !hasSizes(p.kind) || p.sizes.length > 0)
     .sort((a, b) => KINDS.indexOf(a.kind) - KINDS.indexOf(b.kind) || byName(a.name, b.name));
 }
 
-export type AdminProduct = StoreProduct & { hidden: boolean };
+/** The sizes of a tea that have a price. A size with no price does not show (spec 005, A3). */
+function pricedSizes(db: DatabaseSync, productId: number): PricedSize[] {
+  return sizesOf(db, productId).flatMap((s) => (s.price === null ? [] : [{ ...s, price: s.price }]));
+}
+
+export type AdminProduct = Omit<StoreProduct, 'sizes'> & { hidden: boolean };
 
 const ADMIN_COLUMNS = 'id, name, kind, description, price, stock, photo IS NOT NULL AS has_photo, photo_version, hidden';
 
@@ -241,17 +256,25 @@ export function updateProduct(db: DatabaseSync, id: number, p: ProductChange): b
   if (p.photo && !(PHOTO_TYPES as readonly string[]).includes(p.photo.type)) {
     throw new Error(t.invalidPhotoType(p.photo.type));
   }
-  const result = p.photo
-    ? db
-        .prepare(
-          `UPDATE products SET name = ?, kind = ?, description = ?, price = ?, stock = ?,
-             photo = ?, photo_type = ?, photo_version = photo_version + 1 WHERE id = ?`,
-        )
-        .run(p.name, p.kind, p.description, p.price, p.stock, p.photo.bytes, p.photo.type, id)
-    : db
-        .prepare('UPDATE products SET name = ?, kind = ?, description = ?, price = ?, stock = ? WHERE id = ?')
-        .run(p.name, p.kind, p.description, p.price, p.stock, id);
-  return Number(result.changes) > 0;
+  return transaction(db, () => {
+    const result = p.photo
+      ? db
+          .prepare(
+            `UPDATE products SET name = ?, kind = ?, description = ?, price = ?, stock = ?,
+               photo = ?, photo_type = ?, photo_version = photo_version + 1 WHERE id = ?`,
+          )
+          .run(p.name, p.kind, p.description, p.price, p.stock, p.photo.bytes, p.photo.type, id)
+      : db
+          .prepare('UPDATE products SET name = ?, kind = ?, description = ?, price = ?, stock = ? WHERE id = ?')
+          .run(p.name, p.kind, p.description, p.price, p.stock, id);
+    const found = Number(result.changes) > 0;
+    // One price and stock for a tea are its 100 g size (spec 005, D1). A tea always has all its sizes.
+    if (found && hasSizes(p.kind)) {
+      db.prepare('INSERT OR IGNORE INTO product_sizes (product_id, grams) VALUES (?, 50), (?, 250)').run(id, id);
+      writeSizes(db, id, [{ grams: 100, price: p.price, stock: p.stock }]);
+    }
+    return found;
+  });
 }
 
 /** The photo of a product for sale. A hidden product, or one with no photo, gives undefined. */

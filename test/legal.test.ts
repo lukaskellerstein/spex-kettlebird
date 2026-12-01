@@ -16,7 +16,7 @@ async function shopWithBasket(db: DatabaseSync) {
   const sencha = addProduct(db, { name: 'Sencha', kind: 'green', description: '', price: 320, stock: 5 });
   const app = await serve(db);
   const visitor = new Visitor(app.url);
-  await visitor.post('/basket/add', { product: String(sencha) });
+  await visitor.post('/basket/add', { product: String(sencha), size: '100' });
   return { app, visitor };
 }
 

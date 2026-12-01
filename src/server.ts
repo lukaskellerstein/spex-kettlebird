@@ -4,6 +4,7 @@ import {
   addToBasket,
   BASKET_COOKIE,
   basketCookie,
+  sizeOfForm,
   isBasketId,
   newBasketId,
   readBasket,
@@ -170,19 +171,21 @@ async function changeBasket(db: DatabaseSync, req: IncomingMessage, action: Bask
   const headers = basketId === known || action === 'remove' ? {} : { 'Set-Cookie': basketCookie(basketId) };
 
   const product = form.get('product') ?? '';
+  // A tea goes into the basket in one of its sizes; a teapot or cup with no size (spec 005, A4).
+  const size = sizeOfForm(form.get('size'));
   const amount = form.get('quantity') ?? '';
   let notice: BasketNotice | undefined;
   if (action === 'remove') {
-    if (PRODUCT_ID.test(product)) removeFromBasket(db, basketId, Number(product));
-  } else if (!PRODUCT_ID.test(product)) {
+    if (PRODUCT_ID.test(product) && size !== undefined) removeFromBasket(db, basketId, Number(product), size);
+  } else if (!PRODUCT_ID.test(product) || size === undefined) {
     notice = 'unavailable';
   } else if (action === 'add') {
-    const result = addToBasket(db, basketId, Number(product));
+    const result = addToBasket(db, basketId, Number(product), size);
     if (result !== 'added') notice = result;
   } else if (!AMOUNT.test(amount)) {
     notice = 'invalid';
   } else {
-    const result = setAmount(db, basketId, Number(product), Number(amount));
+    const result = setAmount(db, basketId, Number(product), size, Number(amount));
     if (result === 'limit' || result === 'unavailable') notice = result;
   }
   redirect(res, notice ? `/basket?notice=${notice}` : '/basket', headers);

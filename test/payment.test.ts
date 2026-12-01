@@ -22,8 +22,8 @@ async function shop(db: DatabaseSync) {
   const assam = addProduct(db, item({ kind: 'black', name: 'Assam', price: 240 }));
   const app = await serve(db);
   const visitor = new Visitor(app.url);
-  await visitor.post('/basket/update', { product: String(sencha), quantity: '2' });
-  await visitor.post('/basket/add', { product: String(assam) });
+  await visitor.post('/basket/update', { product: String(sencha), size: '100', quantity: '2' });
+  await visitor.post('/basket/add', { product: String(assam), size: '100' });
   return { app, visitor, sencha, assam };
 }
 
@@ -81,14 +81,14 @@ test('just before the payment starts, the store checks the stock again and names
   ctx.after(app.close);
   await visitor.page('/checkout');
 
-  db.prepare('UPDATE products SET stock = 1 WHERE id = ?').run(sencha);
+  db.prepare('UPDATE product_sizes SET stock = 1 WHERE product_id = ? AND grams = 100').run(sencha);
   setHidden(db, assam, true);
   const res = await visitor.post('/checkout', goodAddress);
   assert.equal(res.status, 409);
   const html = await res.text();
   assert.ok(html.includes(t.checkoutStockChanged));
-  assert.ok(html.includes(t.basketFix('Sencha', 1)));
-  assert.ok(html.includes(t.basketFix('Assam', 0)));
+  assert.ok(html.includes(t.basketFix(t.sizedName('Sencha', 100), 1)));
+  assert.ok(html.includes(t.basketFix(t.sizedName('Assam', 100), 0)));
   assert.match(html, /name="email" value="jana@example.cz"/, 'the form keeps what was typed');
   assert.deepEqual(orders(db), [], 'no payment started');
   assert.equal(app.payment.started, 0);
@@ -104,13 +104,13 @@ test('when the stock check empties the basket, the basket page says which item',
   const app = await serve(db);
   ctx.after(app.close);
   const visitor = new Visitor(app.url);
-  await visitor.post('/basket/add', { product: String(sencha) });
+  await visitor.post('/basket/add', { product: String(sencha), size: '100' });
 
-  db.prepare('UPDATE products SET stock = 0 WHERE id = ?').run(sencha);
+  db.prepare('UPDATE product_sizes SET stock = 0 WHERE product_id = ? AND grams = 100').run(sencha);
   const res = await visitor.post('/checkout', goodAddress);
   assert.equal(res.status, 409);
   const html = await res.text();
-  assert.ok(html.includes(t.basketFix('Sencha', 0)));
+  assert.ok(html.includes(t.basketFix(t.sizedName('Sencha', 100), 0)));
   assert.ok(html.includes(t.basketEmpty));
   assert.equal(app.payment.started, 0);
 });
@@ -156,7 +156,7 @@ test('npm start runs the fake provider with no payment key', async (ctx) => {
   ctx.after(app.stop);
 
   const visitor = new Visitor(app.url);
-  await visitor.post('/basket/add', { product: String(sencha) });
+  await visitor.post('/basket/add', { product: String(sencha), size: '100' });
   const res = await visitor.post('/checkout', goodAddress);
   assert.equal(res.status, 303);
   const page = await visitor.page(res.headers.get('location') ?? '');

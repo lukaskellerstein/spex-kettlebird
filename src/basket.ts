@@ -1,5 +1,6 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { randomBytes } from 'node:crypto';
+import { hasSizes, SIZES, type Grams, type Kind } from './products.ts';
 import type { ShippingRule } from './settings.ts';
 import { transaction } from './transaction.ts';
 
@@ -37,8 +38,39 @@ export function createBasketTable(db: DatabaseSync): void {
   `);
 }
 
+/**
+ * Schema step 14: each basket line holds a size (spec 005, A4). `grams` 0: a teapot or cup,
+ * with no size. A tea line from before the upgrade becomes its 100 g size, where its old
+ * price and stock went (spec 005, D1).
+ */
+export function addBasketSizes(db: DatabaseSync): void {
+  db.exec(`
+    CREATE TABLE basket_items_sized (
+      id INTEGER PRIMARY KEY,
+      basket_id TEXT NOT NULL,
+      product_id INTEGER NOT NULL REFERENCES products (id) ON DELETE CASCADE,
+      grams INTEGER NOT NULL DEFAULT 0 CHECK (grams IN (0, 50, 100, 250)),
+      quantity INTEGER NOT NULL CHECK (quantity > 0),
+      UNIQUE (basket_id, product_id, grams)
+    ) STRICT;
+    INSERT INTO basket_items_sized (id, basket_id, product_id, grams, quantity)
+      SELECT b.id, b.basket_id, b.product_id, CASE p.kind WHEN 'teaware' THEN 0 ELSE 100 END, b.quantity
+      FROM basket_items b JOIN products p ON p.id = b.product_id;
+    DROP TABLE basket_items;
+    ALTER TABLE basket_items_sized RENAME TO basket_items;
+  `);
+}
+
+/** A size from a form. Empty: a teapot or cup, with no size. undefined: not a size we sell. */
+export function sizeOfForm(value: string | null): Grams | null | undefined {
+  if (value === null || value === '') return null;
+  return SIZES.find((g) => String(g) === value);
+}
+
 export type BasketLine = {
   productId: number;
+  /** null: a teapot or cup, with no size. */
+  grams: Grams | null;
   name: string;
   price: number;
   quantity: number;
@@ -59,71 +91,110 @@ export function totalsOf(lines: BasketLine[], rule: ShippingRule): Totals {
 }
 
 /** A line the basket changed because the stock dropped or the product was hidden. `now` 0: removed. */
-export type BasketFix = { name: string; now: number };
+export type BasketFix = { name: string; grams: Grams | null; now: number };
 
 /** `limit`: the amount was cut to the stock. `unavailable`: sold out, hidden, or no such product. */
 export type AddResult = 'added' | 'limit' | 'unavailable';
 export type SetResult = 'changed' | 'removed' | 'limit' | 'unavailable';
 
-/** Stock of a product for sale. A hidden product, or no product, gives 0. */
-function stockForSale(db: DatabaseSync, productId: number): number {
-  const row = db.prepare('SELECT stock FROM products WHERE id = ? AND hidden = 0').get(productId);
-  return row ? Number(row.stock) : 0;
+/** Price and stock of each basket line: from the size of a tea, or from a teapot or cup. */
+const OFFER_COLUMNS = `p.hidden, p.kind,
+  CASE WHEN b.grams = 0 THEN p.price ELSE s.price END AS price,
+  CASE WHEN b.grams = 0 THEN p.stock ELSE s.stock END AS stock`;
+
+/**
+ * A tea is for sale only in a size that has a price, and a teapot or cup only with no size
+ * (spec 005, A3). A hidden product is not for sale.
+ */
+function forSale(r: Record<string, unknown>, grams: Grams | null): { price: number; stock: number } | undefined {
+  if (r.hidden === 1 || r.price === null || hasSizes(r.kind as Kind) !== (grams !== null)) return undefined;
+  return { price: Number(r.price), stock: Number(r.stock) };
 }
 
-function amountIn(db: DatabaseSync, basketId: string, productId: number): number {
+/** Stock of a product and size for sale. Hidden, no price, a wrong size, or no product: 0. */
+function stockForSale(db: DatabaseSync, productId: number, grams: Grams | null): number {
   const row = db
-    .prepare('SELECT quantity FROM basket_items WHERE basket_id = ? AND product_id = ?')
-    .get(basketId, productId);
+    .prepare(
+      `SELECT ${OFFER_COLUMNS}
+       FROM (SELECT ? AS product_id, ? AS grams) b JOIN products p ON p.id = b.product_id
+       LEFT JOIN product_sizes s ON s.product_id = p.id AND s.grams = b.grams`,
+    )
+    .get(productId, grams ?? 0);
+  return (row && forSale(row, grams)?.stock) || 0;
+}
+
+function amountIn(db: DatabaseSync, basketId: string, productId: number, grams: Grams | null): number {
+  const row = db
+    .prepare('SELECT quantity FROM basket_items WHERE basket_id = ? AND product_id = ? AND grams = ?')
+    .get(basketId, productId, grams ?? 0);
   return row ? Number(row.quantity) : 0;
 }
 
-function store(db: DatabaseSync, basketId: string, productId: number, quantity: number): void {
+function store(db: DatabaseSync, basketId: string, productId: number, grams: Grams | null, quantity: number): void {
   db.prepare(
-    `INSERT INTO basket_items (basket_id, product_id, quantity) VALUES (?, ?, ?)
-     ON CONFLICT (basket_id, product_id) DO UPDATE SET quantity = excluded.quantity`,
-  ).run(basketId, productId, quantity);
+    `INSERT INTO basket_items (basket_id, product_id, grams, quantity) VALUES (?, ?, ?, ?)
+     ON CONFLICT (basket_id, product_id, grams) DO UPDATE SET quantity = excluded.quantity`,
+  ).run(basketId, productId, grams ?? 0, quantity);
 }
 
-export function removeFromBasket(db: DatabaseSync, basketId: string, productId: number): void {
-  db.prepare('DELETE FROM basket_items WHERE basket_id = ? AND product_id = ?').run(basketId, productId);
+/** Removes the line of a product and size. `grams` null: a teapot or cup. */
+export function removeFromBasket(db: DatabaseSync, basketId: string, productId: number, grams: Grams | null): void {
+  db.prepare('DELETE FROM basket_items WHERE basket_id = ? AND product_id = ? AND grams = ?').run(
+    basketId,
+    productId,
+    grams ?? 0,
+  );
 }
 
-/** Adds `amount` pieces, but never more than the stock. */
-export function addToBasket(db: DatabaseSync, basketId: string, productId: number, amount = 1): AddResult {
+/** Adds `amount` pieces of a product and size, but never more than the stock of that size. */
+export function addToBasket(
+  db: DatabaseSync,
+  basketId: string,
+  productId: number,
+  grams: Grams | null,
+  amount = 1,
+): AddResult {
   return transaction(db, () => {
-    const stock = stockForSale(db, productId);
+    const stock = stockForSale(db, productId, grams);
     if (stock === 0) return 'unavailable';
-    const wanted = amountIn(db, basketId, productId) + amount;
-    store(db, basketId, productId, Math.min(wanted, stock));
+    const wanted = amountIn(db, basketId, productId, grams) + amount;
+    store(db, basketId, productId, grams, Math.min(wanted, stock));
     return wanted > stock ? 'limit' : 'added';
   });
 }
 
-/** Sets the amount of a line. 0 removes it. More than the stock gives the stock. */
-export function setAmount(db: DatabaseSync, basketId: string, productId: number, amount: number): SetResult {
+/** Sets the amount of a line. 0 removes it. More than the stock of the size gives the stock. */
+export function setAmount(
+  db: DatabaseSync,
+  basketId: string,
+  productId: number,
+  grams: Grams | null,
+  amount: number,
+): SetResult {
   return transaction(db, () => {
     if (amount === 0) {
-      removeFromBasket(db, basketId, productId);
+      removeFromBasket(db, basketId, productId, grams);
       return 'removed';
     }
-    const stock = stockForSale(db, productId);
+    const stock = stockForSale(db, productId, grams);
     if (stock === 0) return 'unavailable';
-    store(db, basketId, productId, Math.min(amount, stock));
+    store(db, basketId, productId, grams, Math.min(amount, stock));
     return amount > stock ? 'limit' : 'changed';
   });
 }
 
 /**
- * The lines of a basket, in the order they were added. A line whose product is sold out
- * or hidden now is removed, and a line above the stock is cut to it. `fixes` says which.
+ * The lines of a basket, in the order they were added. A line whose size is sold out or
+ * has no price, or whose product is hidden now, is removed. A line above the stock of its
+ * size is cut to it. `fixes` says which.
  */
 export function readBasket(db: DatabaseSync, basketId: string): { lines: BasketLine[]; fixes: BasketFix[] } {
   return transaction(db, () => {
     const rows = db
       .prepare(
-        `SELECT b.product_id, b.quantity, p.name, p.price, p.stock, p.hidden
+        `SELECT b.product_id, b.grams, b.quantity, p.name, ${OFFER_COLUMNS}
          FROM basket_items b JOIN products p ON p.id = b.product_id
+         LEFT JOIN product_sizes s ON s.product_id = b.product_id AND s.grams = b.grams
          WHERE b.basket_id = ? ORDER BY b.id`,
       )
       .all(basketId);
@@ -131,21 +202,22 @@ export function readBasket(db: DatabaseSync, basketId: string): { lines: BasketL
     const fixes: BasketFix[] = [];
     for (const r of rows) {
       const productId = Number(r.product_id);
+      const grams = r.grams === 0 ? null : (Number(r.grams) as Grams);
       const name = String(r.name);
-      const price = Number(r.price);
-      const stock = r.hidden === 1 ? 0 : Number(r.stock);
+      const offer = forSale(r, grams);
       let quantity = Number(r.quantity);
-      if (stock === 0) {
-        removeFromBasket(db, basketId, productId);
-        fixes.push({ name, now: 0 });
+      if (!offer || offer.stock === 0) {
+        removeFromBasket(db, basketId, productId, grams);
+        fixes.push({ name, grams, now: 0 });
         continue;
       }
-      if (quantity > stock) {
-        quantity = stock;
-        store(db, basketId, productId, quantity);
-        fixes.push({ name, now: quantity });
+      if (quantity > offer.stock) {
+        quantity = offer.stock;
+        store(db, basketId, productId, grams, quantity);
+        fixes.push({ name, grams, now: quantity });
       }
-      lines.push({ productId, name, price, quantity, stock, lineTotal: price * quantity });
+      const { price, stock } = offer;
+      lines.push({ productId, grams, name, price, quantity, stock, lineTotal: price * quantity });
     }
     return { lines, fixes };
   });

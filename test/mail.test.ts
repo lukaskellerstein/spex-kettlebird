@@ -29,8 +29,8 @@ async function startPayment(db: DatabaseSync, base: string) {
   const sencha = addProduct(db, item({}));
   const assam = addProduct(db, item({ kind: 'black', name: 'Assam', price: 240 }));
   const visitor = new Visitor(base);
-  await visitor.post('/basket/update', { product: String(sencha), quantity: '2' });
-  await visitor.post('/basket/add', { product: String(assam) });
+  await visitor.post('/basket/update', { product: String(sencha), size: '100', quantity: '2' });
+  await visitor.post('/basket/add', { product: String(assam), size: '100' });
   const payUrl = (await visitor.post('/checkout', goodAddress)).headers.get('location') ?? '';
   return { visitor, payUrl };
 }
@@ -164,7 +164,7 @@ test('npm start writes the confirmation mail into KETTLEBIRD_OUTBOX', async (ctx
   ctx.after(app.stop);
 
   const visitor = new Visitor(app.url);
-  await visitor.post('/basket/add', { product: String(sencha) });
+  await visitor.post('/basket/add', { product: String(sencha), size: '100' });
   const payUrl = (await visitor.post('/checkout', goodAddress)).headers.get('location') ?? '';
   const back = (await visitor.post(payUrl, { action: 'pay' })).headers.get('location') ?? '';
   assert.equal((await visitor.get(back)).status, 200);

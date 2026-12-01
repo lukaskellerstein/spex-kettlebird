@@ -128,7 +128,7 @@ test('checkout, the terms page, the privacy page and the next mail use a change 
   try {
     const admin = await owner(db, app.url);
     const customer = new Visitor(app.url);
-    await customer.post('/basket/add', { product: String(sencha) });
+    await customer.post('/basket/add', { product: String(sencha), size: '100' });
     assert.ok((await customer.page('/checkout')).includes(t.price(99)));
 
     assert.equal((await saveSettings(admin, good)).status, 303);

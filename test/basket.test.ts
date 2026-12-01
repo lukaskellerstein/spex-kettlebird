@@ -19,7 +19,7 @@ function item(over: Partial<NewProduct>): NewProduct {
 }
 
 function setStock(db: DatabaseSync, id: number, stock: number): void {
-  db.prepare('UPDATE products SET stock = ? WHERE id = ?').run(stock, id);
+  db.prepare('UPDATE product_sizes SET stock = ? WHERE product_id = ? AND grams = 100').run(stock, id);
 }
 
 function amounts(db: DatabaseSync, basket: string): Record<string, number> {
@@ -33,18 +33,18 @@ test('add, change the amount, and remove', () => {
   const sencha = addProduct(db, item({}));
   const basket = newBasketId();
 
-  assert.equal(addToBasket(db, basket, sencha), 'added');
-  assert.equal(addToBasket(db, basket, sencha), 'added');
+  assert.equal(addToBasket(db, basket, sencha, 100), 'added');
+  assert.equal(addToBasket(db, basket, sencha, 100), 'added');
   assert.deepEqual(amounts(db, basket), { Sencha: 2 });
 
-  assert.equal(setAmount(db, basket, sencha, 4), 'changed');
+  assert.equal(setAmount(db, basket, sencha, 100, 4), 'changed');
   assert.deepEqual(amounts(db, basket), { Sencha: 4 });
 
-  removeFromBasket(db, basket, sencha);
+  removeFromBasket(db, basket, sencha, 100);
   assert.deepEqual(amounts(db, basket), {});
 
-  addToBasket(db, basket, sencha);
-  assert.equal(setAmount(db, basket, sencha, 0), 'removed');
+  addToBasket(db, basket, sencha, 100);
+  assert.equal(setAmount(db, basket, sencha, 100, 0), 'removed');
   assert.deepEqual(amounts(db, basket), {});
 });
 
@@ -52,11 +52,11 @@ test('a line shows the name, the price and the amount', () => {
   const db = openDb(':memory:');
   const pot = addProduct(db, item({ kind: 'teaware', name: 'Litinová konvice', price: 1290, stock: 4 }));
   const basket = newBasketId();
-  addToBasket(db, basket, pot);
-  addToBasket(db, basket, pot);
+  addToBasket(db, basket, pot, null);
+  addToBasket(db, basket, pot, null);
 
   assert.deepEqual(readBasket(db, basket).lines, [
-    { productId: pot, name: 'Litinová konvice', price: 1290, quantity: 2, stock: 4, lineTotal: 2580 },
+    { productId: pot, grams: null, name: 'Litinová konvice', price: 1290, quantity: 2, stock: 4, lineTotal: 2580 },
   ]);
 });
 
@@ -68,9 +68,9 @@ test('two baskets are separate', () => {
   const second = newBasketId();
   assert.notEqual(first, second);
 
-  addToBasket(db, first, sencha);
-  addToBasket(db, second, assam);
-  addToBasket(db, second, assam);
+  addToBasket(db, first, sencha, 100);
+  addToBasket(db, second, assam, 100);
+  addToBasket(db, second, assam, 100);
 
   assert.deepEqual(amounts(db, first), { Sencha: 1 });
   assert.deepEqual(amounts(db, second), { Assam: 2 });
@@ -81,14 +81,14 @@ test('the basket never holds more than the stock', () => {
   const sencha = addProduct(db, item({ stock: 2 }));
   const basket = newBasketId();
 
-  assert.equal(addToBasket(db, basket, sencha), 'added');
-  assert.equal(addToBasket(db, basket, sencha), 'added');
-  assert.equal(addToBasket(db, basket, sencha), 'limit');
+  assert.equal(addToBasket(db, basket, sencha, 100), 'added');
+  assert.equal(addToBasket(db, basket, sencha, 100), 'added');
+  assert.equal(addToBasket(db, basket, sencha, 100), 'limit');
   assert.deepEqual(amounts(db, basket), { Sencha: 2 });
 
-  assert.equal(setAmount(db, basket, sencha, 9), 'limit');
+  assert.equal(setAmount(db, basket, sencha, 100, 9), 'limit');
   assert.deepEqual(amounts(db, basket), { Sencha: 2 });
-  assert.equal(setAmount(db, basket, sencha, 1), 'changed');
+  assert.equal(setAmount(db, basket, sencha, 100, 1), 'changed');
   assert.deepEqual(amounts(db, basket), { Sencha: 1 });
 });
 
@@ -98,11 +98,11 @@ test('a sold-out or hidden product cannot go into the basket', () => {
   const hidden = addProduct(db, item({ name: 'Gyokuro', hidden: true }));
   const basket = newBasketId();
 
-  assert.equal(addToBasket(db, basket, soldOut), 'unavailable');
-  assert.equal(addToBasket(db, basket, hidden), 'unavailable');
-  assert.equal(addToBasket(db, basket, 9999), 'unavailable');
-  assert.equal(setAmount(db, basket, soldOut, 1), 'unavailable');
-  assert.equal(setAmount(db, basket, hidden, 1), 'unavailable');
+  assert.equal(addToBasket(db, basket, soldOut, 100), 'unavailable');
+  assert.equal(addToBasket(db, basket, hidden, 100), 'unavailable');
+  assert.equal(addToBasket(db, basket, 9999, 100), 'unavailable');
+  assert.equal(setAmount(db, basket, soldOut, 100, 1), 'unavailable');
+  assert.equal(setAmount(db, basket, hidden, 100, 1), 'unavailable');
   assert.deepEqual(amounts(db, basket), {});
 });
 
@@ -112,9 +112,9 @@ test('when the stock drops or a product is hidden, the basket follows and says s
   const assam = addProduct(db, item({ kind: 'black', name: 'Assam', stock: 5 }));
   const earl = addProduct(db, item({ kind: 'black', name: 'Earl Grey', stock: 5 }));
   const basket = newBasketId();
-  setAmount(db, basket, sencha, 4);
-  setAmount(db, basket, assam, 2);
-  setAmount(db, basket, earl, 3);
+  setAmount(db, basket, sencha, 100, 4);
+  setAmount(db, basket, assam, 100, 2);
+  setAmount(db, basket, earl, 100, 3);
 
   setStock(db, sencha, 1);
   setStock(db, assam, 0);
@@ -126,9 +126,9 @@ test('when the stock drops or a product is hidden, the basket follows and says s
     [['Sencha', 1]],
   );
   assert.deepEqual(fixes, [
-    { name: 'Sencha', now: 1 },
-    { name: 'Assam', now: 0 },
-    { name: 'Earl Grey', now: 0 },
+    { name: 'Sencha', grams: 100, now: 1 },
+    { name: 'Assam', grams: 100, now: 0 },
+    { name: 'Earl Grey', grams: 100, now: 0 },
   ]);
   assert.deepEqual(readBasket(db, basket).fixes, [], 'the fix is saved, so it shows once');
 });
@@ -155,22 +155,22 @@ test('a visitor adds from the store page, changes the amount and removes, from p
   assert.match(form, new RegExp(`<input type="hidden" name="product" value="${sencha}">`));
   assert.ok(form.includes(t.addToBasket));
 
-  const added = await visitor.post('/basket/add', { product: String(sencha) });
+  const added = await visitor.post('/basket/add', { product: String(sencha), size: '100' });
   assert.equal(added.status, 303);
   assert.equal(added.headers.get('location'), '/basket');
   assert.deepEqual([...basketLines(await visitor.page('/basket'))], [['Sencha', 1]]);
 
-  await visitor.post('/basket/add', { product: String(sencha) });
+  await visitor.post('/basket/add', { product: String(sencha), size: '100' });
   await visitor.page('/');
   assert.deepEqual([...basketLines(await visitor.page('/basket'))], [['Sencha', 2]]);
 
-  const changed = await visitor.post('/basket/update', { product: String(sencha), quantity: '4' });
+  const changed = await visitor.post('/basket/update', { product: String(sencha), size: '100', quantity: '4' });
   assert.equal(changed.status, 303);
   assert.equal(changed.headers.get('location'), '/basket');
   await visitor.page('/');
   assert.deepEqual([...basketLines(await visitor.page('/basket'))], [['Sencha', 4]]);
 
-  const removed = await visitor.post('/basket/remove', { product: String(sencha) });
+  const removed = await visitor.post('/basket/remove', { product: String(sencha), size: '100' });
   assert.equal(removed.status, 303);
   const empty = await visitor.page('/basket');
   assert.equal(basketLines(empty).size, 0);
@@ -195,9 +195,9 @@ test('two visitors have two separate baskets', async (ctx) => {
   const anna = new Visitor(app.url);
   const petr = new Visitor(app.url);
 
-  await anna.post('/basket/add', { product: String(sencha) });
-  await petr.post('/basket/add', { product: String(assam) });
-  await petr.post('/basket/update', { product: String(sencha), quantity: '2' });
+  await anna.post('/basket/add', { product: String(sencha), size: '100' });
+  await petr.post('/basket/add', { product: String(assam), size: '100' });
+  await petr.post('/basket/update', { product: String(sencha), size: '100', quantity: '2' });
 
   assert.notEqual(anna.cookie, petr.cookie);
   assert.deepEqual([...basketLines(await anna.page('/basket'))], [['Sencha', 1]]);
@@ -214,15 +214,15 @@ test('the basket page caps the amount at the stock and says so', async (ctx) => 
   ctx.after(app.close);
   const visitor = new Visitor(app.url);
 
-  await visitor.post('/basket/add', { product: String(sencha) });
-  const res = await visitor.post('/basket/update', { product: String(sencha), quantity: '50' });
+  await visitor.post('/basket/add', { product: String(sencha), size: '100' });
+  const res = await visitor.post('/basket/update', { product: String(sencha), size: '100', quantity: '50' });
   assert.equal(res.headers.get('location'), '/basket?notice=limit');
   const html = await visitor.page('/basket?notice=limit');
   assert.ok(html.includes(t.basketNotice.limit));
   assert.deepEqual([...basketLines(html)], [['Sencha', 3]]);
   assert.match(html, /name="quantity" value="3" min="0" max="3"/);
 
-  for (let i = 0; i < 3; i++) await visitor.post('/basket/add', { product: String(sencha) });
+  for (let i = 0; i < 3; i++) await visitor.post('/basket/add', { product: String(sencha), size: '100' });
   assert.deepEqual([...basketLines(await visitor.page('/basket'))], [['Sencha', 3]]);
 });
 
@@ -232,10 +232,10 @@ test('a wrong amount changes nothing', async (ctx) => {
   const app = await serve(db);
   ctx.after(app.close);
   const visitor = new Visitor(app.url);
-  await visitor.post('/basket/add', { product: String(sencha) });
+  await visitor.post('/basket/add', { product: String(sencha), size: '100' });
 
   for (const quantity of ['-1', '1.5', 'abc', '', '99999999999999999999']) {
-    const res = await visitor.post('/basket/update', { product: String(sencha), quantity });
+    const res = await visitor.post('/basket/update', { product: String(sencha), size: '100', quantity });
     assert.equal(res.headers.get('location'), '/basket?notice=invalid', quantity);
   }
   assert.ok((await visitor.page('/basket?notice=invalid')).includes(t.basketNotice.invalid));
@@ -254,7 +254,7 @@ test('a sold-out or hidden product has no button and cannot be added', async (ct
   assert.ok(!(store.get('Gunpowder') ?? '').includes('/basket/add'));
 
   for (const id of [soldOut, hidden, 9999]) {
-    const res = await visitor.post('/basket/add', { product: String(id) });
+    const res = await visitor.post('/basket/add', { product: String(id), size: '100' });
     assert.equal(res.status, 303);
     assert.equal(res.headers.get('location'), '/basket?notice=unavailable');
   }
@@ -271,16 +271,16 @@ test('the basket page says which line changed when the stock dropped', async (ct
   const app = await serve(db);
   ctx.after(app.close);
   const visitor = new Visitor(app.url);
-  await visitor.post('/basket/update', { product: String(sencha), quantity: '4' });
-  await visitor.post('/basket/add', { product: String(assam) });
+  await visitor.post('/basket/update', { product: String(sencha), size: '100', quantity: '4' });
+  await visitor.post('/basket/add', { product: String(assam), size: '100' });
   assert.deepEqual([...basketLines(await visitor.page('/basket'))], [['Sencha', 4], ['Assam', 1]]);
 
   setStock(db, sencha, 2);
   setHidden(db, assam, true);
   const html = await visitor.page('/basket');
   assert.deepEqual([...basketLines(html)], [['Sencha', 2]]);
-  assert.ok(html.includes(t.basketFix('Sencha', 2)));
-  assert.ok(html.includes(t.basketFix('Assam', 0)));
+  assert.ok(html.includes(t.basketFix(t.sizedName('Sencha', 100), 2)));
+  assert.ok(html.includes(t.basketFix(t.sizedName('Assam', 100), 0)));
 });
 
 test('the basket cookie is HttpOnly and holds only a random id', async (ctx) => {
@@ -290,7 +290,7 @@ test('the basket cookie is HttpOnly and holds only a random id', async (ctx) => 
   ctx.after(app.close);
 
   const visitor = new Visitor(app.url);
-  const first = await visitor.post('/basket/add', { product: String(sencha) });
+  const first = await visitor.post('/basket/add', { product: String(sencha), size: '100' });
   const cookies = first.headers.getSetCookie();
   assert.equal(cookies.length, 1);
   const [pair, ...attributes] = cookies[0]!.split(/;\s*/);
@@ -299,7 +299,7 @@ test('the basket cookie is HttpOnly and holds only a random id', async (ctx) => 
   assert.ok(attributes.includes('SameSite=Lax'));
   assert.ok(attributes.includes('Path=/'));
 
-  const again = await visitor.post('/basket/add', { product: String(sencha) });
+  const again = await visitor.post('/basket/add', { product: String(sencha), size: '100' });
   const kept = again.headers.getSetCookie();
   assert.equal(kept.length, 1);
   assert.equal(kept[0]!.split(';')[0], pair, 'a known basket keeps its id');
@@ -307,7 +307,7 @@ test('the basket cookie is HttpOnly and holds only a random id', async (ctx) => 
   // A cookie that is not a basket id gets a new basket.
   const forged = new Visitor(app.url);
   forged.cookie = `${BASKET_COOKIE}=../../etc`;
-  const res = await forged.post('/basket/add', { product: String(sencha) });
+  const res = await forged.post('/basket/add', { product: String(sencha), size: '100' });
   assert.match(res.headers.getSetCookie()[0] ?? '', new RegExp(`^${BASKET_COOKIE}=[A-Za-z0-9_-]{22};`));
   assert.deepEqual([...basketLines(await forged.page('/basket'))], [['Sencha', 1]]);
 });
@@ -327,7 +327,7 @@ test('product names are escaped in the basket page', async (ctx) => {
   const app = await serve(db);
   ctx.after(app.close);
   const visitor = new Visitor(app.url);
-  await visitor.post('/basket/add', { product: String(bad) });
+  await visitor.post('/basket/add', { product: String(bad), size: '100' });
 
   const html = await visitor.page('/basket');
   assert.ok(!html.includes('<b>Čaj</b>'));
