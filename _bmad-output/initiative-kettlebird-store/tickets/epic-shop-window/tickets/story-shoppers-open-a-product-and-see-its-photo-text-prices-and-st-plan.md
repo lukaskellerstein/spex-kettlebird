@@ -3,7 +3,7 @@ title: 'Story 1.2: product page with photo, short text, unit prices in the store
 type: feature
 ticket: '2'
 created: '2026-12-01'
-status: built
+status: done
 baseline_revision: '16bb34f731ebfa89789c5c5c2796f8a49b2fd83d'
 route: full
 route_source: auto
