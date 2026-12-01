@@ -60,6 +60,13 @@ function errorPage(status: number, message: string): Res {
   );
 }
 
+/** Behind a proxy, the real address is the last one the proxy added. */
+function clientIp(req: http.IncomingMessage, trustProxy: boolean): string {
+  const forwarded = req.headers['x-forwarded-for'];
+  if (trustProxy && typeof forwarded === 'string' && forwarded) return forwarded.split(',').at(-1)!.trim();
+  return req.socket.remoteAddress ?? '';
+}
+
 export function createHandler(shop: Shop, opts: { logRequests?: boolean } = {}): http.RequestListener {
   const router = new Router();
   storeRoutes(router, shop);
@@ -91,7 +98,7 @@ export function createHandler(shop: Shop, opts: { logRequests?: boolean } = {}):
       params: {},
       cookies: parseCookies(req.headers.cookie),
       setCookies: [],
-      ip: req.socket.remoteAddress ?? '',
+      ip: clientIp(req, shop.config.trustProxy),
       body(limit = 64 * 1024) {
         body ??= readBody(req, limit);
         return body;

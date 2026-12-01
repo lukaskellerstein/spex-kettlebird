@@ -20,6 +20,8 @@ export interface Config {
   mailFrom: string;
   /** smtp(s)://user:pass@host:port. Empty: emails are printed to the log instead. */
   smtpUrl: string;
+  /** True when a proxy (Caddy, a hosting platform) sits in front of the store. */
+  trustProxy: boolean;
 
   currency: string;
   locale: string;
@@ -54,6 +56,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     shopEmail: env.SHOP_EMAIL ?? 'shop@localhost',
     mailFrom: env.MAIL_FROM ?? `${env.SHOP_NAME ?? 'Kettlebird'} <${env.SHOP_EMAIL ?? 'shop@localhost'}>`,
     smtpUrl: env.SMTP_URL ?? '',
+    trustProxy: env.TRUST_PROXY === '1' || env.TRUST_PROXY === 'true',
     currency: (env.CURRENCY ?? 'EUR').toUpperCase(),
     locale: env.LOCALE ?? 'en-IE',
     country: (env.COUNTRY ?? 'IE').toUpperCase(),
