@@ -44,6 +44,11 @@ function badge(status: OrderStatus): SafeHtml {
   return html`<span class="badge ${status}">${STATUS_LABEL[status]}</span>`;
 }
 
+function refundBadge(o: Order): SafeHtml | "" {
+  if (o.refundFailedAt) return html` <span class="badge cancelled">refund failed</span>`;
+  return o.refundedAt ? html` <span class="badge">refunded</span>` : "";
+}
+
 function ordersPage(ctx: AdminCtx): Response {
   const param = ctx.url.searchParams.get("status");
   const tab = TABS.find((t) => t.status === param) ?? TABS[0]!;
@@ -62,7 +67,7 @@ ${
   <thead><tr><th>Order</th><th>Date</th><th>Customer</th><th>Items</th><th class="num">Total</th></tr></thead>
   <tbody>${orders.map(
     (o) => html`<tr>
-    <td><a href="/admin/orders/${o.id}">${o.number}</a>${o.refundedAt ? html` <span class="badge">refunded</span>` : ""}${
+    <td><a href="/admin/orders/${o.id}">${o.number}</a>${refundBadge(o)}${
       o.adminNote ? html` <span class="badge cancelled" title="${o.adminNote}">note</span>` : ""
     }</td>
     <td>${formatDate(o.paidAt ?? o.createdAt, locale)}</td>
@@ -135,9 +140,11 @@ ${o.adminNote ? html`<p class="error">${o.adminNote}</p>` : ""}
       ${o.shippedAt ? html`<dt>Shipped</dt><dd>${formatDate(o.shippedAt, locale)}</dd>` : ""}
       ${o.cancelledAt ? html`<dt>Cancelled</dt><dd>${formatDate(o.cancelledAt, locale)}</dd>` : ""}
       ${
-        o.refundedAt
-          ? html`<dt>Refunded</dt><dd>${money(ctx, o.refundedCents ?? 0)} · ${formatDate(o.refundedAt, locale)}<br><code>${o.refundRef}</code></dd>`
-          : ""
+        o.refundFailedAt
+          ? html`<dt>Refund failed</dt><dd>${money(ctx, o.refundedCents ?? 0)} did not go back · ${formatDate(o.refundFailedAt, locale)}<br><code>${o.refundRef}</code></dd>`
+          : o.refundedAt
+            ? html`<dt>Refunded</dt><dd>${money(ctx, o.refundedCents ?? 0)} · ${formatDate(o.refundedAt, locale)}<br><code>${o.refundRef}</code></dd>`
+            : ""
       }
       <dt>Payment</dt><dd>${o.paymentProvider}${o.paymentRef ? html` · <code>${o.paymentRef}</code>` : ""}</dd>
     </dl>

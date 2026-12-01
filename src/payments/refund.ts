@@ -2,12 +2,14 @@
 // The money goes back first. Only then does the order change, so an order is
 // never shown as refunded while the payment service still has the money.
 
+import { listUsers } from "../auth.ts";
 import type { Deps } from "../context.ts";
 import { enqueueEmail, flushOutbox } from "../email/outbox.ts";
-import { orderCancelled } from "../email/templates.ts";
+import { orderCancelled, refundFailedNotice } from "../email/templates.ts";
+import { formatMoney } from "../lib/money.ts";
 import { errorInfo } from "../log.ts";
-import { cancelPaidOrder, getOrder, type Order } from "../orders.ts";
-import type { RefundResult } from "./types.ts";
+import { cancelPaidOrder, getOrder, getOrderByRefundRef, markRefundFailed, type Order } from "../orders.ts";
+import type { RefundFailure, RefundResult } from "./types.ts";
 
 /** The order cannot be cancelled (409), or the payment service did not refund it (502). The order did not change. */
 export class RefundError extends Error {
@@ -77,4 +79,66 @@ export async function cancelAndRefund(
     flushOutbox(deps).catch((err) => log.error("email flush failed", errorInfo(err)));
   }
   return fresh;
+}
+
+// ---- A refund that fails later ----
+
+/** Stripe's failure_reason in plain words. Other reasons show as Stripe writes them. */
+const FAILURE_WHY: Record<string, string> = {
+  expired_or_canceled_card: "the card has expired or was closed",
+  lost_or_stolen_card: "the card was reported lost or stolen",
+  declined: "the customer's bank refused it",
+  charge_for_pending_refund_disputed: "the customer disputed the payment at their bank",
+  merchant_request: "it was cancelled in the Stripe dashboard",
+  canceled: "it was cancelled",
+  unknown: "Stripe gives no reason",
+};
+
+/** What the shop must do now. In a dispute the bank gives the money back, so paying again would pay twice. */
+function failureTodo(reason: string): string {
+  if (reason === "charge_for_pending_refund_disputed") {
+    return "The bank decides the dispute and gives the customer the money from there. Answer the dispute in the Stripe dashboard. Do not pay the customer back another way, or they get the money twice.";
+  }
+  return "The customer does not have the money back. Pay it back another way, for example by bank transfer, and tell the customer.";
+}
+
+/**
+ * The payment service accepted a refund, but it failed later. A person must now
+ * pay the customer back another way, so the order gets a note and the shop gets
+ * an email. The order stays cancelled, and the stock stays back. Safe to call
+ * twice: the payment service can send the same news more than once.
+ */
+export function refundFailed(deps: Deps, failure: RefundFailure): Order | null {
+  const { db, clock, config, log, payments } = deps;
+  let order = getOrderByRefundRef(db, failure.ref);
+  if (!order && failure.orderId !== null) {
+    const byId = getOrder(db, failure.orderId);
+    if (byId && byId.paymentProvider === payments.name) order = byId;
+  }
+  const provider = providerLabel(payments.name, true);
+  const why = FAILURE_WHY[failure.reason] ?? `Stripe's reason: ${failure.reason}`;
+  const todo = failureTodo(failure.reason);
+  const amount = formatMoney(failure.amountCents, { currency: failure.currency, locale: config.locale });
+
+  // Without a shop address, the people who run the shop get it at their login addresses.
+  const to = config.shopNotifyEmail ? [config.shopNotifyEmail] : listUsers(db).map((u) => u.email);
+  const tell = (o: Order | null) => {
+    const mail = refundFailedNotice({ ...failure, provider, why, todo }, o, config);
+    for (const addr of to) {
+      enqueueEmail(db, { orderId: o?.id ?? null, kind: `refund-failed:${failure.ref}`, to: addr, ...mail, now: clock() });
+    }
+  };
+
+  if (order) {
+    const note = `${provider} could not give ${amount} back: ${why}. ${todo}`;
+    if (!markRefundFailed(db, order.id, clock(), { ref: failure.ref, why: note }, tell)) return getOrder(db, order.id);
+    order = getOrder(db, order.id)!;
+    log.error(`Refund ${failure.ref} for order ${order.number} failed at ${providerLabel(payments.name)}: ${failure.reason}`);
+  } else {
+    tell(null);
+    log.error(`Refund ${failure.ref} failed at ${providerLabel(payments.name)}: ${failure.reason}. It belongs to no order in the store.`);
+  }
+  if (to.length === 0) log.error("Nobody to email about the failed refund. Set SHOP_NOTIFY_EMAIL.");
+  flushOutbox(deps).catch((err) => log.error("email flush failed", errorInfo(err)));
+  return order;
 }

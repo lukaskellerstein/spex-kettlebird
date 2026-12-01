@@ -45,6 +45,17 @@ export type RefundResult = {
   already: boolean;
 };
 
+/** A refund that the payment service accepted first, but that failed later. The money did not go back. */
+export type RefundFailure = {
+  ref: string;
+  amountCents: number;
+  currency: string;
+  /** Why, in the payment service's words, for example expired_or_canceled_card. */
+  reason: string;
+  /** The order that the store wrote on the refund. null for a refund made by hand. */
+  orderId: number | null;
+};
+
 export interface PaymentProvider {
   readonly name: "fake" | "stripe";
   createCheckout(req: CheckoutRequest): Promise<CheckoutResult>;

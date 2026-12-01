@@ -71,12 +71,14 @@ the terminal instead of sent.
 6. Point Caddy to the store: copy `deploy/Caddyfile` to `/etc/caddy/Caddyfile`,
    put your domain in it, and run `sudo systemctl reload caddy`.
 7. Set up the Stripe webhook. Stripe uses it to tell the store that a payment
-   arrived.
+   arrived, or that a refund failed.
    - Stripe dashboard → Developers → Webhooks → Add endpoint.
    - URL: `https://<your domain>/webhooks/stripe`
    - Events: `checkout.session.completed`,
      `checkout.session.async_payment_succeeded`,
-     `checkout.session.async_payment_failed`, `checkout.session.expired`.
+     `checkout.session.async_payment_failed`, `checkout.session.expired`,
+     `refund.failed`.
+   - Already set up before? Add `refund.failed` to the endpoint.
    - Copy the signing secret (`whsec_...`) into `STRIPE_WEBHOOK_SECRET` in
      `.env`, then `sudo systemctl restart kettlebird`.
 8. Buy something with the Stripe test card `4242 4242 4242 4242` (any future
@@ -109,6 +111,12 @@ which one.
     order.
   - A shipped order cannot be cancelled here. For a return, refund it in the
     Stripe dashboard.
+  - Rarely, a refund fails days later, for example because the card was
+    closed. The order then shows **refund failed** and a red note, and you
+    get an email (at `SHOP_NOTIFY_EMAIL`, or else at your back office
+    logins). The customer does not have the money. Pay it back another way,
+    for example by bank transfer. The note says if the customer disputed the
+    payment: then the bank pays them, and you must not pay again.
 - **Orders → Waiting for payment**: the customer is on the payment page. If
   nobody pays in 40 minutes, the order cancels itself and the items go back
   into stock.

@@ -46,6 +46,8 @@ export type Order = Customer & {
   refundRef: string | null;
   refundedCents: number | null;
   refundedAt: string | null;
+  /** Set when that refund failed later at the payment service. The customer does not have the money back. */
+  refundFailedAt: string | null;
   lines: OrderLine[];
 };
 
@@ -196,6 +198,7 @@ type OrderRow = {
   refund_ref: string | null;
   refunded_cents: number | null;
   refunded_at: string | null;
+  refund_failed_at: string | null;
 };
 
 type LineRow = {
@@ -244,6 +247,7 @@ function toOrders(db: Db, rows: OrderRow[]): Order[] {
     refundRef: r.refund_ref,
     refundedCents: r.refunded_cents,
     refundedAt: r.refunded_at,
+    refundFailedAt: r.refund_failed_at,
     lines: lineRows
       .filter((l) => l.order_id === r.id)
       .map((l) => ({
@@ -269,6 +273,11 @@ export function getOrderByToken(db: Db, token: string): Order | null {
 
 export function getOrderByPaymentRef(db: Db, ref: string): Order | null {
   const row = db.prepare("SELECT * FROM orders WHERE payment_ref = ?").get(ref) as OrderRow | undefined;
+  return row ? toOrders(db, [row])[0]! : null;
+}
+
+export function getOrderByRefundRef(db: Db, ref: string): Order | null {
+  const row = db.prepare("SELECT * FROM orders WHERE refund_ref = ?").get(ref) as OrderRow | undefined;
   return row ? toOrders(db, [row])[0]! : null;
 }
 
@@ -387,6 +396,34 @@ export function cancelPaidOrder(db: Db, orderId: number, now: Date, refund: Refu
        WHERE id = ?`,
     ).run(at, refund.ref, refund.amountCents, at, orderId);
     if (refund.note) addAdminNote(db, orderId, refund.note);
+    return true;
+  });
+}
+
+/**
+ * The payment service accepted a refund for this order, but the refund failed
+ * later. The order stays cancelled and gets a note that names the refund. If it
+ * is the order's own refund, the order is marked, so that nobody thinks the
+ * money went back. Returns true if this call changed the order. Safe to call
+ * twice: the same refund is noted once. onNoted runs in the same transaction.
+ */
+export function markRefundFailed(
+  db: Db,
+  orderId: number,
+  now: Date,
+  refund: { ref: string; why: string },
+  onNoted?: (order: Order) => void,
+): boolean {
+  return transaction(db, () => {
+    const order = getOrder(db, orderId);
+    if (!order) return false;
+    const marker = `Refund ${refund.ref} failed`;
+    if (order.adminNote.includes(marker)) return false;
+    if (order.refundRef === refund.ref) {
+      db.prepare("UPDATE orders SET refund_failed_at = ? WHERE id = ?").run(now.toISOString(), orderId);
+    }
+    addAdminNote(db, orderId, `${marker}: ${refund.why}`);
+    onNoted?.(getOrder(db, orderId)!);
     return true;
   });
 }

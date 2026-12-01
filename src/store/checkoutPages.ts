@@ -215,6 +215,9 @@ function statusText(ctx: Ctx, o: Order): SafeHtml {
     case "shipped":
       return html`<p class="notice">Your order is on its way.</p>`;
     case "cancelled":
+      if (o.refundFailedAt) {
+        return html`<p class="error">This order was cancelled. We could not send the money back to the card or account that you paid with. We will contact you about it.</p>`;
+      }
       if (o.refundedAt) {
         return html`<p class="error">This order was cancelled. We sent ${money(ctx, o.refundedCents ?? o.totalCents)} back to the card or account that you paid with.</p>`;
       }

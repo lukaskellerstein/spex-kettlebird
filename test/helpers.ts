@@ -1,3 +1,4 @@
+import { createHmac } from "node:crypto";
 import { loadConfig } from "../src/config.ts";
 import { openDb, type Db } from "../src/db.ts";
 import { createProduct, getProduct, isSizedKind, type KindId, type VariantInput } from "../src/catalog.ts";
@@ -152,4 +153,29 @@ export async function loggedIn(t: ReturnType<typeof makeTestApp>): Promise<{ c: 
   if (res.status !== 303) throw new Error(`login failed: ${res.status}`);
   const page = await c.page("/admin");
   return { c, csrf: hiddenField(page, "_csrf") };
+}
+
+/** A Stripe-Signature header for this payload, made the way Stripe makes it. */
+export function stripeSignature(payload: string, at: Date, secret: string): string {
+  const t = Math.floor(at.getTime() / 1000);
+  const sig = createHmac("sha256", secret).update(`${t}.${payload}`).digest("hex");
+  return `t=${t},v1=${sig}`;
+}
+
+/** Send a Stripe webhook event to the store, signed with the secret unless a signature is given. */
+export function sendStripeEvent(
+  t: ReturnType<typeof makeTestApp>,
+  secret: string,
+  type: string,
+  object: Record<string, unknown>,
+  signature?: string,
+): Promise<Response> {
+  const payload = JSON.stringify({ id: `evt_${Math.random()}`, type, data: { object } });
+  return t.app.handle(
+    new Request(`${BASE}/webhooks/stripe`, {
+      method: "POST",
+      headers: { "content-type": "application/json", "stripe-signature": signature ?? stripeSignature(payload, t.deps.clock(), secret) },
+      body: payload,
+    }),
+  );
 }

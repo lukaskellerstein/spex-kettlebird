@@ -1,10 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { addProduct, hiddenField, loggedIn, makeTestApp, stockOf } from "./helpers.ts";
+import { addProduct, hiddenField, loggedIn, makeTestApp, sendStripeEvent, stockOf } from "./helpers.ts";
 import { getOrder, markShipped } from "../src/orders.ts";
 import { flushOutbox } from "../src/email/outbox.ts";
 import { applyPaymentStatus } from "../src/payments/sync.ts";
-import { StripeProvider } from "../src/payments/stripe.ts";
+import { refundFailure, StripeProvider, type StripeEvent } from "../src/payments/stripe.ts";
 
 type TestApp = ReturnType<typeof makeTestApp>;
 
@@ -123,11 +123,13 @@ test("a late 'paid' signal does not bring a refunded order back", async () => {
 type Call = { url: string; method: string; headers: Record<string, string>; body: string };
 type Reply = { status?: number; json: unknown };
 
+const WEBHOOK_SECRET = "whsec_x";
+
 /**
  * A store on a pretend Stripe API. Checkout and the session work as usual;
  * `refunds` answers the calls to /v1/refunds.
  */
-function stripeStore(refunds: (call: Call) => Reply) {
+function stripeStore(refunds: (call: Call) => Reply, env: Record<string, string> = {}) {
   const calls: Call[] = [];
   const fetchFn = (async (url: string | URL | Request, init?: RequestInit) => {
     const call: Call = {
@@ -148,7 +150,7 @@ function stripeStore(refunds: (call: Call) => Reply) {
     return new Response(JSON.stringify(r.json), { status: r.status ?? 200, headers: { "content-type": "application/json" } });
   }) as typeof fetch;
   const t = makeTestApp({
-    env: { PAYMENT_PROVIDER: "stripe", STRIPE_SECRET_KEY: "sk_test_x", STRIPE_WEBHOOK_SECRET: "whsec_x" },
+    env: { PAYMENT_PROVIDER: "stripe", STRIPE_SECRET_KEY: "sk_test_x", STRIPE_WEBHOOK_SECRET: WEBHOOK_SECRET, ...env },
     payments: new StripeProvider("sk_test_x", fetchFn),
   });
   return { t, calls };
@@ -254,4 +256,118 @@ test("Stripe: a refund that is still pending is noted; a failed one is an error"
       )) as typeof fetch,
   );
   await assert.rejects(failed.refund("cs_1", { orderId: 1, orderNumber: "KB-1001", totalCents: 3490 }), /re_1 is failed/);
+});
+
+// ---- A refund that fails later ----
+
+/** Stripe's Refund object, as a refund.* webhook event carries it. */
+function refundObject(r: { id: string; status: string; failure_reason?: string | null; orderId?: number }) {
+  return {
+    id: r.id,
+    object: "refund",
+    amount: 3490,
+    currency: "eur",
+    status: r.status,
+    failure_reason: r.failure_reason ?? null,
+    payment_intent: "pi_1",
+    metadata: r.orderId ? { order_id: String(r.orderId), order_number: `KB-${1000 + r.orderId}` } : {},
+  };
+}
+
+/** A paid Stripe order that the back office cancelled. Stripe took the refund re_1 as pending. */
+async function pendingRefund() {
+  const { t } = stripeStore(() => ({ json: { id: "re_1", amount: 3490, currency: "eur", status: "pending" } }));
+  const o = await stripePaidOrder(t);
+  const admin = await loggedIn(t);
+  await admin.c.post(`/admin/orders/${o.orderId}/cancel`, { _csrf: admin.csrf, email: "1" });
+  assert.equal(getOrder(t.db, o.orderId)!.refundRef, "re_1");
+  await flushOutbox(t.deps);
+  t.mail.sent.length = 0;
+  return { t, admin: admin.c, ...o };
+}
+
+test("Stripe: a refund that fails later is noted on the order, and the shop gets an email", async () => {
+  const { t, admin, orderId, token, variantId, shopper } = await pendingRefund();
+  const failed = refundObject({ id: "re_1", status: "failed", failure_reason: "expired_or_canceled_card", orderId });
+  assert.equal((await sendStripeEvent(t, WEBHOOK_SECRET, "refund.failed", failed)).status, 200);
+
+  const o = getOrder(t.db, orderId)!;
+  assert.equal(o.status, "cancelled", "the order stays cancelled");
+  assert.ok(o.refundFailedAt);
+  assert.match(o.adminNote, /Refund re_1 failed: Stripe could not give .*34[.,]90 back: the card has expired or was closed\./);
+  assert.match(o.adminNote, /Pay it back another way, for example by bank transfer/);
+  assert.equal(stockOf(t.db, variantId), 5, "the stock stays back");
+
+  // No SHOP_NOTIFY_EMAIL: the back office login gets the email.
+  await flushOutbox(t.deps);
+  assert.equal(t.mail.sent.length, 1);
+  const mail = t.mail.sent[0]!;
+  assert.equal(mail.to.toLowerCase(), "mia@kettlebird.test");
+  assert.match(mail.subject, /^Refund failed: order KB-\d+ \(.*34[.,]90\)$/);
+  assert.match(mail.text, /Stripe could not give the money for order KB-\d+ back to Ada Brew \(ada@example\.com\)/);
+  assert.match(mail.text, /Refund {2}re_1/);
+  assert.match(mail.text, /bank transfer/);
+  assert.ok(mail.text.includes(`/admin/orders/${orderId}\n`));
+
+  // Stripe sends the same news again, and in another event: nothing more happens.
+  await sendStripeEvent(t, WEBHOOK_SECRET, "refund.failed", failed);
+  await sendStripeEvent(t, WEBHOOK_SECRET, "refund.updated", failed);
+  const again = getOrder(t.db, orderId)!;
+  assert.equal(again.adminNote.split("Refund re_1 failed").length - 1, 1);
+  assert.equal(again.refundFailedAt, o.refundFailedAt);
+  await flushOutbox(t.deps);
+  assert.equal(t.mail.sent.length, 1);
+
+  const detail = await admin.page(`/admin/orders/${orderId}`);
+  assert.match(detail, /<dt>Refund failed<\/dt><dd>.*34[.,]90 did not go back/);
+  assert.doesNotMatch(detail, /<dt>Refunded<\/dt>/);
+  assert.match(detail, /the card has expired or was closed/);
+  assert.match(await admin.page("/admin?status=cancelled"), /refund failed/);
+  const customer = await shopper.page(`/order/${token}`);
+  assert.match(customer, /We could not send the money back/);
+  assert.doesNotMatch(customer, /We sent/);
+});
+
+test("Stripe: a failed refund that is not the order's own refund adds a note only", async () => {
+  const { t, orderId } = await pendingRefund();
+  const old = refundObject({ id: "re_old", status: "failed", failure_reason: "lost_or_stolen_card", orderId });
+  await sendStripeEvent(t, WEBHOOK_SECRET, "refund.failed", old);
+  const o = getOrder(t.db, orderId)!;
+  assert.equal(o.refundFailedAt, null, "re_1, the order's own refund, did not fail");
+  assert.match(o.adminNote, /Refund re_old failed: .*the card was reported lost or stolen/);
+});
+
+test("Stripe: a failed refund that the store does not know still reaches the shop", async () => {
+  const { t } = stripeStore(() => ({ json: {} }), { SHOP_NOTIFY_EMAIL: "orders@kettlebird.test" });
+  await loggedIn(t);
+  const byHand = refundObject({ id: "re_hand", status: "failed", failure_reason: "charge_for_pending_refund_disputed" });
+  assert.equal((await sendStripeEvent(t, WEBHOOK_SECRET, "refund.failed", byHand)).status, 200);
+  assert.equal((await sendStripeEvent(t, WEBHOOK_SECRET, "refund.failed", byHand)).status, 200);
+  await flushOutbox(t.deps);
+  assert.equal(t.mail.sent.length, 1, "once, and only to SHOP_NOTIFY_EMAIL");
+  const mail = t.mail.sent[0]!;
+  assert.equal(mail.to, "orders@kettlebird.test");
+  assert.match(mail.subject, /^Refund failed: re_hand /);
+  assert.match(mail.text, /a payment that the store does not know/);
+  assert.match(mail.text, /the customer disputed the payment/);
+  assert.match(mail.text, /Do not pay the customer back another way/);
+});
+
+test("refundFailure reads only refunds that failed or were cancelled", () => {
+  const event = (type: string, object: Record<string, unknown>) => ({ id: "evt_1", type, data: { object } }) as unknown as StripeEvent;
+  assert.equal(refundFailure(event("refund.updated", refundObject({ id: "re_1", status: "succeeded" }))), null);
+  assert.equal(refundFailure(event("refund.updated", refundObject({ id: "re_1", status: "pending" }))), null);
+  assert.equal(refundFailure(event("checkout.session.completed", { id: "cs_1", status: "failed" })), null);
+  assert.deepEqual(refundFailure(event("charge.refund.updated", refundObject({ id: "re_2", status: "failed", orderId: 7 }))), {
+    ref: "re_2",
+    amountCents: 3490,
+    currency: "EUR",
+    reason: "unknown",
+    orderId: 7,
+  });
+  const cancelled = refundFailure(
+    event("refund.updated", { ...refundObject({ id: "re_3", status: "canceled" }), metadata: { order_id: "x" } }),
+  );
+  assert.equal(cancelled?.reason, "canceled");
+  assert.equal(cancelled?.orderId, null);
 });

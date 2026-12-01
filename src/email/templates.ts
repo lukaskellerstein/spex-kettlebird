@@ -124,3 +124,28 @@ ${config.shopName}
 `,
   };
 }
+
+/** For the shop: a refund that the payment service accepted first failed later. */
+export function refundFailedNotice(
+  f: { ref: string; amountCents: number; currency: string; provider: string; why: string; todo: string },
+  order: Order | null,
+  config: Config,
+): { subject: string; text: string } {
+  const amount = formatMoney(f.amountCents, { currency: f.currency, locale: config.locale });
+  const what = order
+    ? `the money for order ${order.number} back to ${order.name} (${order.email})`
+    : "money back for a payment that the store does not know, for example one you refunded by hand";
+  return {
+    subject: `Refund failed: ${order ? `order ${order.number}` : f.ref} (${amount})`,
+    text: `${f.provider} could not give ${what}.
+
+  Refund  ${f.ref}
+  Amount  ${amount}
+  Why     ${f.why}
+
+${f.todo}
+
+${order ? `Open the order in the back office:\n${config.baseUrl}/admin/orders/${order.id}` : "Look for the refund in the Stripe dashboard."}
+`,
+  };
+}

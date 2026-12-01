@@ -21,16 +21,20 @@ export type EmailRecord = {
   sentAt: string | null;
 };
 
-/** Queue an email. The same kind of email for the same order and address is queued only once. */
+/**
+ * Queue an email. The same kind of email for the same order and address is queued only once.
+ * This also holds for an email without an order (the unique index alone lets NULLs repeat).
+ */
 export function enqueueEmail(
   db: Db,
   e: { orderId: number | null; kind: string; to: string; subject: string; text: string; now: Date },
 ): void {
   db.prepare(
     `INSERT INTO emails (order_id, kind, to_addr, subject, body_text, created_at)
-     VALUES (?, ?, ?, ?, ?, ?)
+     SELECT ?, ?, ?, ?, ?, ?
+     WHERE NOT EXISTS (SELECT 1 FROM emails WHERE order_id IS ? AND kind = ? AND to_addr = ?)
      ON CONFLICT DO NOTHING`,
-  ).run(e.orderId, e.kind, e.to, e.subject, e.text, e.now.toISOString());
+  ).run(e.orderId, e.kind, e.to, e.subject, e.text, e.now.toISOString(), e.orderId, e.kind, e.to);
 }
 
 const flushing = new WeakMap<Db, Promise<void>>();

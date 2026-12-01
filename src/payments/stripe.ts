@@ -8,6 +8,7 @@ import type {
   CheckoutResult,
   PaymentProvider,
   PaymentStatus,
+  RefundFailure,
   RefundRequest,
   RefundResult,
 } from "./types.ts";
@@ -33,6 +34,9 @@ export type StripeRefund = {
   amount: number;
   currency: string;
   status: "pending" | "requires_action" | "succeeded" | "failed" | "canceled" | null;
+  /** Set when the refund failed or was cancelled, for example expired_or_canceled_card. */
+  failure_reason?: string | null;
+  metadata?: Record<string, string> | null;
 };
 
 export class StripeError extends Error {
@@ -198,7 +202,8 @@ export function sessionStatus(s: StripeSession): PaymentStatus {
 
 // ---- Webhooks ----
 
-export type StripeEvent = { id: string; type: string; data: { object: StripeSession } };
+/** checkout.session.* events carry a session, refund.* events a refund. */
+export type StripeEvent = { id: string; type: string; data: { object: StripeSession | StripeRefund } };
 
 /**
  * Check the Stripe-Signature header: t=<time>,v1=<hmac>.
@@ -238,7 +243,8 @@ export function verifyWebhook(
 
 /** What a webhook event means for the order. null = we do not care about this event. */
 export function eventStatus(event: StripeEvent): PaymentStatus | null {
-  const s = event.data.object;
+  if (!event.type.startsWith("checkout.session.")) return null;
+  const s = event.data.object as StripeSession;
   const money = { amountCents: s.amount_total ?? undefined, currency: s.currency ?? undefined };
   switch (event.type) {
     case "checkout.session.completed":
@@ -252,4 +258,23 @@ export function eventStatus(event: StripeEvent): PaymentStatus | null {
     default:
       return null;
   }
+}
+
+// refund.failed is the event to set up. The others say the same when a refund
+// changes, so they work too if someone sets them up. Docs: https://docs.stripe.com/refunds
+const REFUND_EVENTS = new Set(["refund.failed", "refund.updated", "charge.refund.updated"]);
+
+/** A refund that failed, or was cancelled, after Stripe first accepted it. null = not such an event. */
+export function refundFailure(event: StripeEvent): RefundFailure | null {
+  if (!REFUND_EVENTS.has(event.type)) return null;
+  const r = event.data.object as StripeRefund;
+  if (r.status !== "failed" && r.status !== "canceled") return null;
+  const orderId = r.metadata?.order_id ?? "";
+  return {
+    ref: r.id,
+    amountCents: r.amount,
+    currency: r.currency.toUpperCase(),
+    reason: r.failure_reason ?? (r.status === "canceled" ? "canceled" : "unknown"),
+    orderId: /^\d+$/.test(orderId) ? Number(orderId) : null,
+  };
 }

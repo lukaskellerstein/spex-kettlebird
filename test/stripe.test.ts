@@ -1,7 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { createHmac } from "node:crypto";
-import { addProduct, makeTestApp, stockOf } from "./helpers.ts";
+import { addProduct, makeTestApp, sendStripeEvent, stockOf, stripeSignature } from "./helpers.ts";
 import { encodeForm, sessionStatus, StripeProvider, verifyWebhook } from "../src/payments/stripe.ts";
 import { getOrder } from "../src/orders.ts";
 import { flushOutbox } from "../src/email/outbox.ts";
@@ -29,9 +28,7 @@ function fakeStripe(reply: (call: Call) => { status?: number; json: unknown }) {
 }
 
 function sign(payload: string, at: Date, secret = SECRET): string {
-  const t = Math.floor(at.getTime() / 1000);
-  const sig = createHmac("sha256", secret).update(`${t}.${payload}`).digest("hex");
-  return `t=${t},v1=${sig}`;
+  return stripeSignature(payload, at, secret);
 }
 
 test("encodeForm builds Stripe's nested fields", () => {
@@ -164,15 +161,8 @@ async function startOrder(t: ReturnType<typeof makeTestApp>, priceCents = 3000) 
   return { c, pot, sessionId, orderId: order.id };
 }
 
-async function sendEvent(t: ReturnType<typeof makeTestApp>, type: string, object: Record<string, unknown>, signature?: string) {
-  const payload = JSON.stringify({ id: `evt_${Math.random()}`, type, data: { object } });
-  return t.app.handle(
-    new Request("http://shop.test/webhooks/stripe", {
-      method: "POST",
-      headers: { "content-type": "application/json", "stripe-signature": signature ?? sign(payload, t.deps.clock()) },
-      body: payload,
-    }),
-  );
+function sendEvent(t: ReturnType<typeof makeTestApp>, type: string, object: Record<string, unknown>, signature?: string) {
+  return sendStripeEvent(t, SECRET, type, object, signature);
 }
 
 test("stripe webhook marks the order paid once, and sends one email", async () => {

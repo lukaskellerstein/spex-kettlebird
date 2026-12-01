@@ -126,6 +126,10 @@ const MIGRATIONS: string[] = [
   ALTER TABLE orders ADD COLUMN refunded_cents INTEGER;
   ALTER TABLE orders ADD COLUMN refunded_at TEXT;
   `,
+  // 3: the payment service accepted a refund, but it failed later (for example a closed card)
+  `
+  ALTER TABLE orders ADD COLUMN refund_failed_at TEXT;
+  `,
 ];
 
 export function openDb(path: string): Db {
