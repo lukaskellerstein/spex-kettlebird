@@ -124,6 +124,8 @@ export const t = {
   invalidKind: (kind: string) => `Neznámý druh zboží: ${kind}`,
   invalidPrice: 'Cena musí být celé číslo, 0 nebo více.',
   invalidStock: 'Počet na skladě musí být celé číslo, 0 nebo více.',
+  invalidSize: (grams: string) => `Tuto velikost neprodáváme: ${grams} g. Čaje mají velikosti 50 g, 100 g a 250 g.`,
+  teawareHasNoSizes: 'Konvice a šálky nemají velikosti, jen jednu cenu a jeden počet na skladě.',
   invalidPhotoType: (type: string) => `Tento typ fotky neumíme uložit: ${type}. Použijte JPEG, PNG, WebP nebo SVG.`,
 
   seedDone: (count: number, file: string) => `Ukázkové zboží přidáno (${count} položek) do ${file}.`,

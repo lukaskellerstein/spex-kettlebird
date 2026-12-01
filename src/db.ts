@@ -4,7 +4,7 @@ import { dirname } from 'node:path';
 import { createAccountsTable } from './accounts.ts';
 import { createBasketTable } from './basket.ts';
 import { addShippedAt, createOrderTables } from './orders.ts';
-import { addPhotoVersion, createProductsTable } from './products.ts';
+import { addPhotoVersion, createProductSizes, createProductsTable } from './products.ts';
 import { createSessionsTable } from './sessions.ts';
 import { createSignInLimitTables } from './sign-in-limit.ts';
 import { addFreeShippingLimit, addLegalTexts, addMailAddress, createSettingsTable } from './settings.ts';
@@ -26,6 +26,7 @@ export const MIGRATIONS: Migration[] = [
   addShippedAt, // 10
   addMailAddress, // 11
   addFreeShippingLimit, // 12
+  createProductSizes, // 13
 ];
 
 /**

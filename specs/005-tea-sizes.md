@@ -39,6 +39,11 @@ When the store works, Kettlebird wants to sell each tea in three sizes: 50 g, 10
 - D1 2026-12-01 The old price and stock of a tea become its 100 g size. The 50 g and 250 g
   sizes stay out of the store until they get a price (answer 3: ok).
 - D2 2026-12-01 This spec comes last, because IDEA.md says "When the store works".
+- D3 2026-12-01 Each size of a tea is one row in its own table, with a price (or none) and a
+  stock. A teapot or cup keeps its one price and stock in the product row. A tea's own price
+  and stock in the product row stay in the file after the upgrade, but no page reads them.
+- D4 2026-12-01 The sample teas of `npm run seed` get one price and stock, for 100 g, as in
+  D1. Their 50 g and 250 g sizes have no price until an owner sets one.
 
 ## Changes
 - 2026-12-01 written from IDEA.md and the answers of 2026-12-01 · "Build the whole Kettlebird store described in IDEA.md." · kb-654

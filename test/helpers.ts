@@ -161,13 +161,13 @@ export type OrderInput = {
 
 /**
  * Saves an order as checkout does, and leaves it pending. Each line gets its own product
- * in the store. Returns the order id.
+ * in the store: a teapot or cup, so the line needs no size. Returns the order id.
  */
 export function pendingOrder(db: DatabaseSync, o: OrderInput = {}): number {
   const items = o.items ?? [{ name: 'Sencha', price: 320, quantity: 2 }];
   const lines: BasketLine[] = items.map((i) => ({
     ...i,
-    productId: addProduct(db, { name: i.name, kind: 'green', description: '', price: i.price, stock: 100 }),
+    productId: addProduct(db, { name: i.name, kind: 'teaware', description: '', price: i.price, stock: 100 }),
     stock: 100,
     lineTotal: i.price * i.quantity,
   }));
