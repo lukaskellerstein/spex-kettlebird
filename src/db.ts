@@ -1,6 +1,7 @@
 import { DatabaseSync } from 'node:sqlite';
 import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
+import { createBasketTable } from './basket.ts';
 import { createProductsTable } from './products.ts';
 import { t } from './texts.ts';
 
@@ -9,6 +10,7 @@ export type Migration = (db: DatabaseSync) => void;
 
 export const MIGRATIONS: Migration[] = [
   createProductsTable, // 1
+  createBasketTable, // 2
 ];
 
 /**

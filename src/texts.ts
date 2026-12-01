@@ -18,8 +18,31 @@ export const t = {
   /** Whole koruny, for example "1 290 Kč". The spaces are non-breaking. */
   price: (koruny: number) => `${String(koruny).replace(/\B(?=(\d{3})+(?!\d))/g, ' ')} Kč`,
 
+  addToBasket: 'Do košíku',
+  basketTitle: 'Košík',
+  basketEmpty: 'Košík je prázdný.',
+  basketProduct: 'Zboží',
+  basketPrice: 'Cena za kus',
+  basketQuantity: 'Počet',
+  basketLineTotal: 'Celkem',
+  basketChange: 'Změnit',
+  basketRemove: 'Odebrat',
+  backToStore: 'Zpět do obchodu',
+  basketNotice: {
+    limit: 'Víc kusů nemáme skladem. V košíku je tolik, kolik máme.',
+    unavailable: 'Toto zboží je vyprodané nebo už není v nabídce.',
+    invalid: 'Počet zadejte jako celé číslo, 0 nebo více.',
+  },
+  /** A basket line changed because the stock dropped. `now` 0: the line was removed. */
+  basketFix: (name: string, now: number) =>
+    now === 0
+      ? `${name}: už není skladem, z košíku jsme položku odebrali.`
+      : `${name}: skladem je už jen ${now} ks, počet v košíku jsme snížili.`,
+
   notFoundTitle: 'Stránka nenalezena',
   notFoundText: 'Tuto stránku jsme nenašli.',
+  badRequestTitle: 'Chybný požadavek',
+  badRequestText: 'Tento požadavek neumíme zpracovat.',
   serverErrorTitle: 'Chyba',
   serverErrorText: 'Něco se pokazilo. Zkuste to prosím znovu.',
 

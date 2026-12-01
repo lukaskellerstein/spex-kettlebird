@@ -34,3 +34,51 @@ export function cards(html: string): Map<string, string> {
   }
   return found;
 }
+
+/** A browser with its own cookie. It follows no redirects, so a test sees each answer. */
+export class Visitor {
+  cookie = '';
+  readonly base: string;
+  constructor(base: string) {
+    this.base = base;
+  }
+
+  get(path: string): Promise<Response> {
+    return this.send(path, { method: 'GET' });
+  }
+
+  post(path: string, form: Record<string, string>): Promise<Response> {
+    return this.send(path, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams(form).toString(),
+    });
+  }
+
+  async page(path: string): Promise<string> {
+    const res = await this.get(path);
+    if (res.status !== 200) throw new Error(`GET ${path}: ${res.status}`);
+    return res.text();
+  }
+
+  private async send(path: string, init: RequestInit): Promise<Response> {
+    const headers = new Headers(init.headers);
+    if (this.cookie) headers.set('Cookie', this.cookie);
+    const res = await fetch(`${this.base}${path}`, { ...init, headers, redirect: 'manual' });
+    for (const set of res.headers.getSetCookie()) {
+      this.cookie = set.split(';')[0] ?? '';
+    }
+    return res;
+  }
+}
+
+/** Each line of the basket page: product name and amount. */
+export function basketLines(html: string): Map<string, number> {
+  const found = new Map<string, number>();
+  for (const [row] of html.matchAll(/<tr class="line"[\s\S]*?<\/tr>/g)) {
+    const name = row.match(/<td class="name">([\s\S]*?)<\/td>/)?.[1];
+    const amount = row.match(/name="quantity" value="(\d+)"/)?.[1];
+    if (name && amount) found.set(name, Number(amount));
+  }
+  return found;
+}

@@ -39,10 +39,19 @@ export function layout(title: string, body: string): string {
   .product .stock { margin-bottom: 1rem; font-size: .9rem; }
   .stock.in { color: #2f6b2f; }
   .stock.out { color: #a33a2a; }
+  header { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: .5rem; }
+  nav a { font-weight: 600; }
+  .product form { margin: 0 1rem 1rem; }
+  button { font: inherit; padding: .35rem .8rem; border: 1px solid #8a6d4b; border-radius: .35rem; background: #fff; cursor: pointer; }
+  .notice { padding: .5rem 1rem; border-left: .25rem solid #a33a2a; background: #fff; }
+  table.basket { width: 100%; border-collapse: collapse; background: #fff; }
+  table.basket th, table.basket td { padding: .5rem; border-bottom: 1px solid #e4dccf; text-align: left; }
+  table.basket .money { text-align: right; white-space: nowrap; }
+  table.basket input[type=number] { width: 4.5rem; }
 </style>
 </head>
 <body>
-<header><a href="/"><h1>${esc(t.storeName)}</h1></a><p>${esc(t.storeTagline)}</p></header>
+<header><div><a href="/"><h1>${esc(t.storeName)}</h1></a><p>${esc(t.storeTagline)}</p></div><nav><a href="/basket">${esc(t.basketTitle)}</a></nav></header>
 <main>
 ${body}
 </main>

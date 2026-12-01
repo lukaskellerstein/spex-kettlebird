@@ -1,6 +1,17 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import type { DatabaseSync } from 'node:sqlite';
+import {
+  addToBasket,
+  BASKET_COOKIE,
+  isBasketId,
+  newBasketId,
+  readBasket,
+  removeFromBasket,
+  setAmount,
+} from './basket.ts';
+import { basketPage, isBasketNotice, type BasketNotice } from './basket-page.ts';
 import { esc, layout } from './html.ts';
+import { BadRequest, cookieOf, readForm, redirect } from './http.ts';
 import { storePhoto } from './products.ts';
 import { storePage } from './store-page.ts';
 import { t } from './texts.ts';
@@ -35,7 +46,56 @@ function sendPhoto(db: DatabaseSync, id: number, res: ServerResponse): void {
   res.end(photo.bytes);
 }
 
-function handle(db: DatabaseSync, req: IncomingMessage, res: ServerResponse): void {
+const PRODUCT_ID = /^\d{1,15}$/;
+const AMOUNT = /^\d{1,6}$/;
+/** The basket cookie lasts 30 days (spec 002, Decisions). */
+const BASKET_COOKIE_SECONDS = 30 * 24 * 60 * 60;
+
+function sendBasket(db: DatabaseSync, req: IncomingMessage, url: URL, res: ServerResponse): void {
+  const id = cookieOf(req, BASKET_COOKIE);
+  const { lines, fixes } = isBasketId(id) ? readBasket(db, id) : { lines: [], fixes: [] };
+  const notice = url.searchParams.get('notice');
+  sendHtml(res, 200, basketPage(lines, fixes, isBasketNotice(notice) ? notice : undefined));
+}
+
+type BasketAction = 'add' | 'update' | 'remove';
+
+/** A basket form: add one piece, set the amount, or remove a line. Then back to the basket page. */
+async function changeBasket(db: DatabaseSync, req: IncomingMessage, action: BasketAction, res: ServerResponse) {
+  const form = await readForm(req);
+  const known = cookieOf(req, BASKET_COOKIE);
+  const basketId = isBasketId(known) ? known : newBasketId();
+  const headers =
+    basketId === known || action === 'remove'
+      ? {}
+      : { 'Set-Cookie': `${BASKET_COOKIE}=${basketId}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${BASKET_COOKIE_SECONDS}` };
+
+  const product = form.get('product') ?? '';
+  const amount = form.get('quantity') ?? '';
+  let notice: BasketNotice | undefined;
+  if (action === 'remove') {
+    if (PRODUCT_ID.test(product)) removeFromBasket(db, basketId, Number(product));
+  } else if (!PRODUCT_ID.test(product)) {
+    notice = 'unavailable';
+  } else if (action === 'add') {
+    const result = addToBasket(db, basketId, Number(product));
+    if (result !== 'added') notice = result;
+  } else if (!AMOUNT.test(amount)) {
+    notice = 'invalid';
+  } else {
+    const result = setAmount(db, basketId, Number(product), Number(amount));
+    if (result === 'limit' || result === 'unavailable') notice = result;
+  }
+  redirect(res, notice ? `/basket?notice=${notice}` : '/basket', headers);
+}
+
+const BASKET_ACTIONS: Record<string, BasketAction> = {
+  '/basket/add': 'add',
+  '/basket/update': 'update',
+  '/basket/remove': 'remove',
+};
+
+async function handle(db: DatabaseSync, req: IncomingMessage, res: ServerResponse): Promise<void> {
   const url = new URL(req.url ?? '/', 'http://localhost');
   const read = req.method === 'GET' || req.method === 'HEAD';
   if (read && url.pathname === '/') {
@@ -47,20 +107,31 @@ function handle(db: DatabaseSync, req: IncomingMessage, res: ServerResponse): vo
     sendPhoto(db, Number(photo[1]), res);
     return;
   }
+  if (read && url.pathname === '/basket') {
+    sendBasket(db, req, url, res);
+    return;
+  }
+  const action = BASKET_ACTIONS[url.pathname];
+  if (req.method === 'POST' && action) {
+    await changeBasket(db, req, action, res);
+    return;
+  }
   notFound(res);
 }
 
 export function createApp(db: DatabaseSync): Server {
   return createServer((req, res) => {
-    try {
-      handle(db, req, res);
-    } catch (err) {
+    handle(db, req, res).catch((err: unknown) => {
+      if (err instanceof BadRequest) {
+        sendHtml(res, 400, layout(t.badRequestTitle, `<h2>${esc(t.badRequestTitle)}</h2><p>${esc(t.badRequestText)}</p>`));
+        return;
+      }
       console.error(err);
       if (!res.headersSent) {
         sendHtml(res, 500, layout(t.serverErrorTitle, `<p>${esc(t.serverErrorText)}</p>`));
       } else {
         res.destroy();
       }
-    }
+    });
   });
 }

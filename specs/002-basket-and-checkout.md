@@ -81,6 +81,11 @@ ships only inside Czechia.
 - D6 2026-12-01 Law: the owners write the text of the terms and the privacy page (004).
   The app ships no legal text. Checkout needs a tick that accepts the terms.
 - D7 2026-12-01 The basket lives in the data file, under a random id in a cookie.
+- D8 2026-12-01 Basket details: the cookie `kb_basket` holds a random id of 128 bits. It
+  is HttpOnly and SameSite=Lax, and it lasts 30 days. "Do košíku" adds one piece and opens
+  the basket page. The lines show in the order they were added. The amount is a whole
+  number, and 0 removes the line. If the stock drops below a line, or the product is
+  hidden, the basket page cuts or removes that line and says which one.
 
 ## Changes
 - 2026-12-01 written from IDEA.md and the answers of 2026-12-01 · "Build the whole Kettlebird store described in IDEA.md." · kb-n11

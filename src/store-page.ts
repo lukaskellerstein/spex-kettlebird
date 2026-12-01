@@ -9,7 +9,8 @@ function card(p: StoreProduct): string {
     : `<div class="no-photo">${esc(t.noPhoto)}</div>`;
   const stock =
     p.stock > 0
-      ? `<p class="stock in">${esc(t.inStock)}</p>`
+      ? `<p class="stock in">${esc(t.inStock)}</p>
+<form method="post" action="/basket/add"><input type="hidden" name="product" value="${p.id}"><button>${esc(t.addToBasket)}</button></form>`
       : `<p class="stock out">${esc(t.soldOut)}</p>`;
   return `<article class="product">
 ${photo}
