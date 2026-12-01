@@ -119,6 +119,19 @@ export const t = {
   seedRefused: (file: string) =>
     `Datový soubor ${file} už zboží má. Ukázkové zboží jde přidat jen do prázdného souboru. Nic se nezměnilo.`,
 
+  account: {
+    usage: 'Použití: npm run account -- <e-mail>. Heslo se pak zadá v terminálu.',
+    noPasswordInArgs:
+      'Heslo do příkazu nepište, zůstalo by v historii terminálu. Použití: npm run account -- <e-mail>. Heslo se pak zadá v terminálu.',
+    badEmail: (email: string) => `Toto není e-mail: ${email}`,
+    askPassword: (email: string) => `Heslo pro ${email}: `,
+    askAgain: 'Heslo znovu: ',
+    tooShort: (min: number) => `Heslo musí mít aspoň ${min} znaků. Nic se nezměnilo.`,
+    notSame: 'Hesla nejsou stejná. Nic se nezměnilo.',
+    added: (email: string) => `Účet ${email} je přidán.`,
+    changed: (email: string) => `Účet ${email} má nové heslo.`,
+  },
+
   running: (url: string) => `Kettlebird běží na ${url}`,
   dataFile: (file: string) => `Datový soubor: ${file}`,
   dataFileTooNew: (file: string, fileVersion: number, appVersion: number) =>

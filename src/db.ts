@@ -1,6 +1,7 @@
 import { DatabaseSync } from 'node:sqlite';
 import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
+import { createAccountsTable } from './accounts.ts';
 import { createBasketTable } from './basket.ts';
 import { createOrderTables } from './orders.ts';
 import { createProductsTable } from './products.ts';
@@ -16,6 +17,7 @@ export const MIGRATIONS: Migration[] = [
   createSettingsTable, // 3
   createOrderTables, // 4
   addLegalTexts, // 5
+  createAccountsTable, // 6
 ];
 
 /**

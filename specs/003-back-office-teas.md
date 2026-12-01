@@ -51,6 +51,8 @@ hide a tea that they stopped selling. Only the two of them can get in.
   password" mail (answer 3: ok).
 - D2 2026-12-01 Passwords: scrypt from `node:crypto`, so no extra package.
 - D3 2026-12-01 Sessions live in the data file and end 7 days after the last use.
+- D4 2026-12-01 The account command asks for the password twice and takes 12 characters or
+  more. The email is kept in small letters, so `Jana@…` and `jana@…` are one account.
 
 ## Changes
 - 2026-12-01 written from IDEA.md and the answers of 2026-12-01 · "Build the whole Kettlebird store described in IDEA.md." · kb-h3n
