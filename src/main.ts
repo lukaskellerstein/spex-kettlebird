@@ -1,6 +1,7 @@
 // The entry of `npm start` (contracts/start.md): reads the settings, checks the port,
 // listens on it, and only then opens the data file (D5). SIGINT or SIGTERM stops it.
 
+import type { Server } from "node:http";
 import { connect } from "node:net";
 import type { DataFile } from "./datafile.ts";
 import { openDataFile } from "./datafile.ts";
@@ -50,23 +51,47 @@ async function start(): Promise<void> {
     return;
   }
 
+  // Stop: close only what is open, the server and every open connection once it exists,
+  // the data file once openDataFile has returned, so a stopped store is the one data file
+  // (contracts/start.md, Stop). The handlers come before the port check: openDataFile is
+  // synchronous, so a SIGINT during the first seed runs stop() after its COMMIT.
+  let server: Server | undefined;
+  let dataFile: DataFile | undefined;
+  let stopped = false;
+  const stop = (): void => {
+    if (stopped) return;
+    stopped = true;
+    if (server !== undefined) {
+      server.close();
+      server.closeAllConnections();
+    }
+    dataFile?.close();
+    dataFile = undefined;
+    console.log("Kettlebird stopped");
+    process.exitCode = 0;
+  };
+  process.on("SIGINT", stop);
+  process.on("SIGTERM", stop);
+
   // A port in use ends the start with code 1, before listen and before the data file is
-  // touched (D5).
-  if (await portInUse(settings.port)) {
+  // touched (D5). After a stop, the start goes no further.
+  const inUse = await portInUse(settings.port);
+  if (stopped) return;
+  if (inUse) {
     reportPortInUse(settings.port);
     return;
   }
 
-  let dataFile: DataFile | undefined;
-  const server = createStoreServer({
+  const store = createStoreServer({
     listProducts: () => {
       if (dataFile === undefined) throw new Error("The data file is not open yet.");
       return dataFile.listProducts();
     },
     photosDir: settings.photosDir,
   });
+  server = store;
 
-  server.on("error", (error: NodeJS.ErrnoException) => {
+  store.on("error", (error: NodeJS.ErrnoException) => {
     if (error.code === "EADDRINUSE") reportPortInUse(settings.port);
     else {
       console.error(`The store cannot listen on port ${settings.port}: ${error.message}`);
@@ -75,33 +100,18 @@ async function start(): Promise<void> {
   });
 
   // No host: dual stack, so localhost answers on IPv4 and IPv6 (D5).
-  server.listen(settings.port, () => {
+  store.listen(settings.port, () => {
+    if (stopped) return;
     try {
       dataFile = openDataFile(settings.dataFile);
     } catch (error) {
       console.error(`Cannot open the data file ${settings.dataFile}: ${(error as Error).message}`);
       process.exitCode = 1;
-      server.close();
+      store.close();
       return;
     }
     console.log(`Kettlebird runs at http://localhost:${settings.port}/`);
     console.log(`Data file: ${settings.dataFile}`);
-
-    // Stop: close the server and every open connection, then the data file, so a stopped
-    // store is the one data file (contracts/start.md, Stop).
-    let stopping = false;
-    const stop = (): void => {
-      if (stopping) return;
-      stopping = true;
-      server.close();
-      server.closeAllConnections();
-      dataFile?.close();
-      dataFile = undefined;
-      console.log("Kettlebird stopped");
-      process.exitCode = 0;
-    };
-    process.on("SIGINT", stop);
-    process.on("SIGTERM", stop);
   });
 }
 

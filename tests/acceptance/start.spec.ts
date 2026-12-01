@@ -3,12 +3,13 @@
 // start, a port in use, and the one data file that a stop leaves. HTTP only, no browser.
 
 import { test as base, expect } from "@playwright/test";
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { copyFileSync, existsSync, mkdtempSync, readdirSync, rmdirSync, rmSync, statSync } from "node:fs";
 import { createServer, type Server, type Socket } from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
+import { setTimeout as delay } from "node:timers/promises";
 import { closest, findAll, parseHtml, textOf, type HtmlElement } from "./support/html";
 import { npmStart, type NpmStart } from "./support/npm-start";
 import { freePort, STORE_FOLDER } from "./support/store";
@@ -438,4 +439,243 @@ test("TASK_001_05_port_in_use_exits_1_and_sigint_leaves_one_file", async ({ star
   expect(busy.output(), "stdout and stderr of the run on port 3108").toContain("3108");
   expect(stopMs, `the store exits within 5 s of the SIGINT. ${run.describe()}`).toBeDefined();
   expect(entries, "entries of folder A").toEqual(["kettlebird.db"]);
+});
+
+/** How `node src/main.ts` exited, and when (Date.now()). */
+interface NodeExit {
+  code: number | null;
+  signal: NodeJS.Signals | null;
+  at: number;
+}
+
+/** `node src/main.ts`, the command of `npm start`, run with no npm around it. */
+interface NodeMain {
+  startedAt: number;
+  output(): string;
+  exit(): NodeExit | undefined;
+  exited: Promise<void>;
+  closed: Promise<void>;
+  signalGroup(signal: NodeJS.Signals): void;
+  kill(): Promise<void>;
+  describe(): string;
+}
+
+/** Runs `node src/main.ts` in the store folder, in its own process group, with these settings. */
+function nodeMain(settings: Record<string, string>): NodeMain {
+  const startedAt = Date.now();
+  const child = spawn("node", ["src/main.ts"], {
+    cwd: STORE_FOLDER,
+    env: { ...process.env, ...settings },
+    detached: true, // its own process group, so the SIGINT goes to the group as Ctrl+C does
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+  let output = "";
+  child.stdout!.on("data", (chunk) => (output += chunk));
+  child.stderr!.on("data", (chunk) => (output += chunk));
+  child.on("error", (error) => (output += `\n${error.message}`));
+  let exit: NodeExit | undefined;
+  const exited = new Promise<void>((resolve) =>
+    child.on("exit", (code, signal) => {
+      exit = { code, signal, at: Date.now() };
+      resolve();
+    }),
+  );
+  const closed = new Promise<void>((resolve) => child.on("close", () => resolve()));
+  const groupAlive = () => {
+    if (child.pid === undefined) return false;
+    try {
+      process.kill(-child.pid, 0);
+      return true;
+    } catch {
+      return false;
+    }
+  };
+  const signalGroup = (signal: NodeJS.Signals) => {
+    if (child.pid === undefined) return;
+    try {
+      process.kill(-child.pid, signal);
+    } catch {
+      // the group is gone already
+    }
+  };
+  const settingsText = Object.entries(settings).map(([name, value]) => `${name}=${value}`).join(", ");
+  return {
+    startedAt,
+    output: () => output,
+    exit: () => exit,
+    exited,
+    closed,
+    signalGroup,
+    async kill() {
+      if (groupAlive()) {
+        signalGroup("SIGTERM");
+        const deadline = Date.now() + 3_000;
+        while (groupAlive() && Date.now() < deadline) await delay(50);
+        if (groupAlive()) signalGroup("SIGKILL");
+      }
+      if (exit === undefined) await Promise.race([exited, delay(1_000)]);
+    },
+    describe() {
+      const state =
+        exit === undefined
+          ? "still running"
+          : `exited with ${exit.signal ?? `code ${exit.code}`} after ${exit.at - startedAt} ms`;
+      return `node src/main.ts (${settingsText}) ${state}. Its output:\n${output}`;
+    },
+  };
+}
+
+/**
+ * Polls existsSync(file) on every setImmediate turn, with no sleep; the moment it is true,
+ * sends SIGINT to the process group of the run. Gives the time of the SIGINT, or undefined
+ * when the run exited, or `withinMs` passed, before the file was there.
+ */
+function sigintWhenFileExists(run: NodeMain, file: string, withinMs: number): Promise<number | undefined> {
+  const deadline = run.startedAt + withinMs;
+  return new Promise((resolve) => {
+    const poll = () => {
+      if (existsSync(file)) {
+        const at = Date.now();
+        run.signalGroup("SIGINT");
+        resolve(at);
+        return;
+      }
+      if (run.exit() !== undefined || Date.now() > deadline) {
+        resolve(undefined);
+        return;
+      }
+      setImmediate(poll);
+    };
+    poll();
+  });
+}
+
+/** Polls GET `url` every 100 ms until it answers 200, at most `withinMs` after the start of the run. */
+async function firstOkOf(
+  run: NodeMain,
+  url: string,
+  withinMs: number,
+): Promise<{ status: number | undefined; body: string | undefined }> {
+  const deadline = run.startedAt + withinMs;
+  let status: number | undefined;
+  while (Date.now() < deadline && run.exit() === undefined) {
+    try {
+      const response = await fetch(url, { signal: AbortSignal.timeout(Math.max(1, deadline - Date.now())) });
+      const body = await response.text();
+      status = response.status;
+      if (status === 200) return { status, body };
+    } catch {
+      // no answer yet
+    }
+    await delay(100);
+  }
+  return { status, body: undefined };
+}
+
+test("TASK_001_06_sigint_during_first_seed_exits_0_with_one_seeded_file", async ({ starts }) => {
+  // 5 runs of two starts each.
+  test.setTimeout(150_000);
+  const RUNS = 5;
+  const mains: NodeMain[] = [];
+  const startMain = (settings: Record<string, string>) => {
+    const run = nodeMain(settings);
+    mains.push(run);
+    return run;
+  };
+  const results: {
+    first: NodeMain;
+    exit: NodeExit | undefined;
+    sigintToExitMs: number | undefined;
+    entries: string[];
+    second: NodeMain | undefined;
+    status: number | undefined;
+    rows: Row[];
+  }[] = [];
+
+  try {
+    for (let index = 1; index <= RUNS; index++) {
+      const folderA = starts.folder();
+      const fileA = path.join(folderA, "kettlebird.db");
+      const first = startMain({ PORT: String(await freePort()), DATA_FILE: fileA });
+
+      const sigintAt = await sigintWhenFileExists(first, fileA, READY_WITHIN_MS);
+      if (sigintAt === undefined) {
+        throw new Error(`run ${index}: A/kettlebird.db did not appear within 5 s of the start. ${first.describe()}`);
+      }
+
+      const left = sigintAt + EXIT_WITHIN_MS - Date.now();
+      if (first.exit() === undefined && left > 0) await Promise.race([first.exited, delay(left)]);
+      if (first.exit() === undefined) {
+        first.signalGroup("SIGKILL");
+        await Promise.race([first.exited, delay(1_000)]);
+      }
+      await Promise.race([first.closed, delay(1_000)]); // the last output
+      const exit = first.exit();
+
+      const entries = readdirSync(folderA);
+
+      let second: NodeMain | undefined;
+      let status: number | undefined;
+      let rows: Row[] = [];
+      if (existsSync(fileA)) {
+        const fileB = path.join(starts.folder(), "kettlebird.db");
+        copyFileSync(fileA, fileB);
+        const port = await freePort();
+        second = startMain({ PORT: String(port), DATA_FILE: fileB });
+        const answer = await firstOkOf(second, `http://localhost:${port}/`, READY_WITHIN_MS);
+        status = answer.status;
+        if (answer.body !== undefined) rows = rowsOf(parseHtml(answer.body));
+        second.signalGroup("SIGINT");
+        await Promise.race([second.exited, delay(STOP_WITHIN_MS)]);
+      }
+
+      results.push({
+        first,
+        exit,
+        sigintToExitMs: exit === undefined ? undefined : exit.at - sigintAt,
+        entries,
+        second,
+        status,
+        rows,
+      });
+    }
+  } finally {
+    for (const run of mains) await run.kill();
+  }
+
+  const firstStarts = results.map((r, i) => `run ${i + 1}: ${r.first.describe()}`).join("\n");
+  const secondStarts = results
+    .map((r, i) => `run ${i + 1}: ${r.second?.describe() ?? "(no A/kettlebird.db to copy)"}`)
+    .join("\n");
+
+  expect(results.map((r) => r.exit?.code), `exit code of the first start, run by run.\n${firstStarts}`).toEqual([
+    0, 0, 0, 0, 0,
+  ]);
+  expect(results.map((r) => r.exit?.signal), `signal that ended the first start, run by run.\n${firstStarts}`).toEqual([
+    null, null, null, null, null,
+  ]);
+  for (const [i, r] of results.entries()) {
+    expect(r.sigintToExitMs ?? Number.POSITIVE_INFINITY, `run ${i + 1}: ms from the SIGINT to the exit`).toBeLessThanOrEqual(
+      5_000,
+    );
+  }
+  expect(results.map((r) => r.entries), "entries of folder A, run by run").toEqual([
+    ["kettlebird.db"],
+    ["kettlebird.db"],
+    ["kettlebird.db"],
+    ["kettlebird.db"],
+    ["kettlebird.db"],
+  ]);
+  expect(results.map((r) => r.status), `status of GET / of the start on the copy, run by run.\n${secondStarts}`).toEqual([
+    200, 200, 200, 200, 200,
+  ]);
+  expect(results.map((r) => r.rows.length), "article data-product elements on the copy, run by run").toEqual([
+    10, 10, 10, 10, 10,
+  ]);
+  for (const [i, r] of results.entries()) {
+    expect(sorted(r.rows.map((row) => row.name)), `run ${i + 1}: names on the copy`).toEqual(sorted(SEED_NAMES));
+    expect([...r.rows].sort(byName), `run ${i + 1}: rows (group, name, price, stock) on the copy`).toEqual(
+      [...SEED_ROWS].sort(byName),
+    );
+  }
 });

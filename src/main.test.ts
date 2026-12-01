@@ -130,6 +130,43 @@ test("SIGINT stops the store with code 0, leaves only the data file, and a copy 
   assert.deepEqual(readdirSync(folderB), ["kettlebird.db"]);
 });
 
+// Polls existsSync on every setImmediate turn, with no sleep; the moment the file exists,
+// sends SIGINT to the child. False when the child exited, or WITHIN_MS passed, first.
+function sigintWhenFileExists(run: Run, file: string): Promise<boolean> {
+  const deadline = Date.now() + WITHIN_MS;
+  return new Promise((resolve) => {
+    const poll = (): void => {
+      if (existsSync(file)) {
+        run.child.kill("SIGINT");
+        resolve(true);
+      } else if (run.child.exitCode !== null || run.child.signalCode !== null || Date.now() > deadline) {
+        resolve(false);
+      } else setImmediate(poll);
+    };
+    poll();
+  });
+}
+
+test("a SIGINT the moment a new data file exists stops the store with code 0, and leaves one seeded data file", async () => {
+  const folderA = newFolder();
+  const fileA = join(folderA, "kettlebird.db");
+  const first = startMain(await freePort(), fileA);
+  assert.equal(await sigintWhenFileExists(first, fileA), true, `stdout: ${first.stdout()} stderr: ${first.stderr()}`);
+
+  assert.equal(await first.exited(WITHIN_MS), 0, `stdout: ${first.stdout()} stderr: ${first.stderr()}`);
+  assert.equal(first.child.signalCode, null);
+  assert.deepEqual(readdirSync(folderA), ["kettlebird.db"]);
+
+  const fileB = join(newFolder(), "kettlebird.db");
+  copyFileSync(fileA, fileB);
+  const port = await freePort();
+  const second = startMain(port, fileB);
+  assert.equal(articlesOf(await pageOf(port, second)).length, 10);
+
+  second.child.kill("SIGINT");
+  assert.equal(await second.exited(WITHIN_MS), 0, `stderr: ${second.stderr()}`);
+});
+
 for (const host of ["127.0.0.1", undefined]) {
   const where = host === undefined ? "with no host" : `on ${host}`;
   test(`a server of the test listening ${where} at the port ends the start with code 1, naming the port, and no data file`, async () => {
