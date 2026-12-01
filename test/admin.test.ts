@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { addProduct, ADMIN_PASSWORD, loggedIn, makeTestApp } from "./helpers.ts";
 import { createUser, hashPassword, setPassword, verifyPassword } from "../src/auth.ts";
 import { getOrder } from "../src/orders.ts";
+import { flushOutbox } from "../src/email/outbox.ts";
 
 const PASSWORD = ADMIN_PASSWORD;
 
@@ -140,6 +141,47 @@ test("orders: a paid order is New; mark shipped moves it to Shipped", async () =
   // Shipping twice is refused.
   assert.equal((await c.post(`/admin/orders/${id}/ship`, { _csrf: csrf })).status, 409);
   assert.equal((await c.get("/admin/orders/9999")).status, 404);
+});
+
+test("mark shipped emails the customer once, unless the box is unticked", async () => {
+  const t = makeTestApp();
+  const id = await paidOrder(t);
+  await flushOutbox(t.deps);
+  t.mail.sent.length = 0;
+
+  const { c, csrf } = await loggedIn(t);
+  assert.match(await c.page(`/admin/orders/${id}`), /name="email" value="1" checked> Email the customer that it is on its way/);
+  const res = await c.post(`/admin/orders/${id}/ship`, { _csrf: csrf, email: "1" });
+  assert.equal(res.status, 303);
+  assert.equal(res.headers.get("location"), `/admin/orders/${id}?msg=shipped-emailed`);
+  await flushOutbox(t.deps);
+  assert.equal(t.mail.sent.length, 1);
+  const mail = t.mail.sent[0]!;
+  const order = getOrder(t.db, id)!;
+  assert.equal(mail.to, "ada@example.com");
+  assert.match(mail.subject, new RegExp(`order ${order.number} is on its way`));
+  assert.match(mail.text, /Hello Ada Brew/);
+  assert.match(mail.text, /1 x Teapot/);
+  assert.match(mail.text, /1 Leaf Lane/);
+  assert.ok(mail.text.includes(`http://shop.test/order/${order.token}`));
+  const detail = await c.page(`/admin/orders/${id}?msg=shipped-emailed`);
+  assert.match(detail, /The customer gets an email/);
+  assert.match(detail, /is on its way → ada@example.com: <strong>sent<\/strong>/);
+
+  // A second press is refused and sends nothing more.
+  assert.equal((await c.post(`/admin/orders/${id}/ship`, { _csrf: csrf, email: "1" })).status, 409);
+  await flushOutbox(t.deps);
+  assert.equal(t.mail.sent.length, 1);
+
+  // Box unticked: the order ships, and no email goes out.
+  const quiet = await paidOrder(t);
+  await flushOutbox(t.deps);
+  t.mail.sent.length = 0;
+  const res2 = await c.post(`/admin/orders/${quiet}/ship`, { _csrf: csrf });
+  assert.equal(res2.headers.get("location"), `/admin/orders/${quiet}?msg=shipped`);
+  assert.equal(getOrder(t.db, quiet)!.status, "shipped");
+  await flushOutbox(t.deps);
+  assert.equal(t.mail.sent.length, 0);
 });
 
 test("back office pages are not cached", async () => {

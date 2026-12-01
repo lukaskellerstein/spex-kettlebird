@@ -392,11 +392,20 @@ export function cancelPaidOrder(db: Db, orderId: number, now: Date, refund: Refu
   });
 }
 
-export function markShipped(db: Db, orderId: number, now: Date): boolean {
-  const res = db
-    .prepare("UPDATE orders SET status = 'shipped', shipped_at = ? WHERE id = ? AND status = 'paid'")
-    .run(now.toISOString(), orderId);
-  return res.changes === 1;
+/**
+ * The order left the shop. Returns true if this call changed the order.
+ * onShipped runs in the same transaction, so an email queued there is
+ * saved together with the new status, or not at all.
+ */
+export function markShipped(db: Db, orderId: number, now: Date, onShipped?: (order: Order) => void): boolean {
+  return transaction(db, () => {
+    const res = db
+      .prepare("UPDATE orders SET status = 'shipped', shipped_at = ? WHERE id = ? AND status = 'paid'")
+      .run(now.toISOString(), orderId);
+    if (res.changes !== 1) return false;
+    onShipped?.(getOrder(db, orderId)!);
+    return true;
+  });
 }
 
 export function addAdminNote(db: Db, orderId: number, text: string): void {

@@ -43,7 +43,7 @@ the terminal instead of sent.
 | A small Linux server | Runs the store | Any VPS with 1 GB RAM |
 | A domain name | The store's address | `shop.kettlebird.example` |
 | A Stripe account | Takes card payments | <https://stripe.com> |
-| An email account with SMTP | Sends order confirmations | Your email provider's "SMTP" or "app password" page |
+| An email account with SMTP | Sends order emails (confirmed, shipped, cancelled) | Your email provider's "SMTP" or "app password" page |
 
 ### Steps
 
@@ -97,7 +97,8 @@ which one.
 ## Daily work in the back office
 
 - **Orders → New**: paid orders that wait to ship, oldest first. Open one,
-  pack it, press **Mark as shipped**.
+  pack it, press **Mark as shipped**. The customer gets an email that the
+  order is on its way (untick the box if they picked it up in person).
 - **Cancel a paid order** (the customer changed their mind, or a tea ran
   out): open it under **New** and press **Cancel and refund**. Stripe gives
   the whole payment back, the items go back into stock, and the customer gets

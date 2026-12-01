@@ -84,6 +84,29 @@ ${config.baseUrl}/admin/orders/${order.id}
   };
 }
 
+/** We packed the order and gave it to the carrier. */
+export function orderShipped(order: Order, config: Config): { subject: string; text: string } {
+  return {
+    subject: `${config.shopName}: order ${order.number} is on its way`,
+    text: `Hello ${order.name},
+
+your order ${order.number} is packed and on its way to you.
+
+${lines(order, config)}
+
+We sent it to:
+${address(order, config)}
+
+You can see your order here:
+${config.baseUrl}/order/${order.token}
+
+If something is wrong, just reply to this email.
+
+${config.shopName}
+`,
+  };
+}
+
 /** We cancelled a paid order and gave the money back. */
 export function orderCancelled(order: Order, config: Config): { subject: string; text: string } {
   const m = (c: number) => formatMoney(c, { currency: order.currency, locale: config.locale });

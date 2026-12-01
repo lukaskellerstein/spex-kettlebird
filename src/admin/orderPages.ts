@@ -1,6 +1,7 @@
 import type { AppRouter } from "../app.ts";
 import { itemName } from "../catalog.ts";
-import { emailsForOrder, flushOutbox, retryEmail } from "../email/outbox.ts";
+import { emailsForOrder, enqueueEmail, flushOutbox, retryEmail } from "../email/outbox.ts";
+import { orderShipped } from "../email/templates.ts";
 import { html, type SafeHtml } from "../lib/html.ts";
 import { HttpError, htmlResponse, redirect } from "../lib/http.ts";
 import { countOrders, getOrder, listOrders, markShipped, type Order, type OrderStatus } from "../orders.ts";
@@ -23,6 +24,7 @@ const TABS: { status: OrderStatus; label: string; help: string }[] = [
 
 const NOTICES: Record<string, string> = {
   shipped: "Marked as shipped.",
+  "shipped-emailed": "Marked as shipped. The customer gets an email that the order is on its way.",
   cancelled: "Order cancelled. The money goes back to the customer, and the items are back in stock.",
 };
 
@@ -113,6 +115,7 @@ ${o.adminNote ? html`<p class="error">${o.adminNote}</p>` : ""}
         ? html`<form method="post" action="/admin/orders/${o.id}/ship" class="actions">
       ${csrfField(ctx)}
       <button data-confirm="Mark order ${o.number} as shipped?">Mark as shipped</button>
+      <label class="choice"><input type="checkbox" name="email" value="1" checked> Email the customer that it is on its way</label>
     </form>`
         : ""
     }
@@ -194,13 +197,17 @@ export function registerOrderRoutes(router: AppRouter): void {
 
   router.post(
     "/admin/orders/:id/ship",
-    guarded((ctx, p) => {
+    guarded((ctx, p, form) => {
+      const { db, clock, config, log } = ctx.deps;
       const order = loadOrder(p.id, ctx);
-      if (!markShipped(ctx.deps.db, order.id, ctx.deps.clock())) {
-        throw new HttpError(409, `Order ${order.number} is not waiting to ship.`);
-      }
-      ctx.deps.log.info(`Order ${order.number} shipped by ${ctx.admin.email}`);
-      return redirect(`/admin/orders/${order.id}?msg=shipped`);
+      const emailCustomer = form?.get("email") === "1";
+      const shipped = markShipped(db, order.id, clock(), (o) => {
+        if (emailCustomer) enqueueEmail(db, { orderId: o.id, kind: "shipped", to: o.email, ...orderShipped(o, config), now: clock() });
+      });
+      if (!shipped) throw new HttpError(409, `Order ${order.number} is not waiting to ship.`);
+      log.info(`Order ${order.number} shipped by ${ctx.admin.email}`);
+      if (emailCustomer) flushOutbox(ctx.deps).catch((err) => log.error("email flush failed", errorInfo(err)));
+      return redirect(`/admin/orders/${order.id}?msg=${emailCustomer ? "shipped-emailed" : "shipped"}`);
     }),
   );
 
