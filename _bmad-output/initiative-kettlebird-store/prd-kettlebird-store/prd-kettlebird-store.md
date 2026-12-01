@@ -225,7 +225,7 @@ Saved for this epic:
 
 ### E02 — Buy online
 
-Shoppers put products in a basket, check out as guests and pay online, and get a confirmation email. Done when a test payment — the provider's test mode, or a stand-in provider until OQ-2 is settled — makes a paid order, lowers stock and sends one email. Moves OKR-1, OKR-2, OKR-3. Needs products and sellable units from E01.
+Shoppers put products in a basket, check out as guests and pay online, and get a confirmation email. Done when a test payment — the provider's test mode, or a stand-in provider until OQ-2 is settled — makes a paid order, lowers stock and sends one email. Moves OKR-1, OKR-2, OKR-3. Needs products and sellable units from E01, and the owner-set shipping rule from the back office (E03).
 
 Saved for this epic:
 - "They do not need an account. They give a name, an address and an email, and they get an email that confirms the order. We ship only inside the country."
