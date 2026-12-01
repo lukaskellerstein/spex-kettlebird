@@ -8,13 +8,20 @@ import { FakeProvider } from "../src/payments/fake.ts";
 import type { Deps } from "../src/context.ts";
 import { createUser } from "../src/auth.ts";
 import type { PaymentProvider } from "../src/payments/types.ts";
+import { setShipping } from "../src/settings.ts";
 
 export const BASE = "http://shop.test";
 
-export function makeTestApp(opts: { env?: Record<string, string>; payments?: PaymentProvider } = {}) {
+/**
+ * Most tests use euro prices: €4.90 shipping, free from €50.
+ * storeDefaults: true gives a new store as it starts without a .env (Kč, 99 Kč shipping, free from 1 000 Kč).
+ */
+export function makeTestApp(opts: { env?: Record<string, string>; payments?: PaymentProvider; storeDefaults?: boolean } = {}) {
   let now = new Date("2026-12-01T10:00:00Z");
-  const config = loadConfig({ BASE_URL: BASE, ...opts.env });
+  const testEnv = opts.storeDefaults ? {} : { CURRENCY: "EUR", LOCALE: "en-IE", SHOP_COUNTRY: "Ireland" };
+  const config = loadConfig({ BASE_URL: BASE, ...testEnv, ...opts.env });
   const db = openDb(":memory:");
+  if (!opts.storeDefaults) setShipping(db, { rateCents: 490, freeFromCents: 5000 });
   const mail = memorySender();
   const fake = new FakeProvider(config.baseUrl);
   const deps: Deps = {

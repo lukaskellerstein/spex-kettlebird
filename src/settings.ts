@@ -7,7 +7,8 @@ export type ShippingSettings = {
   freeFromCents: number | null;
 };
 
-export const DEFAULT_SHIPPING: ShippingSettings = { rateCents: 490, freeFromCents: 5000 };
+/** A new store: 99 Kč for one parcel, free from 1 000 Kč (the owners' rule since 2026-12-01). */
+export const DEFAULT_SHIPPING: ShippingSettings = { rateCents: 9900, freeFromCents: 100000 };
 
 export function getSetting(db: Db, key: string): string | null {
   const row = db.prepare("SELECT value FROM settings WHERE key = ?").get(key) as { value: string } | undefined;

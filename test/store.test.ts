@@ -145,3 +145,22 @@ test("shipping: flat rate, free at the threshold, never free when unset", () => 
   assert.equal(quoteBasket(t.db, items).shippingCents, 600);
   assert.equal(quoteBasket(t.db, []).shippingCents, 0, "empty basket has no shipping");
 });
+
+test("a new store is in Kč: 99 Kč shipping, free from 1 000 Kč", async () => {
+  const t = makeTestApp({ storeDefaults: true });
+  const pot = addProduct(t.db, { name: "Teapot", priceCents: 99999, stock: 5 });
+  const pin = addProduct(t.db, { name: "Pin", priceCents: 1, stock: 5 });
+  const c = t.client();
+
+  await c.post("/basket/add", { variant: pot.variantIds[0]!, quantity: 1 });
+  let page = await c.page("/basket");
+  assert.match(page, /Shipping within Czechia/);
+  assert.match(page, /99,00\sKč/, "999,99 Kč pays 99 Kč shipping");
+  assert.match(page, /Add 0,01\sKč more for free shipping/);
+
+  await c.post("/basket/add", { variant: pin.variantIds[0]!, quantity: 1 });
+  page = await c.page("/basket");
+  assert.match(page, /1\s000,00\sKč/, "the subtotal is exactly 1 000 Kč");
+  assert.match(page, /<td class="num">Free<\/td>/, "exactly 1 000 Kč ships free");
+  assert.doesNotMatch(page, /more for free shipping/);
+});

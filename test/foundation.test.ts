@@ -69,6 +69,7 @@ test("config refuses unsafe production settings", () => {
   const dev = loadConfig({});
   assert.equal(dev.payment.provider, "fake");
   assert.equal(dev.mail.transport, "log");
+  assert.deepEqual([dev.currency, dev.locale, dev.country], ["CZK", "cs-CZ", "Czechia"], "the shop is Czech by default");
 });
 
 test("database migrates once and re-running is a no-op", () => {

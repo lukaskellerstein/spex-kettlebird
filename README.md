@@ -189,10 +189,13 @@ laptop to their phone.
 
 ## Shipping price
 
-We did not know what to charge, so it is a setting, not code. Start with
-what one parcel costs you at the post office, and set free shipping from an
-order total that leaves you enough margin. Change it any time under
-**Shipping**.
+The store counts in Kč. A new store charges 99 Kč for one parcel, and ships
+free from an order of 1 000 Kč (the goods only, without shipping). An order
+of exactly 1 000 Kč ships free. Change both any time under **Shipping**: what
+you save there wins over these starting values.
+
+For another country or currency, set `SHOP_COUNTRY`, `CURRENCY` and `LOCALE`
+in `.env`.
 
 ## Legal texts
 
