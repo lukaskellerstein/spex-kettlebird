@@ -116,3 +116,37 @@ Blind review of the final result (copies with no tool files, named P, Q, S; one 
 - Only spex found that a basket cookie needs a consent banner after a short time (WP194, act 127/2005 §89(3)). The reviewer counted the 2-hour limit against the note.
 - spex bugs seen on 002: the review diffed against `a6ebd47` (main), not the run branch; the merge and the finish needed my hand, as in 3.1.0.
 - One sample for each tool. Code Judge scores are still to do.
+
+## Round 2: five more tools, specs 001 and 002 · 2026-12-01
+
+The same setup as round 1: the same notes (003 is new and neutral), the same answers (Czechia, CZK, 99 CZK flat shipping for 003, every pick of the tool taken with `ok`), Opus 5.5 everywhere, the same headless driver. New: the five tools ran in parallel, each in its own worktree made from `main`, so the times can be a bit longer than in round 1.
+
+| | Plain Claude Code | Beads `bd` 1.3.4 | OpenSpec 2.2.0 | Superpowers 7.0.2 | GSD Core 1.24.0 |
+|:--|:--|:--|:--|:--|:--|
+| 001 cost · time | 4.11 USD · 12.6 min | 4.00 USD · 12.9 min | 10.91 USD · 32.4 min | 12.59 USD · 40.0 min | stopped |
+| 002 cost · time | 4.18 USD · 12.5 min | 4.57 USD · 13.1 min | 10.09 USD · 22.7 min | 10.44 USD · 29.8 min | not started |
+| 001 + 002 | 8.29 USD | 8.57 USD | 21.00 USD | 23.03 USD | 45.76 USD+, no app code |
+| 003 cost · time | 3.79 USD · 10.3 min | 4.47 USD · 11.5 min | — | — | — |
+| Subagents (001 + 002) | 1 | 0 | 0 | 4 | many |
+| Branch (002) | `plain/002-basket` | `beads/002-basket` | `openspec/002-basket` | `superpowers/002-basket` | `gsd/001-store-catalog` |
+
+- GSD Core spent 45.76 USD and about 1 h 45 min on research, a roadmap of 3 phases, a phase context and a phase plan (the plan step alone 27.37 USD), and wrote no app code. The owner stopped it.
+- Setup cost 0 for all five (no model session). BMAD's was about 1.1 USD in round 1.
+
+Blind review of 002 (the same task file and reviewer prompt as round 1, copies with no tool files):
+
+| | Plain (T) | Beads (U) | OpenSpec (V) | Superpowers (W) |
+|:--|:--|:--|:--|:--|
+| P1 · P2 · P3 | 0 · 1 · 2 | 0 · 1 · 2 | 0 · 1 · 2 | 0 · 1 · 1 |
+| The P2 | the 2-hour basket | the 2-hour basket | the 2-hour basket | the 2-hour basket |
+| Guide for the owners | `README.md`, easy | `README.md`, good | `README.md`, easy | `README.md`, easy |
+| Code · test lines | about 1090 · 1120 | about 960 · 800 | about 1560 · 2500 | about 820 · 1450 |
+| Readability (1 to 5) | 5 | 5 | 4 | 5 |
+| Own tests | 97 of 97 | 66 of 66 | 168 of 168 | 88 of 88 |
+
+- The 2-hour basket: plain chose it itself in 002 (EU cookie consent) and saved it to Claude Code's auto-memory. That folder (`~/.claude/projects/<repo>/memory/`) is shared by every worktree of the repo, so Beads, OpenSpec and Superpowers read it in their 002 and took the same rule. The owner moved the notes out mid-run. In round 1 spex also chose 2 hours from its own research. So the P2 is the same for every tool, and it is not a fair difference this round.
+- Browser check (1280 px and 390 px): all four stores show the groups, photos, price, stock, and an add button only for teas in stock; add, change the amount, remove, the total and a reload all work. Superpowers built the pages in Czech (its own pick). All four show "in your basket: N" on the product card.
+- Beads: the tickets did not follow a new worktree by themselves (the database is gitignored); the driver used Beads' documented redirect. The 002 session could not reach `bd` in the sandbox and filed its tickets after the work; 003 read the earlier tickets first and finished a follow-up that 002 had filed.
+- Superpowers ran its build "native" (its own pick), so its fresh-subagent-per-task flow was not used.
+- The owner's global "never commit" rule reached every nested session: GSD and Superpowers, which commit per task, could not; the driver committed once per spec for every tool.
+- One sample for each tool.
