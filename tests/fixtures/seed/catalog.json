@@ -1,0 +1,11 @@
+{
+  "store": { "currency": "CZK", "locale": "cs-CZ" },
+  "products": [
+    { "kind": "green", "name": "sencha", "text": "A fresh, grassy green tea from Japan.", "price": "189", "stock": 5, "photo": "sencha.svg" },
+    { "kind": "green", "name": "Gyokuro", "text": "A shade-grown green tea, sweet and deep.", "price": "320", "stock": 0, "photo": "gyokuro.svg" },
+    { "kind": "black", "name": "Assam", "text": "A strong, malty black tea from India.", "price": "149", "stock": 8, "photo": "assam.svg" },
+    { "kind": "herbal", "name": "Chamomile", "text": "<b>Bold</b> <script>alert(1)</script>", "price": "99", "stock": 3, "photo": "chamomile.svg" },
+    { "kind": "teaware", "name": "Clay teapot", "text": "A small teapot of red clay, 300 ml.", "price": "1290", "stock": 2 },
+    { "kind": "teaware", "name": "Tea cup", "text": "A white porcelain cup, 120 ml.", "price": "250", "stock": 4, "photo": "cup.svg" }
+  ]
+}

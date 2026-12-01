@@ -1,0 +1,6 @@
+{
+  "store": { "currency": "CZK", "locale": "cs-CZ" },
+  "products": [
+    { "kind": "herbal", "name": "Mint", "text": "Fresh.", "price": "89", "stock": 1, "photo": "mint.svg" }
+  ]
+}

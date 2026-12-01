@@ -20,3 +20,11 @@ build/
 .DS_Store
 *.swp
 *~
+
+# Kettlebird — store data and backups (never in git)
+data/
+backups/
+
+# Playwright output
+test-results/
+playwright-report/

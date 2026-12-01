@@ -1,0 +1,6 @@
+{
+  "store": { "currency": "CZK", "locale": "cs-CZ" },
+  "products": [
+    { "kind": "black", "name": "Assam", "text": "Malty.", "price": "189.50", "stock": 1 }
+  ]
+}

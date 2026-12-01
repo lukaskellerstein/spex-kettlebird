@@ -1,0 +1,188 @@
+/* Kettlebird — one stylesheet, system fonts, nothing from another host. */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  line-height: 1.5;
+  color: #2b2620;
+  background: #faf8f4;
+}
+
+a {
+  color: #2f5a1f;
+}
+
+a:focus-visible {
+  outline: 3px solid #c98a2b;
+  outline-offset: 2px;
+  border-radius: 2px;
+}
+
+.wrap {
+  max-width: 72rem;
+  margin: 0 auto;
+  padding: 0 1rem;
+}
+
+/* Header and footer */
+
+.site-header {
+  background: #2f4a2a;
+  color: #f6f3ea;
+  padding: 1.5rem 0;
+}
+
+.site-header h1 {
+  margin: 0;
+  font-size: 2rem;
+  letter-spacing: 0.02em;
+}
+
+.tagline {
+  margin: 0.25rem 0 0;
+  opacity: 0.9;
+}
+
+.brand {
+  margin: 0;
+  font-size: 1.25rem;
+  font-weight: 700;
+}
+
+.brand a {
+  color: inherit;
+  text-decoration: none;
+}
+
+.site-footer {
+  margin-top: 2rem;
+  padding: 1.5rem 0;
+  border-top: 1px solid #e4ddd0;
+  color: #6b6358;
+  font-size: 0.875rem;
+}
+
+main.wrap {
+  padding-top: 0.5rem;
+  padding-bottom: 2rem;
+}
+
+/* Groups and products */
+
+.group {
+  margin-top: 2rem;
+}
+
+.group h2 {
+  margin: 0 0 1rem;
+  padding-bottom: 0.25rem;
+  border-bottom: 2px solid #d9d2c3;
+  font-size: 1.5rem;
+}
+
+.products {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 16rem), 1fr));
+  gap: 1rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.product {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  overflow: hidden;
+  background: #fff;
+  border: 1px solid #e4ddd0;
+  border-radius: 0.75rem;
+}
+
+.product-photo {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+  background: #eeece8;
+}
+
+/* The "Out of stock" label carries the meaning; the dimmed photo only helps. */
+.product-out .product-photo {
+  opacity: 0.55;
+  filter: grayscale(0.6);
+}
+
+.product-body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: 0.75rem 1rem 1rem;
+}
+
+.product-name {
+  margin: 0;
+  font-size: 1.125rem;
+  overflow-wrap: anywhere;
+}
+
+.product-text {
+  flex: 1;
+  margin: 0;
+  color: #5a5248;
+  overflow-wrap: anywhere;
+}
+
+.product-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin: 0;
+}
+
+.price {
+  font-size: 1.125rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.stock {
+  padding: 0.125rem 0.5rem;
+  border-radius: 999px;
+  font-size: 0.875rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.stock-in {
+  background: #e3efd6;
+  color: #2f5a1f;
+}
+
+.stock-out {
+  background: #f3e1dc;
+  color: #8a2c17;
+}
+
+.empty {
+  margin-top: 2rem;
+  font-size: 1.125rem;
+}
+
+.message {
+  padding-top: 2rem;
+}

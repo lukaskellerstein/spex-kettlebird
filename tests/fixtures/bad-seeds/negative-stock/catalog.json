@@ -1,0 +1,6 @@
+{
+  "store": { "currency": "CZK", "locale": "cs-CZ" },
+  "products": [
+    { "kind": "oolong", "name": "Tie Guan Yin", "text": "Floral.", "price": "240", "stock": -1 }
+  ]
+}

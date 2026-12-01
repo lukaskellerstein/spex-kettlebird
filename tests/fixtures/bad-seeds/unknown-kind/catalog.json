@@ -1,0 +1,7 @@
+{
+  "store": { "currency": "CZK", "locale": "cs-CZ" },
+  "products": [
+    { "kind": "green", "name": "Sencha", "text": "Green.", "price": "189", "stock": 1 },
+    { "kind": "white", "name": "Matcha", "text": "Powder.", "price": "290", "stock": 1 }
+  ]
+}

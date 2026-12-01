@@ -1,0 +1,20 @@
+{
+  "store": { "currency": "CZK", "locale": "cs-CZ" },
+  "products": [
+    { "kind": "green", "name": "Sencha", "text": "A fresh, grassy green tea from Japan. Steep it at 75 °C for 2 minutes.", "price": "189", "stock": 12, "photo": "sencha.svg" },
+    { "kind": "green", "name": "Gyokuro", "text": "A shade-grown green tea from Japan, sweet and deep in taste.", "price": "390", "stock": 0, "photo": "gyokuro.svg" },
+    { "kind": "green", "name": "Dragon Well", "text": "Flat, pan-roasted leaves from Hangzhou with a soft, nutty taste.", "price": "260", "stock": 6, "photo": "dragon-well.svg" },
+    { "kind": "black", "name": "Assam", "text": "A strong, malty black tea from India. Good with a drop of milk.", "price": "149", "stock": 20, "photo": "assam.svg" },
+    { "kind": "black", "name": "Darjeeling First Flush", "text": "A light, flowery black tea from the spring harvest in the Himalayas.", "price": "320", "stock": 4, "photo": "darjeeling.svg" },
+    { "kind": "black", "name": "Lapsang Souchong", "text": "A black tea dried over pine smoke, with a bold, smoky taste.", "price": "210", "stock": 0, "photo": "lapsang-souchong.svg" },
+    { "kind": "oolong", "name": "Tie Guan Yin", "text": "A rolled oolong from Fujian, floral and creamy. Good for several steeps.", "price": "280", "stock": 7, "photo": "tie-guan-yin.svg" },
+    { "kind": "oolong", "name": "Oriental Beauty", "text": "A sweet oolong from Taiwan that tastes of honey and ripe fruit.", "price": "360", "stock": 3, "photo": "oriental-beauty.svg" },
+    { "kind": "herbal", "name": "Chamomile", "text": "Whole chamomile flowers, mild and calming. No caffeine.", "price": "120", "stock": 15, "photo": "chamomile.svg" },
+    { "kind": "herbal", "name": "Peppermint", "text": "Cool, fresh peppermint leaves from Czech fields. No caffeine.", "price": "110", "stock": 9, "photo": "peppermint.svg" },
+    { "kind": "herbal", "name": "Rooibos", "text": "A red bush from South Africa, sweet and round. No caffeine.", "price": "130", "stock": 0, "photo": "rooibos.svg" },
+    { "kind": "teaware", "name": "Cast iron teapot", "text": "A heavy Japanese tetsubin, 800 ml. It keeps the tea warm for a long time.", "price": "1890", "stock": 2, "photo": "cast-iron-teapot.svg" },
+    { "kind": "teaware", "name": "Glass teapot", "text": "A clear glass teapot with a steel strainer, 600 ml.", "price": "690", "stock": 5, "photo": "glass-teapot.svg" },
+    { "kind": "teaware", "name": "Porcelain cup", "text": "A thin, white porcelain cup for green and oolong tea, 120 ml.", "price": "180", "stock": 14, "photo": "porcelain-cup.svg" },
+    { "kind": "teaware", "name": "Clay cup", "text": "A hand-made cup of red clay from a Czech potter, 100 ml.", "price": "240", "stock": 8, "photo": "clay-cup.svg" }
+  ]
+}
