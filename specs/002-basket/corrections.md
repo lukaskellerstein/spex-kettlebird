@@ -58,3 +58,38 @@ Found: src/server.ts:191: The error log has no request method and path
 Pick: skip (you)
 Why: style of a log line
 State: closed: skipped
+
+## C10 · close · the basket empties when the payment goes through
+Found: 002 Not this and 004 line 37; DEC-002-T12
+Reaches: 004-online-payment: When does the basket empty? (spec.md:40)
+State: closed: no more work
+
+## C11 · close · the checkout refuses an Out of stock line
+Found: 002 D4, DEC-002-T13
+Reaches: 003-checkout: What does the checkout do with an Out of stock line? (spec.md:41)
+State: closed: no more work
+
+## C12 · close · readForm reads a streamed body to its end
+Found: deferred finding 002-1/F1, src/server.ts:50
+Reaches: 003-checkout: stop reading at 1024 bytes (spec.md:42)
+State: closed: no more work
+
+## C13 · close · the basket drops a tea that listProducts leaves out
+Found: 002 tasks.yaml D13, D14
+Reaches: 007-back-office-teas: a hidden tea reads as Out of stock (spec.md:43)
+State: closed: no more work
+
+## C14 · close · the sign-in needs its own cookie
+Found: DEC-002-S7, DEC-002-T12, 002 D7
+Reaches: 006-back-office-sign-in: Which cookie holds the sign-in? (spec.md:38)
+State: closed: no more work
+
+## C15 · close · the basket cookie keys a line by product id alone
+Found: 002 tasks.yaml E2, D13, D11, D2, U2
+Reaches: 009-tea-sizes-store: How does the basket cookie hold a size? (spec.md:40)
+State: closed: no more work
+
+## C16 · close · setAmount takes any number
+Found: deferred finding 002-1/F3, src/basket.ts:76
+Reaches: 009-tea-sizes-store: the size change adds the whole-number check (spec.md:41)
+State: closed: no more work
