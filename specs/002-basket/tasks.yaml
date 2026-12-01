@@ -1,6 +1,6 @@
 feature: "002"
 approvals:
-  tasks: d5ec55766c3a2ba4
+  tasks: ee2fc478adf3d2ac
   spec: 02f015c9a7a4b3ed
   requirements: c94a523df9471ce1
 approach: >-
@@ -157,7 +157,7 @@ tasks:
     context:
       - specs/002-basket/contracts/basket-page.md
       - src/server.ts
-      - src/server.test.ts
+      - src/server.test.ts:1-148
       - src/basket.ts
       - src/basket-page.ts:1-15
     design: [E2, D12, D13, D14]
@@ -178,7 +178,7 @@ tasks:
       In src/server.ts, per request, read the products once from options.listProducts() and the entries with readBasket(req.headers.cookie). GET and HEAD /: renderStorePage(products, basketPieces(basketLines(entries, products))). GET and HEAD /basket: 200 text/html; charset=utf-8, renderBasketPage(basketLines(entries, products)), no cookie. POST /basket/add: readForm as D14 says (413 with Connection close when too large), the id as D14 says, then addPiece on knownEntries(entries, products), and answer 303 with Location /basket and the Set-Cookie of basketSetCookie. 400 and 413 set no cookie. Every other method or address keeps the 404 of D14: a POST to /, a GET of /basket/add, any request to /basket/clear. createStoreServer keeps its options, so its caller does not change. In src/server.test.ts take "/basket" out of the 404 list, add "/basket/clear" and GET "/basket/add", and add tests: add Sencha with no cookie gives 303, Location /basket and basket=1:1 with Max-Age=7200, Path=/, HttpOnly and SameSite=Lax; add Da Hong Pao (id 6) to 1:1 gives basket=1:1; add id 999 gives 400 and no Set-Cookie; a 1025-byte body gives 413; GET /basket with basket=1:2.9:1 shows data-total "1668 CZK"; GET / with basket=hello reads "Basket (0)" and with basket=1:1.999:1 "Basket (1)"; GET / and GET /basket set no cookie.
     done_when: >-
       `npm run test:unit` exits 0, and src/server.test.ts shows that POST /basket/add with id=1 and no cookie answers 303 to /basket with a Set-Cookie of basket=1:1 that has Max-Age=7200, and GET /basket with the cookie basket=1:2.9:1 answers 200 with a data-total of "1668 CZK".
-    status: todo
+    status: done
   - id: T05
     title: Change the amount of a line and remove a line, at /basket/set and /basket/remove
     kind: story
@@ -190,7 +190,7 @@ tasks:
     context:
       - specs/002-basket/contracts/basket-page.md
       - src/server.ts
-      - src/server.test.ts
+      - src/server.test.ts:1-148
       - src/basket.ts
     design: [D12, D13, D14]
     interfaces:
@@ -206,4 +206,4 @@ tasks:
       In src/server.ts add POST /basket/set (fields id and amount) and POST /basket/remove (field id) next to /basket/add, with the same readForm, 413, 400 and 303 path. set: the id as D14 says, the amount digits only (else 400), then setAmount on knownEntries. remove: the id as D14 says (a product not in the basket is still a valid id), then removeLine on knownEntries. Each answers 303, Location /basket, with basketSetCookie of the new list, so a list left with no line sends basket=; Max-Age=0; Path=/. GET of /basket/set or /basket/remove stays 404. Extend src/server.test.ts: set Sencha to 11 on basket=1:2 gives basket=1:10; set 5 gives 1:5; set 0 on 1:2.9:1 gives 9:1; remove 9 on 1:2.9:1 gives 1:2; remove 1 on 1:1 gives Max-Age=0; set with amount -1 and with "abc" give 400 and no Set-Cookie; add, set 3 and remove of id 1 each give 303 to /basket; setting each of the 9 products in stock to 10, one request after the other, leaves a Set-Cookie line under 4096 bytes.
     done_when: >-
       `npm run test:unit` exits 0, and src/server.test.ts shows that POST /basket/set with id=1 and amount=11 on the cookie basket=1:2 answers 303 with basket=1:10, and POST /basket/remove with id=1 on basket=1:1 answers 303 with a Set-Cookie of basket= that has Max-Age=0.
-    status: todo
+    status: done
