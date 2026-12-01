@@ -103,8 +103,12 @@ which one.
   order is on its way (untick the box if they picked it up in person).
   If the carrier gave you a tracking number, or a link to follow the parcel,
   paste it into **Tracking number or link** first. It goes into the email
-  and onto the customer's order page. You cannot change it after you press
-  the button.
+  and onto the customer's order page.
+- **Add or fix the tracking later** (you forgot it, or made a typo): open
+  the order under **Shipped**, change the text in the tracking box, and
+  press **Save tracking**. The customer's order page shows the new text at
+  once. Leave the box ticked to send the customer an email with it. An empty
+  text removes the tracking, and sends no email.
 - **Cancel a paid order** (the customer changed their mind, or a tea ran
   out): open it under **New** and press **Cancel and refund**. Stripe gives
   the whole payment back, the items go back into stock, and the customer gets

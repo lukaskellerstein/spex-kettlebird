@@ -115,6 +115,30 @@ ${config.shopName}
   };
 }
 
+/**
+ * The owners added or changed the tracking after the order shipped.
+ * Only for an order that has tracking now.
+ */
+export function trackingChanged(order: Order, config: Config, hadTracking: boolean): { subject: string; text: string } {
+  const why = hadTracking
+    ? "The tracking for it changed. Please use this one, not the one from before."
+    : "Here is how to follow it.";
+  return {
+    subject: `${config.shopName}: tracking for order ${order.number}`,
+    text: `Hello ${order.name},
+
+your order ${order.number} is on its way. ${why}
+${tracking(order)}
+You can see your order here:
+${config.baseUrl}/order/${order.token}
+
+If something is wrong, just reply to this email.
+
+${config.shopName}
+`,
+  };
+}
+
 /** We cancelled a paid order and gave the money back. */
 export function orderCancelled(order: Order, config: Config): { subject: string; text: string } {
   const m = (c: number) => formatMoney(c, { currency: order.currency, locale: config.locale });

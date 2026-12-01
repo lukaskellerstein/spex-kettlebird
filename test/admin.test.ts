@@ -316,6 +316,119 @@ test("tracking: a web link is a link, other text is not, no tracking shows nothi
   assert.equal(getOrder(t.db, id)!.status, "paid");
 });
 
+test("tracking on a shipped order: add it later, change it, remove it; the email is optional", async () => {
+  const t = makeTestApp();
+  const id = await paidOrder(t);
+  const { c, csrf } = await loggedIn(t);
+  await c.post(`/admin/orders/${id}/ship`, { _csrf: csrf, email: "1" });
+  await flushOutbox(t.deps);
+  t.mail.sent.length = 0;
+  const order = getOrder(t.db, id)!;
+  const customerPage = () => t.client().page(`/order/${order.token}`);
+  const save = (fields: Record<string, string>) => c.post(`/admin/orders/${id}/tracking`, { _csrf: csrf, ...fields });
+
+  // Shipped without tracking: the form is there, empty, and the email box is ticked.
+  const before = await c.page(`/admin/orders/${id}`);
+  assert.match(before, /<form method="post" action="\/admin\/orders\/\d+\/tracking" class="panel">/);
+  assert.match(before, /<h2>Add tracking<\/h2>/);
+  assert.match(before, /<input type="text" id="tracking" name="tracking" value="" maxlength="300"/);
+  assert.match(before, /name="email" value="1" checked> Email the customer the new tracking/);
+  assert.doesNotMatch(before, /Mark as shipped/);
+
+  // Add it later, with an email.
+  let res = await save({ email: "1", tracking: " Z 111\n222 " });
+  assert.equal(res.status, 303);
+  assert.equal(res.headers.get("location"), `/admin/orders/${id}?msg=tracking-emailed`);
+  assert.equal(getOrder(t.db, id)!.tracking, "Z 111 222");
+  assert.equal(getOrder(t.db, id)!.status, "shipped");
+  await flushOutbox(t.deps);
+  assert.equal(t.mail.sent.length, 1);
+  assert.equal(t.mail.sent[0]!.to, "ada@example.com");
+  assert.equal(t.mail.sent[0]!.subject, `Kettlebird: tracking for order ${order.number}`);
+  assert.match(t.mail.sent[0]!.text, /on its way\. Here is how to follow it\.\n\nYour tracking number: Z 111 222\n\nYou can see your order here:/);
+  assert.ok(t.mail.sent[0]!.text.includes(`http://shop.test/order/${order.token}`));
+  assert.match(await customerPage(), /Your tracking number: <strong class="tracking">Z 111 222<\/strong>/);
+  const after = await c.page(`/admin/orders/${id}?msg=tracking-emailed`);
+  assert.match(after, /Tracking saved\. The customer gets an email with it\./);
+  assert.match(after, /<h2>Change the tracking<\/h2>/);
+  assert.match(after, /value="Z 111 222"/);
+  assert.match(after, /tracking for order KB-\d+ → ada@example.com: <strong>sent<\/strong>/);
+
+  // The same text again (a second click): nothing changes, and no second email.
+  res = await save({ email: "1", tracking: "Z 111 222" });
+  assert.equal(res.headers.get("location"), `/admin/orders/${id}?msg=tracking-same`);
+  await flushOutbox(t.deps);
+  assert.equal(t.mail.sent.length, 1);
+
+  // A fix: a new email that says it replaces the old one.
+  res = await save({ email: "1", tracking: "https://tracking.example.cz/?id=Z111223" });
+  assert.equal(res.headers.get("location"), `/admin/orders/${id}?msg=tracking-emailed`);
+  await flushOutbox(t.deps);
+  assert.equal(t.mail.sent.length, 2);
+  assert.match(
+    t.mail.sent[1]!.text,
+    /The tracking for it changed\. Please use this one, not the one from before\.\n\nFollow your parcel here:\nhttps:\/\/tracking\.example\.cz\/\?id=Z111223\n/,
+  );
+  assert.match(await customerPage(), /<a class="tracking" href="https:\/\/tracking\.example\.cz\/\?id=Z111223"[^>]*>Follow your parcel<\/a>/);
+
+  // Box unticked: saved, no email.
+  res = await save({ tracking: "Z 333" });
+  assert.equal(res.headers.get("location"), `/admin/orders/${id}?msg=tracking`);
+  assert.equal(getOrder(t.db, id)!.tracking, "Z 333");
+  await flushOutbox(t.deps);
+  assert.equal(t.mail.sent.length, 2);
+  assert.match(await customerPage(), /Your tracking number: <strong class="tracking">Z 333<\/strong>/);
+
+  // Empty removes it, and sends nothing, even with the box ticked.
+  res = await save({ email: "1", tracking: "   " });
+  assert.equal(res.headers.get("location"), `/admin/orders/${id}?msg=tracking-removed`);
+  assert.equal(getOrder(t.db, id)!.tracking, "");
+  await flushOutbox(t.deps);
+  assert.equal(t.mail.sent.length, 2);
+  assert.match(await customerPage(), /Your order is on its way\.<\/p>/);
+  assert.doesNotMatch(await c.page(`/admin/orders/${id}`), /<dt>Tracking/);
+
+  // Added again after that: a third email, again "here is how to follow it".
+  await save({ email: "1", tracking: "Z 444" });
+  await flushOutbox(t.deps);
+  assert.equal(t.mail.sent.length, 3);
+  assert.match(t.mail.sent[2]!.text, /Here is how to follow it\.\n\nYour tracking number: Z 444\n/);
+});
+
+test("tracking change: refused before shipping, too long keeps the form, needs the form token", async () => {
+  const t = makeTestApp();
+  const { c, csrf } = await loggedIn(t);
+
+  // A paid order has the ship form, not the tracking form.
+  const waiting = await paidOrder(t);
+  assert.doesNotMatch(await c.page(`/admin/orders/${waiting}`), /\/tracking" class="panel"/);
+  const early = await c.post(`/admin/orders/${waiting}/tracking`, { _csrf: csrf, tracking: "Z 1" });
+  assert.equal(early.status, 409);
+  assert.equal(getOrder(t.db, waiting)!.tracking, "");
+  assert.equal(getOrder(t.db, waiting)!.status, "paid");
+  assert.equal((await c.post("/admin/orders/9999/tracking", { _csrf: csrf, tracking: "Z 1" })).status, 404);
+
+  const id = await paidOrder(t);
+  await c.post(`/admin/orders/${id}/ship`, { _csrf: csrf, tracking: "Z 1" });
+  await flushOutbox(t.deps);
+  t.mail.sent.length = 0;
+
+  const long = "Z".repeat(301);
+  const res = await c.post(`/admin/orders/${id}/tracking`, { _csrf: csrf, tracking: long });
+  assert.equal(res.status, 422);
+  const page = await res.text();
+  assert.match(page, /The tracking number or link is too long\. It can have at most 300 characters\./);
+  assert.ok(page.includes(`value="${long}"`));
+  assert.match(page, /name="email" value="1"> Email the customer the new tracking/, "the email box stays unticked");
+  assert.equal(getOrder(t.db, id)!.tracking, "Z 1");
+
+  assert.equal((await c.post(`/admin/orders/${id}/tracking`, { tracking: "Z 2" })).status, 403);
+  assert.equal((await t.client().post(`/admin/orders/${id}/tracking`, { tracking: "Z 2" })).status, 403);
+  assert.equal(getOrder(t.db, id)!.tracking, "Z 1");
+  await flushOutbox(t.deps);
+  assert.equal(t.mail.sent.length, 0);
+});
+
 test("back office pages are not cached", async () => {
   const t = makeTestApp();
   const { c } = await loggedIn(t);

@@ -474,6 +474,33 @@ export function markShipped(
   });
 }
 
+/** What changeTracking did. */
+export type TrackingChange = "changed" | "unchanged" | "not-shipped";
+
+/**
+ * Add, change or remove the tracking of an order that already shipped, for
+ * example to fix a typo. An empty text removes it. onChanged runs in the same
+ * transaction, and only when the text changed. It gets the tracking from
+ * before, which is empty when there was none.
+ */
+export function changeTracking(
+  db: Db,
+  orderId: number,
+  tracking: string,
+  onChanged?: (order: Order, before: string) => void,
+): TrackingChange {
+  return transaction(db, () => {
+    const row = db.prepare("SELECT status, tracking FROM orders WHERE id = ?").get(orderId) as
+      | { status: OrderStatus; tracking: string }
+      | undefined;
+    if (row?.status !== "shipped") return "not-shipped";
+    if (row.tracking === tracking) return "unchanged";
+    db.prepare("UPDATE orders SET tracking = ? WHERE id = ?").run(tracking, orderId);
+    onChanged?.(getOrder(db, orderId)!, row.tracking);
+    return "changed";
+  });
+}
+
 export function addAdminNote(db: Db, orderId: number, text: string): void {
   db.prepare("UPDATE orders SET admin_note = TRIM(admin_note || char(10) || ?) WHERE id = ?").run(text, orderId);
 }

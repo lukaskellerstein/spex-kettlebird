@@ -1,10 +1,11 @@
 import type { AppRouter } from "../app.ts";
 import { itemName } from "../catalog.ts";
 import { emailsForOrder, enqueueEmail, flushOutbox, retryEmail } from "../email/outbox.ts";
-import { orderShipped } from "../email/templates.ts";
+import { orderShipped, trackingChanged } from "../email/templates.ts";
 import { html, type SafeHtml } from "../lib/html.ts";
 import { formString, HttpError, htmlResponse, redirect } from "../lib/http.ts";
 import {
+  changeTracking,
   cleanTracking,
   countOrders,
   getOrder,
@@ -36,6 +37,10 @@ const NOTICES: Record<string, string> = {
   shipped: "Marked as shipped.",
   "shipped-emailed": "Marked as shipped. The customer gets an email that the order is on its way.",
   cancelled: "Order cancelled. The money goes back to the customer, and the items are back in stock.",
+  tracking: "Tracking saved. The customer's order page shows it now.",
+  "tracking-emailed": "Tracking saved. The customer gets an email with it.",
+  "tracking-removed": "Tracking removed. The customer's order page shows none now.",
+  "tracking-same": "The tracking did not change, so no email went out.",
 };
 
 const STATUS_LABEL: Record<OrderStatus, string> = {
@@ -102,10 +107,10 @@ function cancelForm(ctx: AdminCtx, o: Order): SafeHtml {
     </form>`;
 }
 
-/** What the owner typed into the ship form. Kept when the form comes back with an error. */
-type ShipInput = { tracking: string; emailCustomer: boolean };
+/** What the owner typed into the ship or tracking form. Kept when the form comes back with an error. */
+type TrackingInput = { tracking: string; emailCustomer: boolean };
 
-function shipForm(ctx: AdminCtx, o: Order, input: ShipInput): SafeHtml {
+function shipForm(ctx: AdminCtx, o: Order, input: TrackingInput): SafeHtml {
   return html`<form method="post" action="/admin/orders/${o.id}/ship" class="panel">
       ${csrfField(ctx)}
       <h2>Ship this order</h2>
@@ -117,10 +122,23 @@ function shipForm(ctx: AdminCtx, o: Order, input: ShipInput): SafeHtml {
     </form>`;
 }
 
+/** On a shipped order: add the tracking later, fix a typo in it, or remove it. */
+function trackingForm(ctx: AdminCtx, o: Order, input: TrackingInput): SafeHtml {
+  return html`<form method="post" action="/admin/orders/${o.id}/tracking" class="panel">
+      ${csrfField(ctx)}
+      <h2>${o.tracking ? "Change the tracking" : "Add tracking"}</h2>
+      <label for="tracking">Tracking number or link</label>
+      <p class="hint">The customer's order page shows the new text at once. Leave it empty to remove the tracking.</p>
+      <input type="text" id="tracking" name="tracking" value="${input.tracking}" maxlength="${TRACKING_MAX_LENGTH}" autocomplete="off">
+      <label class="choice"><input type="checkbox" name="email" value="1"${input.emailCustomer ? " checked" : ""}> Email the customer the new tracking</label>
+      <button>Save tracking</button>
+    </form>`;
+}
+
 function orderDetail(
   ctx: AdminCtx,
   o: Order,
-  opts: { notice?: string | null; error?: string | null; status?: number; ship?: ShipInput } = {},
+  opts: { notice?: string | null; error?: string | null; status?: number; input?: TrackingInput } = {},
 ): Response {
   const locale = ctx.deps.config.locale;
   const emails = emailsForOrder(ctx.deps.db, o.id);
@@ -140,7 +158,8 @@ ${o.adminNote ? html`<p class="error">${o.adminNote}</p>` : ""}
         <tr class="total"><td colspan="3">Total</td><td class="num">${money(ctx, o.totalCents)}</td></tr>
       </tfoot>
     </table>
-    ${o.status === "paid" ? shipForm(ctx, o, opts.ship ?? { tracking: "", emailCustomer: true }) : ""}
+    ${o.status === "paid" ? shipForm(ctx, o, opts.input ?? { tracking: "", emailCustomer: true }) : ""}
+    ${o.status === "shipped" ? trackingForm(ctx, o, opts.input ?? { tracking: o.tracking, emailCustomer: true }) : ""}
     ${o.note ? html`<div class="panel"><h2>Note from the customer</h2><p>${o.note}</p></div>` : ""}
     ${o.status === "paid" ? cancelForm(ctx, o) : ""}
   </div>
@@ -228,7 +247,7 @@ export function registerOrderRoutes(router: AppRouter): void {
       const emailCustomer = form?.get("email") === "1";
       const tracking = cleanTracking(form ? formString(form, "tracking") : "");
       const error = trackingError(tracking);
-      if (error) return orderDetail(ctx, order, { error, status: 422, ship: { tracking, emailCustomer } });
+      if (error) return orderDetail(ctx, order, { error, status: 422, input: { tracking, emailCustomer } });
       const shipped = markShipped(db, order.id, { now: clock(), tracking }, (o) => {
         if (emailCustomer) enqueueEmail(db, { orderId: o.id, kind: "shipped", to: o.email, ...orderShipped(o, config), now: clock() });
       });
@@ -236,6 +255,37 @@ export function registerOrderRoutes(router: AppRouter): void {
       log.info(`Order ${order.number} shipped by ${ctx.admin.email}`);
       if (emailCustomer) flushOutbox(ctx.deps).catch((err) => log.error("email flush failed", errorInfo(err)));
       return redirect(`/admin/orders/${order.id}?msg=${emailCustomer ? "shipped-emailed" : "shipped"}`);
+    }),
+  );
+
+  router.post(
+    "/admin/orders/:id/tracking",
+    guarded((ctx, p, form) => {
+      const { db, clock, config, log } = ctx.deps;
+      const order = loadOrder(p.id, ctx);
+      const emailCustomer = form?.get("email") === "1";
+      const tracking = cleanTracking(form ? formString(form, "tracking") : "");
+      const error = trackingError(tracking);
+      if (error) return orderDetail(ctx, order, { error, status: 422, input: { tracking, emailCustomer } });
+      // No email when the tracking is removed: there is nothing to follow.
+      const emailed = emailCustomer && tracking !== "";
+      const result = changeTracking(db, order.id, tracking, (o, before) => {
+        if (!emailed) return;
+        // The outbox sends each kind of email once per order, so each change gets its own number.
+        const earlier = db
+          .prepare("SELECT COUNT(*) AS n FROM emails WHERE order_id = ? AND kind LIKE 'tracking:%'")
+          .get(o.id) as { n: number };
+        const mail = trackingChanged(o, config, before !== "");
+        enqueueEmail(db, { orderId: o.id, kind: `tracking:${earlier.n + 1}`, to: o.email, ...mail, now: clock() });
+      });
+      if (result === "not-shipped") {
+        throw new HttpError(409, `Order ${order.number} has not shipped, so it has no tracking to change.`);
+      }
+      if (result === "unchanged") return redirect(`/admin/orders/${order.id}?msg=tracking-same`);
+      log.info(`Order ${order.number} tracking ${tracking ? "changed" : "removed"} by ${ctx.admin.email}`);
+      if (emailed) flushOutbox(ctx.deps).catch((err) => log.error("email flush failed", errorInfo(err)));
+      const msg = !tracking ? "tracking-removed" : emailed ? "tracking-emailed" : "tracking";
+      return redirect(`/admin/orders/${order.id}?msg=${msg}`);
     }),
   );
 
