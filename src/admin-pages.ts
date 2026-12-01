@@ -7,7 +7,7 @@ import {
   type ProductErrors,
   type ProductInput,
 } from './product-form.ts';
-import { KINDS, type AdminProduct } from './products.ts';
+import { hasSizes, KINDS, SIZES, type AdminProduct } from './products.ts';
 import type { Session } from './sessions.ts';
 import { t } from './texts.ts';
 
@@ -65,7 +65,7 @@ export function productListPage(products: AdminProduct[], session: Session): str
   const a = t.admin;
   const rows = products
     .map(
-      (p) => `<tr class="product"><td><a href="/admin/products/${p.id}">${esc(p.name)}</a></td><td>${esc(t.kinds[p.kind])}</td><td class="money">${esc(t.price(p.price))}</td><td>${p.stock}</td><td>${esc(p.hidden ? a.hidden : a.shown)}</td><td class="actions">${hideButton(p, session)}</td></tr>`,
+      (p) => `<tr class="product"><td><a href="/admin/products/${p.id}">${esc(p.name)}</a></td><td>${esc(t.kinds[p.kind])}</td><td class="money">${priceCell(p)}</td><td>${stockCell(p)}</td><td>${esc(p.hidden ? a.hidden : a.shown)}</td><td class="actions">${hideButton(p, session)}</td></tr>`,
     )
     .join('\n');
   const table = products.length
@@ -81,9 +81,27 @@ ${rows}
   );
 }
 
-/** The values of a product, as the form shows them. */
+/** A tea: the price of each size, one size on each line (spec 005, A6). A teapot or cup: its one price. */
+function priceCell(p: AdminProduct): string {
+  if (!hasSizes(p.kind)) return esc(t.price(p.price));
+  return p.sizes.map((s) => esc(`${t.size(s.grams)}: ${s.price === null ? t.admin.noPrice : t.price(s.price)}`)).join('<br>');
+}
+
+/** A tea: the stock of each size, one size on each line. A teapot or cup: its one stock. */
+function stockCell(p: AdminProduct): string {
+  if (!hasSizes(p.kind)) return String(p.stock);
+  return p.sizes.map((s) => esc(`${t.size(s.grams)}: ${s.stock}`)).join('<br>');
+}
+
+/** The values of a product, as the form shows them. A tea fills the size fields, a teapot or cup the one price and stock. */
 export function productInput(p: AdminProduct): ProductInput {
-  return { name: p.name, kind: p.kind, description: p.description, price: String(p.price), stock: String(p.stock) };
+  const input = { ...EMPTY_PRODUCT, name: p.name, kind: p.kind, description: p.description };
+  if (!hasSizes(p.kind)) return { ...input, price: String(p.price), stock: String(p.stock) };
+  for (const s of p.sizes) {
+    input[`price${s.grams}`] = s.price === null ? '' : String(s.price);
+    input[`stock${s.grams}`] = String(s.stock);
+  }
+  return input;
 }
 
 /** The photo the product has now, if any. A hidden product's photo is not public, so only a note shows. */
@@ -120,8 +138,13 @@ export function productFormPage(
   const a = t.admin;
   const title = id === undefined ? a.addProduct : a.editProduct;
   const error = (name: keyof ProductErrors) => (errors[name] ? `<p class="error">${esc(errors[name])}</p>` : '');
-  const text = (name: 'name' | 'price' | 'stock', label: string, attrs: string) =>
-    `<div class="field"><label for="${name}">${esc(label)}</label><input ${attrs} id="${name}" name="${name}" value="${esc(input[name])}" required>${error(name)}</div>`;
+  const text = (name: keyof ProductInput, label: string, attrs: string, required = true) =>
+    `<div class="field"><label for="${name}">${esc(label)}</label><input ${attrs} id="${name}" name="${name}" value="${esc(input[name])}"${required ? ' required' : ''}>${error(name)}</div>`;
+  const whole = 'type="number" min="0" step="1" inputmode="numeric"';
+  // No script: both groups show, and the kind picks the one that counts (spec 005, A6).
+  const sizes = SIZES.map(
+    (g) => `${text(`price${g}`, a.sizePrice(g), whole, false)}\n${text(`stock${g}`, a.sizeStock(g), whole, false)}`,
+  ).join('\n');
   const options = KINDS.map(
     (kind) => `<option value="${kind}"${kind === input.kind ? ' selected' : ''}>${esc(t.kinds[kind])}</option>`,
   ).join('');
@@ -133,8 +156,13 @@ export function productFormPage(
 ${text('name', a.name, `type="text" maxlength="${MAX_NAME}"`)}
 <div class="field"><label for="kind">${esc(a.kind)}</label><select id="kind" name="kind">${options}</select>${error('kind')}</div>
 <div class="field"><label for="description">${esc(a.description)}</label><textarea id="description" name="description" rows="4" maxlength="${MAX_TEXT}">${esc(input.description)}</textarea>${error('description')}</div>
-${text('price', a.priceLabel, 'type="number" min="0" step="1" inputmode="numeric"')}
-${text('stock', a.stockLabel, 'type="number" min="0" step="1" inputmode="numeric"')}
+<fieldset class="sizes"><legend>${esc(a.teaFields)}</legend>
+${sizes}
+</fieldset>
+<fieldset class="one"><legend>${esc(a.teawareFields)}</legend>
+${text('price', a.priceLabel, whole, false)}
+${text('stock', a.stockLabel, whole, false)}
+</fieldset>
 <div class="field"><label for="photo">${esc(a.photo)}</label>${currentPhoto(product)}<input type="file" id="photo" name="photo" accept="${UPLOAD_TYPES.join(',')}">${error('photo')}</div>
 <button>${esc(a.save)}</button> <a href="/admin">${esc(a.back)}</a>
 </form>`,

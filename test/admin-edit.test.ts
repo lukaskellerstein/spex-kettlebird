@@ -9,7 +9,7 @@ function tea(over: Partial<NewProduct> = {}): NewProduct {
   return { name: 'Sencha', kind: 'green', description: 'Svěží japonský čaj.', price: 320, stock: 5, ...over };
 }
 
-const goodForm = { name: 'Tie Guan Yin', kind: 'oolong', description: 'Květinový oolong.', price: '360', stock: '15' };
+const goodForm = { name: 'Tie Guan Yin', kind: 'teaware', description: 'Květinový oolong.', price: '360', stock: '15' };
 
 async function setup() {
   const db = openDb(':memory:');
@@ -43,7 +43,7 @@ test('an owner adds a product with name, kind, short text, price and stock, and 
     const [saved] = allProducts(db);
     assert.deepEqual(
       { ...saved, id: 0 },
-      { id: 0, name: 'Tie Guan Yin', kind: 'oolong', description: 'Květinový oolong.', price: 360, stock: 15, hasPhoto: false, photoVersion: 1, hidden: false },
+      { id: 0, name: 'Tie Guan Yin', kind: 'teaware', description: 'Květinový oolong.', price: 360, stock: 15, hasPhoto: false, photoVersion: 1, hidden: false, sizes: [] },
     );
     const card = cards(await new Visitor(url).page('/')).get('Tie Guan Yin') ?? '';
     assert.match(card, /Květinový oolong\./);
@@ -65,13 +65,13 @@ test('an owner changes the name, kind, text, price and stock later, and the stor
     assert.equal(field(form, 'name'), 'Sencha');
     assert.equal(field(form, 'kind'), 'green');
     assert.equal(field(form, 'description'), 'Svěží japonský čaj.');
-    assert.equal(field(form, 'price'), '320');
-    assert.equal(field(form, 'stock'), '5');
+    assert.equal(field(form, 'price100'), '320');
+    assert.equal(field(form, 'stock100'), '5');
 
     const res = await admin.post(`/admin/products/${id}`, {
       csrf: csrfOf(form),
       name: 'Sencha Kagoshima',
-      kind: 'black',
+      kind: 'teaware',
       description: 'Teď jako černý čaj.',
       price: '350',
       stock: '0',
@@ -83,7 +83,7 @@ test('an owner changes the name, kind, text, price and stock later, and the stor
     assert.match(card, /Teď jako černý čaj\./);
     assert.match(card, new RegExp(t.price(350)));
     assert.match(card, new RegExp(t.soldOut));
-    assert.match(store, new RegExp(`<section class="kind" id="black">[\\s\\S]*Sencha Kagoshima`));
+    assert.match(store, new RegExp(`<section class="kind" id="teaware">[\\s\\S]*Sencha Kagoshima`));
     assert.equal(allProducts(db).length, 1);
   } finally {
     await close();

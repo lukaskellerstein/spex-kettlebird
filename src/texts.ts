@@ -165,6 +165,11 @@ export const t = {
     description: 'Krátký popis',
     priceLabel: 'Cena v Kč (celé koruny, s DPH)',
     stockLabel: 'Počet kusů skladem',
+    teaFields: 'Čaje: každá velikost má svou cenu a svůj počet skladem. Velikost bez ceny se v obchodě neukáže.',
+    teawareFields: 'Konvice a šálky: jedna cena a jeden počet skladem',
+    sizePrice: (grams: number) => `Cena za ${t.size(grams)} v Kč`,
+    sizeStock: (grams: number) => `Skladem ${t.size(grams)}, počet balení`,
+    noPrice: 'bez ceny',
     save: 'Uložit',
     back: 'Zpět na seznam',
     errors: {

@@ -52,6 +52,10 @@ When the store works, Kettlebird wants to sell each tea in three sizes: 50 g, 10
 - D7 2026-12-01 Mail and back office show a tea line as "Sencha, 50 g". An order line from
   before the upgrade keeps no size and shows as before. If such an order is paid after the
   upgrade, its tea lines take stock from the 100 g size (D1).
+- D8 2026-12-01 The product form has no script, so it shows both groups: a price and stock
+  for each size (teas), and one price and stock (teapots and cups). The kind picks the group
+  that is saved. An empty size price means "no price"; an empty size stock means 0. This
+  ends D6 for the form.
 
 ## Changes
 - 2026-12-01 written from IDEA.md and the answers of 2026-12-01 · "Build the whole Kettlebird store described in IDEA.md." · kb-654

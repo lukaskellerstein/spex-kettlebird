@@ -16,6 +16,11 @@ function listRows(html: string): string[][] {
   );
 }
 
+/** A tea with one price and stock: it is the 100 g size (spec 005, D1). Each size on its own line. */
+const teaPrices = (price: number) =>
+  [50, 100, 250].map((g) => `${t.size(g)}: ${g === 100 ? t.price(price) : t.admin.noPrice}`).join('');
+const teaStocks = (stock: number) => [50, 100, 250].map((g) => `${t.size(g)}: ${g === 100 ? stock : 0}`).join('');
+
 test('the product list shows every product, the hidden ones too, with kind, price, stock and state', async () => {
   const db = openDb(':memory:');
   addProduct(db, tea({ name: 'Assam', kind: 'black', price: 240, stock: 30 }));
@@ -26,8 +31,8 @@ test('the product list shows every product, the hidden ones too, with kind, pric
     const visitor = await owner(db, url);
     const rows = listRows(await visitor.page('/admin'));
     assert.deepEqual(rows, [
-      ['Gunpowder', t.kinds.green, t.price(160), '0', t.admin.hidden],
-      ['Assam', t.kinds.black, t.price(240), '30', t.admin.shown],
+      ['Gunpowder', t.kinds.green, teaPrices(160), teaStocks(0), t.admin.hidden],
+      ['Assam', t.kinds.black, teaPrices(240), teaStocks(30), t.admin.shown],
       ['Litinová konvice', t.kinds.teaware, t.price(1290), '4', t.admin.shown],
     ]);
   } finally {

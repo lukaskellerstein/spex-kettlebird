@@ -212,7 +212,8 @@ function pricedSizes(db: DatabaseSync, productId: number): PricedSize[] {
   return sizesOf(db, productId).flatMap((s) => (s.price === null ? [] : [{ ...s, price: s.price }]));
 }
 
-export type AdminProduct = Omit<StoreProduct, 'sizes'> & { hidden: boolean };
+/** `sizes`: every size of a tea, priced or not. A teapot or cup: none. */
+export type AdminProduct = Omit<StoreProduct, 'sizes'> & { hidden: boolean; sizes: Size[] };
 
 const ADMIN_COLUMNS = 'id, name, kind, description, price, stock, photo IS NOT NULL AS has_photo, photo_version, hidden';
 
@@ -227,6 +228,7 @@ function adminRow(r: Record<string, unknown>): AdminProduct {
     hasPhoto: r.has_photo === 1,
     photoVersion: Number(r.photo_version),
     hidden: r.hidden === 1,
+    sizes: [],
   };
 }
 
@@ -235,24 +237,35 @@ export function allProducts(db: DatabaseSync): AdminProduct[] {
   return db
     .prepare(`SELECT ${ADMIN_COLUMNS} FROM products`)
     .all()
-    .map(adminRow)
+    .map((r) => withSizes(db, adminRow(r)))
     .sort((a, b) => KINDS.indexOf(a.kind) - KINDS.indexOf(b.kind) || byName(a.name, b.name));
 }
 
 /** One product, hidden or not. */
 export function adminProduct(db: DatabaseSync, id: number): AdminProduct | undefined {
   const row = db.prepare(`SELECT ${ADMIN_COLUMNS} FROM products WHERE id = ?`).get(id);
-  return row ? adminRow(row) : undefined;
+  return row ? withSizes(db, adminRow(row)) : undefined;
 }
 
-/** `photo` undefined: the photo stays as it is. */
-export type ProductChange = Pick<NewProduct, 'name' | 'kind' | 'description'> & { price: number; stock: number; photo?: Photo };
+function withSizes(db: DatabaseSync, p: AdminProduct): AdminProduct {
+  return { ...p, sizes: sizesOf(db, p.id) };
+}
+
+/**
+ * `photo` undefined: the photo stays as it is. A tea: `sizes` sets every size. A tea with
+ * only `price` and `stock`: they are its 100 g size (spec 005, D1).
+ */
+export type ProductChange = Pick<NewProduct, 'name' | 'kind' | 'description' | 'price' | 'stock' | 'sizes'> & { photo?: Photo };
 
 /** Changes name, kind, text, price, stock and photo of a product (spec 003, A6). False: no such product. */
 export function updateProduct(db: DatabaseSync, id: number, p: ProductChange): boolean {
   if (!KINDS.includes(p.kind)) throw new Error(t.invalidKind(String(p.kind)));
-  if (!isWholeAtLeastZero(p.price)) throw new Error(t.invalidPrice);
-  if (!isWholeAtLeastZero(p.stock)) throw new Error(t.invalidStock);
+  const price = p.price ?? (hasSizes(p.kind) ? 0 : NaN);
+  const stock = p.stock ?? 0;
+  if (!isWholeAtLeastZero(price)) throw new Error(t.invalidPrice);
+  if (!isWholeAtLeastZero(stock)) throw new Error(t.invalidStock);
+  if (p.sizes && !hasSizes(p.kind)) throw new Error(t.teawareHasNoSizes);
+  const sizes = hasSizes(p.kind) ? sizesFrom(p.sizes ?? { 100: { price: p.price ?? null, stock } }) : [];
   if (p.photo && !(PHOTO_TYPES as readonly string[]).includes(p.photo.type)) {
     throw new Error(t.invalidPhotoType(p.photo.type));
   }
@@ -263,16 +276,12 @@ export function updateProduct(db: DatabaseSync, id: number, p: ProductChange): b
             `UPDATE products SET name = ?, kind = ?, description = ?, price = ?, stock = ?,
                photo = ?, photo_type = ?, photo_version = photo_version + 1 WHERE id = ?`,
           )
-          .run(p.name, p.kind, p.description, p.price, p.stock, p.photo.bytes, p.photo.type, id)
+          .run(p.name, p.kind, p.description, price, stock, p.photo.bytes, p.photo.type, id)
       : db
           .prepare('UPDATE products SET name = ?, kind = ?, description = ?, price = ?, stock = ? WHERE id = ?')
-          .run(p.name, p.kind, p.description, p.price, p.stock, id);
+          .run(p.name, p.kind, p.description, price, stock, id);
     const found = Number(result.changes) > 0;
-    // One price and stock for a tea are its 100 g size (spec 005, D1). A tea always has all its sizes.
-    if (found && hasSizes(p.kind)) {
-      db.prepare('INSERT OR IGNORE INTO product_sizes (product_id, grams) VALUES (?, 50), (?, 250)').run(id, id);
-      writeSizes(db, id, [{ grams: 100, price: p.price, stock: p.stock }]);
-    }
+    if (found) writeSizes(db, id, sizes);
     return found;
   });
 }

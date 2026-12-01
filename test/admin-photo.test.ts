@@ -12,10 +12,10 @@ const webp = new Uint8Array([...Buffer.from('RIFF'), 20, 0, 0, 0, ...Buffer.from
 const gif = new Uint8Array([...Buffer.from('GIF89a'), 1, 0, 1, 0]);
 const svg = new TextEncoder().encode('<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>');
 
-const fields = { name: 'Tie Guan Yin', kind: 'oolong', description: 'Květinový oolong.', price: '360', stock: '15' };
+const fields = { name: 'Tie Guan Yin', kind: 'teaware', description: 'Květinový oolong.', price: '360', stock: '15' };
 
 function tea(over: Partial<NewProduct> = {}): NewProduct {
-  return { name: 'Sencha', kind: 'green', description: 'Svěží japonský čaj.', price: 320, stock: 5, ...over };
+  return { name: 'Sencha', kind: 'teaware', description: 'Svěží japonský čaj.', price: 320, stock: 5, ...over };
 }
 
 /** A product form as the browser sends it: the fields, and a file in `photo` (an empty one if none is picked). */

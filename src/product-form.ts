@@ -1,5 +1,5 @@
 import type { Upload } from './http.ts';
-import { KINDS, type Kind, type Photo } from './products.ts';
+import { hasSizes, KINDS, SIZES, type Kind, type Photo, type SizeValues } from './products.ts';
 import { t } from './texts.ts';
 
 /** The longest name and short text a product can have (spec 003, D6). */
@@ -13,14 +13,30 @@ export const UPLOAD_TYPES = ['image/jpeg', 'image/png', 'image/webp'] as const;
 /** Price and stock: whole numbers, 0 or more, with at most 7 digits. */
 const WHOLE = /^\d{1,7}$/;
 
-export const PRODUCT_INPUTS = ['name', 'kind', 'description', 'price', 'stock'] as const;
+/**
+ * `price` and `stock`: the one price and stock of a teapot or cup. `price50` to `stock250`:
+ * the price and stock of each size of a tea (spec 005, A6).
+ */
+export const PRODUCT_INPUTS = [
+  'name', 'kind', 'description', 'price', 'stock',
+  'price50', 'stock50', 'price100', 'stock100', 'price250', 'stock250',
+] as const;
 export type ProductInput = Record<(typeof PRODUCT_INPUTS)[number], string>;
 export type ProductErrors = Partial<Record<keyof ProductInput | 'photo', string>>;
-/** `photo` undefined: the photo stays as it is. */
-export type ProductFields = { name: string; kind: Kind; description: string; price: number; stock: number; photo?: Photo };
+/** `photo` undefined: the photo stays as it is. A tea has `sizes`; a teapot or cup `price` and `stock`. */
+export type ProductFields = {
+  name: string;
+  kind: Kind;
+  description: string;
+  price?: number;
+  stock?: number;
+  sizes?: SizeValues;
+  photo?: Photo;
+};
 
 /** The values of an empty form for a new product. */
-export const EMPTY_PRODUCT: ProductInput = { name: '', kind: KINDS[0], description: '', price: '', stock: '' };
+export const EMPTY_PRODUCT = Object.fromEntries(PRODUCT_INPUTS.map((name) => [name, ''])) as ProductInput;
+EMPTY_PRODUCT.kind = KINDS[0];
 
 function startsWith(bytes: Uint8Array, at: number, sign: number[] | string): boolean {
   const want = typeof sign === 'string' ? [...Buffer.from(sign, 'latin1')] : sign;
@@ -56,21 +72,29 @@ export function readProductForm(form: URLSearchParams, upload?: Upload): { input
   else if ([...input.name].length > MAX_NAME) errors.name = e.tooLong;
   if (!(KINDS as readonly string[]).includes(input.kind)) errors.kind = e.kindUnknown;
   if ([...input.description].length > MAX_TEXT) errors.description = e.tooLong;
-  if (!WHOLE.test(input.price)) errors.price = e.priceWrong;
-  if (!WHOLE.test(input.stock)) errors.stock = e.stockWrong;
+  // A tea: each size may have no price (it then does not show), and an empty stock is 0.
+  // A teapot or cup: one price and one stock, both needed (spec 005, A6).
+  const tea = !errors.kind && hasSizes(input.kind as Kind);
+  const sizes: SizeValues = {};
+  if (tea) {
+    for (const grams of SIZES) {
+      const price = input[`price${grams}`];
+      const stock = input[`stock${grams}`];
+      if (price !== '' && !WHOLE.test(price)) errors[`price${grams}`] = e.priceWrong;
+      if (stock !== '' && !WHOLE.test(stock)) errors[`stock${grams}`] = e.stockWrong;
+      sizes[grams] = { price: price === '' ? null : Number(price), stock: Number(stock) };
+    }
+  } else {
+    if (!WHOLE.test(input.price)) errors.price = e.priceWrong;
+    if (!WHOLE.test(input.stock)) errors.stock = e.stockWrong;
+  }
   const { photo, error } = readPhoto(upload);
   if (error) errors.photo = error;
   if (Object.keys(errors).length > 0) return { input, errors };
+  const common = { name: input.name, kind: input.kind as Kind, description: input.description, photo };
   return {
     input,
     errors,
-    fields: {
-      name: input.name,
-      kind: input.kind as Kind,
-      description: input.description,
-      price: Number(input.price),
-      stock: Number(input.stock),
-      photo,
-    },
+    fields: tea ? { ...common, sizes } : { ...common, price: Number(input.price), stock: Number(input.stock) },
   };
 }
