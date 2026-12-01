@@ -111,6 +111,10 @@ ships only inside Czechia.
   set their own address in the back office (004). The `.invalid` domain can reach nobody.
   If the mail file cannot be written, the order stays paid, the person still sees the
   thank-you page, and the error goes to the log.
+- D13 2026-12-01 Terms and privacy: the pages are `/terms` and `/privacy`. The texts are
+  two settings, empty at the start. They are plain text, and a blank line starts a new
+  paragraph. At checkout, the links open in a new tab, so the form keeps what the person
+  typed.
 
 ## Changes
 - 2026-12-01 written from IDEA.md and the answers of 2026-12-01 · "Build the whole Kettlebird store described in IDEA.md." · kb-n11

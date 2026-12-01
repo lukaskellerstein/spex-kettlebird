@@ -4,7 +4,7 @@ import { dirname } from 'node:path';
 import { createBasketTable } from './basket.ts';
 import { createOrderTables } from './orders.ts';
 import { createProductsTable } from './products.ts';
-import { createSettingsTable } from './settings.ts';
+import { addLegalTexts, createSettingsTable } from './settings.ts';
 import { t } from './texts.ts';
 
 /** One step of the data file's schema. Never change a step that has shipped: add a new one. */
@@ -15,6 +15,7 @@ export const MIGRATIONS: Migration[] = [
   createBasketTable, // 2
   createSettingsTable, // 3
   createOrderTables, // 4
+  addLegalTexts, // 5
 ];
 
 /**

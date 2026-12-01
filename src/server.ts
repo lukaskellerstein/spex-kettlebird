@@ -13,7 +13,8 @@ import {
 import { basketPage, isBasketNotice, type BasketNotice } from './basket-page.ts';
 import { CHECKOUT_FIELDS, readCheckout } from './checkout.ts';
 import { checkoutPage } from './checkout-page.ts';
-import { shippingCharge } from './settings.ts';
+import { legalPage } from './legal-page.ts';
+import { legalTexts, shippingCharge } from './settings.ts';
 import { esc, layout } from './html.ts';
 import { BadRequest, cookieOf, readForm, redirect, sendHtml } from './http.ts';
 import { createPendingOrder, endUnpaid, markPaid, readOrder, setPaymentId } from './orders.ts';
@@ -85,7 +86,9 @@ async function checkout(db: DatabaseSync, deps: AppDeps, req: IncomingMessage, r
     sendHtml(res, 200, checkoutPage(lines, fixes, totals));
     return;
   }
-  const typed = Object.fromEntries(CHECKOUT_FIELDS.map(({ input }) => [input, form.get(input) ?? '']));
+  const typed = Object.fromEntries(
+    [...CHECKOUT_FIELDS.map(({ input }) => input), 'terms'].map((input) => [input, form.get(input) ?? '']),
+  );
   const { values, errors } = readCheckout(form);
   if (fixes.length > 0) {
     sendHtml(res, 409, checkoutPage(lines, fixes, totals, typed, errors, t.checkoutStockChanged));
@@ -202,6 +205,15 @@ async function handle(db: DatabaseSync, deps: AppDeps, req: IncomingMessage, res
   const photo = url.pathname.match(/^\/photos\/(\d{1,15})$/);
   if (read && photo) {
     sendPhoto(db, Number(photo[1]), res);
+    return;
+  }
+  if (read && (url.pathname === '/terms' || url.pathname === '/privacy')) {
+    const texts = legalTexts(db);
+    const html =
+      url.pathname === '/terms'
+        ? legalPage(t.termsTitle, texts.terms, t.termsMissing)
+        : legalPage(t.privacyTitle, texts.privacy, t.privacyMissing);
+    sendHtml(res, 200, html);
     return;
   }
   if (read && url.pathname === '/basket') {

@@ -56,6 +56,9 @@ export function layout(title: string, body: string): string {
   .field label { display: block; margin-bottom: .25rem; font-weight: 600; }
   .field input[type=text], .field input[type=email] { box-sizing: border-box; width: 100%; padding: .4rem; font: inherit; }
   .field .error { margin: .25rem 0 0; color: #a33a2a; }
+  .field.tick label { display: inline; }
+  .field.tick .links { margin: .25rem 0 0; font-size: .9rem; }
+  .legal { max-width: 45rem; }
 </style>
 </head>
 <body>

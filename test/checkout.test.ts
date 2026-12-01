@@ -26,7 +26,7 @@ function field(html: string, name: string): string {
   return html.match(new RegExp(`<div class="field" id="field-${name}">[\\s\\S]*?</div>`))?.[0] ?? '';
 }
 
-const good = { name: 'Jana Nováková', street: 'Dlouhá 12', city: 'Praha', postal_code: '110 00', email: 'jana@example.cz' };
+const good = { name: 'Jana Nováková', street: 'Dlouhá 12', city: 'Praha', postal_code: '110 00', email: 'jana@example.cz', terms: 'yes' };
 
 async function shopWithBasket(db: DatabaseSync) {
   const sencha = addProduct(db, item({}));
@@ -96,6 +96,7 @@ test('checkout asks for name, street and number, city, postal code and email, an
     'city',
     'postal_code',
     'email',
+    'terms',
   ]);
   assert.doesNotMatch(html, /country|země|zeme|stát/i);
   assert.ok(html.includes(t.shipsOnlyInCzechia));

@@ -19,6 +19,20 @@ function fields(typed: Typed, errors: CheckoutErrors): string {
   }).join('\n');
 }
 
+/** The tick that accepts the terms, with links to the terms and privacy pages (spec 002, A5). */
+function termsTick(typed: Typed, errors: CheckoutErrors): string {
+  const error = errors.terms;
+  const checked = typed.terms === 'yes' ? ' checked' : '';
+  const described = error ? ' aria-invalid="true" aria-describedby="terms-error"' : '';
+  const message = error ? `\n<p class="error" id="terms-error">${esc(error)}</p>` : '';
+  const link = (href: string, text: string) => `<a href="${href}" target="_blank" rel="noopener">${esc(text)}</a>`;
+  return `<div class="field tick" id="field-terms">
+<input type="checkbox" id="terms" name="terms" value="yes" required${checked}${described}>
+<label for="terms">${esc(t.acceptTerms)}</label>
+<p class="links">${esc(t.readTerms)} ${link('/terms', t.termsLink)} ${esc(t.and)} ${link('/privacy', t.privacyLink)}.</p>${message}
+</div>`;
+}
+
 /** The checkout page: the basket, read only, and the form for the address and email. */
 export function checkoutPage(
   lines: BasketLine[],
@@ -39,6 +53,7 @@ ${hasErrors ? `<p class="notice">${esc(t.checkoutFormHasErrors)}</p>` : ''}
 <h3>${esc(t.checkoutAddress)}</h3>
 <p>${esc(t.shipsOnlyInCzechia)}</p>
 ${fields(typed, errors)}
+${termsTick(typed, errors)}
 <p><button>${esc(t.checkoutSubmit)}</button></p>
 </form>`;
   return layout(t.checkoutTitle, body);

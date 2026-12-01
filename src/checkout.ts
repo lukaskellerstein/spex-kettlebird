@@ -9,7 +9,8 @@ export type CheckoutValues = {
   email: string;
 };
 export type CheckoutField = keyof CheckoutValues;
-export type CheckoutErrors = Partial<Record<CheckoutField, string>>;
+/** A message for each field with a problem. `terms`: the tick that accepts the terms. */
+export type CheckoutErrors = Partial<Record<CheckoutField | 'terms', string>>;
 
 /** The fields of the checkout form, in page order, with the name of each input. */
 export const CHECKOUT_FIELDS: { field: CheckoutField; input: string; type: string; autocomplete: string }[] = [
@@ -54,5 +55,7 @@ export function readCheckout(form: URLSearchParams): { values: CheckoutValues; e
     else errors.postalCode = e.postalCodeWrong;
   }
   if (!errors.email && !EMAIL.test(values.email)) errors.email = e.emailWrong;
+  // With no tick, the payment does not start (spec 002, A5).
+  if (form.get('terms') !== 'yes') errors.terms = e.termsMissing;
   return { values, errors };
 }

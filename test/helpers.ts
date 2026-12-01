@@ -90,13 +90,14 @@ export class Visitor {
   }
 }
 
-/** A checkout form with no mistakes. */
+/** A checkout form with no mistakes, and the tick that accepts the terms. */
 export const goodAddress = {
   name: 'Jana Nováková',
   street: 'Dlouhá 12',
   city: 'Praha',
   postal_code: '110 00',
   email: 'jana@example.cz',
+  terms: 'yes',
 };
 
 /**
