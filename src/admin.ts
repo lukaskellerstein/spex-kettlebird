@@ -13,7 +13,7 @@ import {
   useSession,
   type Session,
 } from './sessions.ts';
-import { allProducts } from './products.ts';
+import { allProducts, setHidden } from './products.ts';
 
 /** The cookie that ties the sign-in form to its browser, before there is a session. */
 const SIGN_IN_COOKIE = 'kb_signin';
@@ -104,6 +104,12 @@ export async function handleAdmin(db: DatabaseSync, req: IncomingMessage, res: S
     }
     if (url.pathname === '/admin/sign-out') {
       signOut(db, req, res);
+      return true;
+    }
+    const hide = url.pathname.match(/^\/admin\/products\/(\d{1,15})\/(hide|show)$/);
+    if (hide) {
+      if (setHidden(db, Number(hide[1]), hide[2] === 'hide')) redirect(res, '/admin');
+      else sendHtml(res, 404, adminNotFoundPage(session));
       return true;
     }
   } else if (read && (url.pathname === '/admin' || url.pathname === '/admin/')) {

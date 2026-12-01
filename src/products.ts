@@ -77,8 +77,9 @@ export function addProduct(db: DatabaseSync, p: NewProduct): number {
   return Number(result.lastInsertRowid);
 }
 
-export function setHidden(db: DatabaseSync, id: number, hidden: boolean): void {
-  db.prepare('UPDATE products SET hidden = ? WHERE id = ?').run(hidden ? 1 : 0, id);
+/** Hides a product or shows it again (spec 003, A8). False: no such product. */
+export function setHidden(db: DatabaseSync, id: number, hidden: boolean): boolean {
+  return Number(db.prepare('UPDATE products SET hidden = ? WHERE id = ?').run(hidden ? 1 : 0, id).changes) > 0;
 }
 
 export function countProducts(db: DatabaseSync): number {

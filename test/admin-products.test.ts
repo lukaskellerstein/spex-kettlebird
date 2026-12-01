@@ -12,7 +12,7 @@ function tea(over: Partial<NewProduct> = {}): NewProduct {
 /** The rows of the back office product list: name, kind, price, stock, and hidden or shown. */
 function listRows(html: string): string[][] {
   return [...html.matchAll(/<tr class="product"[\s\S]*?<\/tr>/g)].map(([row]) =>
-    [...row.matchAll(/<td[^>]*>([\s\S]*?)<\/td>/g)].map((m) => m[1]!.replace(/<[^>]+>/g, '').trim()),
+    [...row.matchAll(/<td(?! class="actions")[^>]*>([\s\S]*?)<\/td>/g)].map((m) => m[1]!.replace(/<[^>]+>/g, '').trim()),
   );
 }
 

@@ -45,16 +45,22 @@ export function adminNotFoundPage(session: Session): string {
   return adminPage(t.notFoundTitle, `<h2>${esc(t.notFoundTitle)}</h2><p>${esc(t.notFoundText)}</p>`, session);
 }
 
+/** The button that hides a product, or shows a hidden one again. */
+function hideButton(p: AdminProduct, session: Session): string {
+  const action = p.hidden ? 'show' : 'hide';
+  return `<form method="post" action="/admin/products/${p.id}/${action}">${csrfField(session.csrf)}<button>${esc(p.hidden ? t.admin.show : t.admin.hide)}</button></form>`;
+}
+
 /** The list of every product, the hidden ones too (spec 003, A5). */
 export function productListPage(products: AdminProduct[], session: Session): string {
   const a = t.admin;
   const rows = products
     .map(
-      (p) => `<tr class="product"><td>${esc(p.name)}</td><td>${esc(t.kinds[p.kind])}</td><td class="money">${esc(t.price(p.price))}</td><td>${p.stock}</td><td>${esc(p.hidden ? a.hidden : a.shown)}</td></tr>`,
+      (p) => `<tr class="product"><td>${esc(p.name)}</td><td>${esc(t.kinds[p.kind])}</td><td class="money">${esc(t.price(p.price))}</td><td>${p.stock}</td><td>${esc(p.hidden ? a.hidden : a.shown)}</td><td class="actions">${hideButton(p, session)}</td></tr>`,
     )
     .join('\n');
   const table = products.length
-    ? `<table class="basket"><thead><tr><th>${esc(a.name)}</th><th>${esc(a.kind)}</th><th class="money">${esc(a.price)}</th><th>${esc(a.stock)}</th><th>${esc(a.state)}</th></tr></thead>
+    ? `<table class="basket"><thead><tr><th>${esc(a.name)}</th><th>${esc(a.kind)}</th><th class="money">${esc(a.price)}</th><th>${esc(a.stock)}</th><th>${esc(a.state)}</th><th></th></tr></thead>
 <tbody>
 ${rows}
 </tbody></table>`

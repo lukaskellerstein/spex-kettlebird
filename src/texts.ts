@@ -139,6 +139,8 @@ export const t = {
     state: 'Stav',
     shown: 'V nabídce',
     hidden: 'Skryto',
+    hide: 'Skrýt',
+    show: 'Zobrazit',
   },
 
   account: {
