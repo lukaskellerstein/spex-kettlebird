@@ -59,7 +59,8 @@ const AMOUNT = /^\d{1,6}$/;
 function basketOf(db: DatabaseSync, req: IncomingMessage) {
   const id = cookieOf(req, BASKET_COOKIE);
   const { lines, fixes } = isBasketId(id) ? readBasket(db, id) : { lines: [], fixes: [] };
-  return { id, lines, fixes, totals: totalsOf(lines, shippingRule(db)) };
+  const rule = shippingRule(db);
+  return { id, lines, fixes, totals: { ...totalsOf(lines, rule), freeOver: rule.freeOver } };
 }
 
 function sendBasket(db: DatabaseSync, req: IncomingMessage, url: URL, res: ServerResponse): void {

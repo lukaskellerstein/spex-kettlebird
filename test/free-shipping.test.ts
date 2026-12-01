@@ -122,3 +122,31 @@ test('the upgrade gives a running store the limit, and saved orders keep their s
   const mail = confirmationMail({ ...late, number: late.number! }, senderOf('obchod@kettlebird.invalid'));
   assert.ok(mail.text.includes(`${t.shipping}: ${t.price(99)}`));
 });
+
+/** The line under the basket table that names the free-shipping rule, or undefined. */
+function ruleLine(html: string): string | undefined {
+  return html.match(/<p class="shipping-rule">([^<]*)<\/p>/)?.[1];
+}
+
+test('basket and checkout name the free-shipping rule, with the limit from the settings', async (ctx) => {
+  const db = openDb(':memory:');
+  const { app, visitor, sample } = await shop(db);
+  ctx.after(app.close);
+  await visitor.post('/basket/add', { product: String(sample) });
+
+  const rule = `Doprava zdarma pro objednávky nad ${t.price(1000)}`;
+  assert.equal(t.freeShippingRule(1000), rule);
+  assert.equal(ruleLine(await visitor.page('/basket')), rule);
+  assert.equal(ruleLine(await visitor.page('/checkout')), rule);
+
+  db.prepare('UPDATE settings SET free_shipping_over = 1500').run();
+  assert.equal(ruleLine(await visitor.page('/basket')), `Doprava zdarma pro objednávky nad ${t.price(1500)}`);
+  assert.equal(ruleLine(await visitor.page('/checkout')), `Doprava zdarma pro objednávky nad ${t.price(1500)}`);
+
+  db.prepare('UPDATE settings SET free_shipping_over = NULL').run();
+  for (const path of ['/basket', '/checkout']) {
+    const html = await visitor.page(path);
+    assert.equal(ruleLine(html), undefined, path);
+    assert.ok(!html.includes('Doprava zdarma'), path);
+  }
+});

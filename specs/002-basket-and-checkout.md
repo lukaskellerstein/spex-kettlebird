@@ -165,6 +165,8 @@ ships only inside Czechia.
   on a running store. An order keeps the shipping it saved at checkout, so paid orders
   and pending orders from before the upgrade do not change.
 - D23 2026-12-01 A free shipping line shows `0 Kč`, as it does now with a charge of 0.
+- D24 2026-12-01 The rule of A17 is one line just under the totals of the basket table, on
+  the basket page and on the checkout page. An empty basket shows no table, so no rule.
 
 ## Changes
 - 2026-12-01 written from IDEA.md and the answers of 2026-12-01 · "Build the whole Kettlebird store described in IDEA.md." · kb-n11

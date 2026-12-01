@@ -4,6 +4,9 @@ import { t } from './texts.ts';
 
 export type BasketNotice = keyof typeof t.basketNotice;
 
+/** The totals, with the free-shipping limit that the page names. null: no free shipping. */
+export type ShownTotals = Totals & { freeOver: number | null };
+
 export function isBasketNotice(value: string | null): value is BasketNotice {
   return value !== null && Object.hasOwn(t.basketNotice, value);
 }
@@ -27,8 +30,11 @@ function totalRows(totals: Totals, extraCells: number): string {
   ].join('\n');
 }
 
-/** The basket as a table. With `editable`, each line has forms to change the amount or remove it. */
-export function basketTable(lines: BasketLine[], totals: Totals, editable: boolean): string {
+/**
+ * The basket as a table, and the free-shipping rule under it (spec 002, A17). With
+ * `editable`, each line has forms to change the amount or remove it.
+ */
+export function basketTable(lines: BasketLine[], totals: ShownTotals, editable: boolean): string {
   const row = (l: BasketLine) => {
     const product = `<input type="hidden" name="product" value="${l.productId}">`;
     const amount = editable
@@ -52,11 +58,11 @@ ${lines.map(row).join('\n')}
 <tfoot>
 ${totalRows(totals, editable ? 1 : 0)}
 </tfoot>
-</table>`;
+</table>${totals.freeOver === null ? '' : `\n<p class="shipping-rule">${esc(t.freeShippingRule(totals.freeOver))}</p>`}`;
 }
 
 /** The basket page: one row for each line, where the visitor changes the amount or removes it. */
-export function basketPage(lines: BasketLine[], fixes: BasketFix[], totals: Totals, notice?: BasketNotice): string {
+export function basketPage(lines: BasketLine[], fixes: BasketFix[], totals: ShownTotals, notice?: BasketNotice): string {
   const content =
     lines.length === 0
       ? `<p class="empty">${esc(t.basketEmpty)}</p>`

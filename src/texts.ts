@@ -52,6 +52,8 @@ export const t = {
   toCheckout: 'K pokladně',
   subtotal: 'Mezisoučet',
   shipping: 'Doprava',
+  /** The rule under the basket, for example "Doprava zdarma pro objednávky nad 1 000 Kč". */
+  freeShippingRule: (koruny: number) => `Doprava zdarma pro objednávky nad ${t.price(koruny)}`,
   total: 'Celkem k úhradě',
   checkoutTitle: 'Pokladna',
   checkoutAddress: 'Doručovací adresa',

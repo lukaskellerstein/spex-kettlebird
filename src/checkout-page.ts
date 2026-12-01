@@ -1,5 +1,5 @@
-import { basketNotes, basketTable } from './basket-page.ts';
-import type { BasketFix, BasketLine, Totals } from './basket.ts';
+import { basketNotes, basketTable, type ShownTotals } from './basket-page.ts';
+import type { BasketFix, BasketLine } from './basket.ts';
 import { CHECKOUT_FIELDS, MAX_FIELD_LENGTH, type CheckoutErrors } from './checkout.ts';
 import { esc, layout } from './html.ts';
 import { t } from './texts.ts';
@@ -37,7 +37,7 @@ function termsTick(typed: Typed, errors: CheckoutErrors): string {
 export function checkoutPage(
   lines: BasketLine[],
   fixes: BasketFix[],
-  totals: Totals,
+  totals: ShownTotals,
   typed: Typed = {},
   errors: CheckoutErrors = {},
   notice?: string,
