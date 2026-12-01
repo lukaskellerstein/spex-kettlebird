@@ -9,6 +9,11 @@ export const t = {
   serverErrorTitle: 'Chyba',
   serverErrorText: 'Něco se pokazilo. Zkuste to prosím znovu.',
 
+  invalidKind: (kind: string) => `Neznámý druh zboží: ${kind}`,
+  invalidPrice: 'Cena musí být celé číslo, 0 nebo více.',
+  invalidStock: 'Počet na skladě musí být celé číslo, 0 nebo více.',
+  invalidPhotoType: (type: string) => `Tento typ fotky neumíme uložit: ${type}. Použijte JPEG, PNG, WebP nebo SVG.`,
+
   running: (url: string) => `Kettlebird běží na ${url}`,
   dataFile: (file: string) => `Datový soubor: ${file}`,
   dataFileTooNew: (file: string, fileVersion: number, appVersion: number) =>

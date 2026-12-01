@@ -68,6 +68,9 @@ one data file, which two people can run and back up.
 - D7 2026-12-01 Type check: `npm run typecheck` runs `tsc` with no output files. TypeScript
   and `@types/node` are the only packages, and only for development. Node runs the app
   without them.
+- D8 2026-12-01 Products: names in one kind sort in Czech order ("ch" after "h"). A photo
+  is JPEG, PNG, WebP or SVG. A product can be kept without a photo. Kind, price and stock
+  are checked in the code and again by the data file.
 
 ## Changes
 - 2026-12-01 written from IDEA.md and the answers of 2026-12-01 · "Build the whole Kettlebird store described in IDEA.md." · kb-dwx

@@ -1,12 +1,15 @@
 import { DatabaseSync } from 'node:sqlite';
 import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
+import { createProductsTable } from './products.ts';
 import { t } from './texts.ts';
 
 /** One step of the data file's schema. Never change a step that has shipped: add a new one. */
 export type Migration = (db: DatabaseSync) => void;
 
-export const MIGRATIONS: Migration[] = [];
+export const MIGRATIONS: Migration[] = [
+  createProductsTable, // 1
+];
 
 /**
  * Opens the data file, and makes it if it does not exist.
