@@ -1,8 +1,7 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { DatabaseSync } from 'node:sqlite';
 import { checkPassword, findAccount, hashPassword } from './accounts.ts';
-import { adminNotFoundPage, adminPage, formExpiredPage, signInPage } from './admin-pages.ts';
-import { esc } from './html.ts';
+import { adminNotFoundPage, formExpiredPage, productListPage, signInPage } from './admin-pages.ts';
 import { cookieOf, readForm, redirect, sendHtml } from './http.ts';
 import {
   endSession,
@@ -14,7 +13,7 @@ import {
   useSession,
   type Session,
 } from './sessions.ts';
-import { t } from './texts.ts';
+import { allProducts } from './products.ts';
 
 /** The cookie that ties the sign-in form to its browser, before there is a session. */
 const SIGN_IN_COOKIE = 'kb_signin';
@@ -71,8 +70,9 @@ function signOut(db: DatabaseSync, req: IncomingMessage, res: ServerResponse): v
   redirect(res, SIGN_IN_PATH, { 'Set-Cookie': sessionCookie('') });
 }
 
-function home(session: Session, res: ServerResponse): void {
-  sendHtml(res, 200, adminPage(t.admin.title, `<h2>${esc(t.admin.title)}</h2>`, session));
+/** The back office starts with the list of every product. */
+function home(db: DatabaseSync, session: Session, res: ServerResponse): void {
+  sendHtml(res, 200, productListPage(allProducts(db), session));
 }
 
 /**
@@ -107,7 +107,7 @@ export async function handleAdmin(db: DatabaseSync, req: IncomingMessage, res: S
       return true;
     }
   } else if (read && (url.pathname === '/admin' || url.pathname === '/admin/')) {
-    home(session, res);
+    home(db, session, res);
     return true;
   }
   sendHtml(res, 404, adminNotFoundPage(session));

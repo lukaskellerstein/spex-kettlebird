@@ -1,4 +1,5 @@
 import { esc, layout } from './html.ts';
+import type { AdminProduct } from './products.ts';
 import type { Session } from './sessions.ts';
 import { t } from './texts.ts';
 
@@ -42,4 +43,21 @@ export function formExpiredPage(): string {
 
 export function adminNotFoundPage(session: Session): string {
   return adminPage(t.notFoundTitle, `<h2>${esc(t.notFoundTitle)}</h2><p>${esc(t.notFoundText)}</p>`, session);
+}
+
+/** The list of every product, the hidden ones too (spec 003, A5). */
+export function productListPage(products: AdminProduct[], session: Session): string {
+  const a = t.admin;
+  const rows = products
+    .map(
+      (p) => `<tr class="product"><td>${esc(p.name)}</td><td>${esc(t.kinds[p.kind])}</td><td class="money">${esc(t.price(p.price))}</td><td>${p.stock}</td><td>${esc(p.hidden ? a.hidden : a.shown)}</td></tr>`,
+    )
+    .join('\n');
+  const table = products.length
+    ? `<table class="basket"><thead><tr><th>${esc(a.name)}</th><th>${esc(a.kind)}</th><th class="money">${esc(a.price)}</th><th>${esc(a.stock)}</th><th>${esc(a.state)}</th></tr></thead>
+<tbody>
+${rows}
+</tbody></table>`
+    : `<p>${esc(a.noProducts)}</p>`;
+  return adminPage(a.products, `<h2>${esc(a.products)}</h2>\n${table}`, session);
 }

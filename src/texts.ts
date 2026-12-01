@@ -130,6 +130,15 @@ export const t = {
     signedInAs: (email: string) => `Přihlášen(a): ${email}`,
     formExpiredTitle: 'Formulář vypršel',
     formExpiredText: 'Formulář je starý nebo neplatný. Načtěte stránku znovu a zkuste to ještě jednou.',
+    products: 'Zboží',
+    noProducts: 'Zatím tu není žádné zboží.',
+    name: 'Název',
+    kind: 'Druh',
+    price: 'Cena',
+    stock: 'Skladem',
+    state: 'Stav',
+    shown: 'V nabídce',
+    hidden: 'Skryto',
   },
 
   account: {

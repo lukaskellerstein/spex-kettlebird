@@ -108,6 +108,27 @@ export function storeProducts(db: DatabaseSync): StoreProduct[] {
     .sort((a, b) => KINDS.indexOf(a.kind) - KINDS.indexOf(b.kind) || byName(a.name, b.name));
 }
 
+export type AdminProduct = StoreProduct & { hidden: boolean };
+
+/** Every product, the hidden ones too, in the order of the store page (spec 003, A5). */
+export function allProducts(db: DatabaseSync): AdminProduct[] {
+  const rows = db
+    .prepare('SELECT id, name, kind, description, price, stock, photo IS NOT NULL AS has_photo, hidden FROM products')
+    .all();
+  return rows
+    .map((r) => ({
+      id: Number(r.id),
+      name: String(r.name),
+      kind: r.kind as Kind,
+      description: String(r.description),
+      price: Number(r.price),
+      stock: Number(r.stock),
+      hasPhoto: r.has_photo === 1,
+      hidden: r.hidden === 1,
+    }))
+    .sort((a, b) => KINDS.indexOf(a.kind) - KINDS.indexOf(b.kind) || byName(a.name, b.name));
+}
+
 /** The photo of a product for sale. A hidden product, or one with no photo, gives undefined. */
 export function storePhoto(db: DatabaseSync, id: number): Photo | undefined {
   const row = db
