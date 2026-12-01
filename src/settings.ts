@@ -35,6 +35,35 @@ export function shippingCharge(db: DatabaseSync): number {
   return Number(db.prepare('SELECT shipping FROM settings WHERE id = 1').get()?.shipping ?? SHIPPING_START);
 }
 
+/** The start value of the free-shipping limit, in whole koruny (spec 002, D20). */
+export const FREE_SHIPPING_START = 1000;
+
+/**
+ * Schema step 12: the free-shipping limit. NULL means no free shipping (spec 002, D20).
+ * ADD COLUMN gives the row of a running store the start value at once (spec 002, D22).
+ */
+export function addFreeShippingLimit(db: DatabaseSync): void {
+  db.exec(`
+    ALTER TABLE settings ADD COLUMN free_shipping_over INTEGER
+      DEFAULT ${FREE_SHIPPING_START} CHECK (free_shipping_over IS NULL OR free_shipping_over >= 0)
+  `);
+}
+
+/**
+ * The shipping charge, and the subtotal above which shipping is free. `freeOver` null:
+ * shipping is never free.
+ */
+export type ShippingRule = { charge: number; freeOver: number | null };
+
+export function shippingRule(db: DatabaseSync): ShippingRule {
+  const row = db.prepare('SELECT shipping, free_shipping_over FROM settings WHERE id = 1').get();
+  const over = row?.free_shipping_over;
+  return {
+    charge: Number(row?.shipping ?? SHIPPING_START),
+    freeOver: over === null || over === undefined ? null : Number(over),
+  };
+}
+
 /**
  * The sender address of the mails, until the owners set their own (spec 002, D12). The
  * ".invalid" domain can reach nobody.

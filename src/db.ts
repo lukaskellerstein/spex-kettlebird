@@ -7,7 +7,7 @@ import { addShippedAt, createOrderTables } from './orders.ts';
 import { addPhotoVersion, createProductsTable } from './products.ts';
 import { createSessionsTable } from './sessions.ts';
 import { createSignInLimitTables } from './sign-in-limit.ts';
-import { addLegalTexts, addMailAddress, createSettingsTable } from './settings.ts';
+import { addFreeShippingLimit, addLegalTexts, addMailAddress, createSettingsTable } from './settings.ts';
 import { t } from './texts.ts';
 
 /** One step of the data file's schema. Never change a step that has shipped: add a new one. */
@@ -25,6 +25,7 @@ export const MIGRATIONS: Migration[] = [
   createSignInLimitTables, // 9
   addShippedAt, // 10
   addMailAddress, // 11
+  addFreeShippingLimit, // 12
 ];
 
 /**

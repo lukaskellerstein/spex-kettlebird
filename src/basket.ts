@@ -1,5 +1,6 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { randomBytes } from 'node:crypto';
+import type { ShippingRule } from './settings.ts';
 import { transaction } from './transaction.ts';
 
 /** The cookie holds only the random id of the basket (spec 002, D7). */
@@ -47,9 +48,13 @@ export type BasketLine = {
 
 export type Totals = { subtotal: number; shipping: number; total: number };
 
-/** One flat shipping charge for each order (spec 002, D3). */
-export function totalsOf(lines: BasketLine[], shipping: number): Totals {
+/**
+ * One flat shipping charge for each order (spec 002, D3). It is 0 when the goods cost more
+ * than the free-shipping limit. The shipping charge does not count (spec 002, D19 to D21).
+ */
+export function totalsOf(lines: BasketLine[], rule: ShippingRule): Totals {
   const subtotal = lines.reduce((sum, l) => sum + l.lineTotal, 0);
+  const shipping = rule.freeOver !== null && subtotal > rule.freeOver ? 0 : rule.charge;
   return { subtotal, shipping, total: subtotal + shipping };
 }
 

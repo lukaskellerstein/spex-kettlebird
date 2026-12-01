@@ -51,8 +51,10 @@ test('basket and checkout show each line, the subtotal, one shipping charge and 
   const db = openDb(':memory:');
   const { app, visitor } = await shopWithBasket(db);
   ctx.after(app.close);
+  // The flat charge alone: no free-shipping limit (free-shipping.test.ts checks the limit).
+  db.prepare('UPDATE settings SET free_shipping_over = NULL').run();
 
-  const expected = { subtotal: t.price(1930), shipping: t.price(99), total: t.price(2029) };
+  const expected ={ subtotal: t.price(1930), shipping: t.price(99), total: t.price(2029) };
   const basket = await visitor.page('/basket');
   assert.deepEqual([...basketLines(basket)], [['Sencha', 2], ['Litinová konvice', 1]]);
   assert.deepEqual(totals(basket), expected);

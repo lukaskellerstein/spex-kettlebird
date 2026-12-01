@@ -16,7 +16,7 @@ import { CHECKOUT_FIELDS, readCheckout } from './checkout.ts';
 import { checkoutPage } from './checkout-page.ts';
 import { handleAdmin } from './admin.ts';
 import { legalPage } from './legal-page.ts';
-import { legalTexts, mailAddress, shippingCharge } from './settings.ts';
+import { legalTexts, mailAddress, shippingRule } from './settings.ts';
 import { esc, layout } from './html.ts';
 import { BadRequest, cookieOf, readForm, redirect, sendHtml } from './http.ts';
 import { createPendingOrder, endUnpaid, markPaid, readOrder, setPaymentId } from './orders.ts';
@@ -59,7 +59,7 @@ const AMOUNT = /^\d{1,6}$/;
 function basketOf(db: DatabaseSync, req: IncomingMessage) {
   const id = cookieOf(req, BASKET_COOKIE);
   const { lines, fixes } = isBasketId(id) ? readBasket(db, id) : { lines: [], fixes: [] };
-  return { id, lines, fixes, totals: totalsOf(lines, shippingCharge(db)) };
+  return { id, lines, fixes, totals: totalsOf(lines, shippingRule(db)) };
 }
 
 function sendBasket(db: DatabaseSync, req: IncomingMessage, url: URL, res: ServerResponse): void {
