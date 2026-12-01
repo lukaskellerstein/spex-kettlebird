@@ -3,6 +3,15 @@
 Our online tea store. Today it shows our teas, teapots and cups, with a photo,
 a short text, a price in Kč, and whether we have it in stock.
 
+Customers can put teas, teapots and cups in a **basket**: they add a product
+from its card, change the amount or take it out on the basket page, and see
+the total (shipping comes later, at checkout). A customer can never put more in
+the basket than we have in stock, and sold-out products cannot be added. The
+basket is kept in the customer's own web browser (a cookie), not in our data
+file, and it holds only which products and how many; prices, names and stock
+always come fresh from our data, so a price change shows up in every basket.
+No account is needed.
+
 The whole store is one small program and one data file. You do not need any
 other server or database.
 

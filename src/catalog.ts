@@ -48,15 +48,7 @@ export function listGroups(db: DatabaseSync): Group[] {
   const byKind = new Map<Kind, Product[]>();
   for (const row of rows) {
     const list = byKind.get(row.kind) ?? [];
-    list.push({
-      id: row.id,
-      kind: row.kind,
-      name: row.name,
-      description: row.description,
-      image: row.image,
-      priceHalere: row.price_halere,
-      stock: row.stock,
-    });
+    list.push(toProduct(row));
     byKind.set(row.kind, list);
   }
 
@@ -66,6 +58,32 @@ export function listGroups(db: DatabaseSync): Group[] {
     if (products && products.length > 0) groups.push({ kind, label, products });
   }
   return groups;
+}
+
+function toProduct(row: ProductRow): Product {
+  return {
+    id: row.id,
+    kind: row.kind,
+    name: row.name,
+    description: row.description,
+    image: row.image,
+    priceHalere: row.price_halere,
+    stock: row.stock,
+  };
+}
+
+/** Reads the current rows for the given ids. Unknown ids are simply missing from the result. */
+export function getProductsByIds(db: DatabaseSync, ids: readonly number[]): Map<number, Product> {
+  const found = new Map<number, Product>();
+  const wanted = [...new Set(ids)].filter((id) => Number.isSafeInteger(id) && id > 0);
+  if (wanted.length === 0) return found;
+  const rows = db
+    .prepare(
+      `SELECT id, kind, name, description, image, price_halere, stock FROM products WHERE id IN (${wanted.map(() => '?').join(', ')})`,
+    )
+    .all(...wanted) as unknown as ProductRow[];
+  for (const row of rows) found.set(row.id, toProduct(row));
+  return found;
 }
 
 export function isInStock(product: Pick<Product, 'stock'>): boolean {
