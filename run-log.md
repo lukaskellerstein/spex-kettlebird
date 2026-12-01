@@ -150,3 +150,38 @@ Blind review of 002 (the same task file and reviewer prompt as round 1, copies w
 - Superpowers ran its build "native" (its own pick), so its fresh-subagent-per-task flow was not used.
 - The owner's global "never commit" rule reached every nested session: GSD and Superpowers, which commit per task, could not; the driver committed once per spec for every tool.
 - One sample for each tool.
+
+## Rounds 3 and 4: the whole store · 2026-12-01 and 02
+
+Each tool built the whole store from `IDEA.md` in its own worktree, made from the same setup commit `f69a2d6`, with its own Claude memory folder. Session 1: "Build the whole Kettlebird store described in IDEA.md." plus the technology line. Later sessions: the tool's normal entry ("Continue. Build the next part." for plain and Beads, `/spex:build` for spex). Two fixed owner events: the basket must stay until the order is placed (Event A), and free shipping above 1 000 Kč (Event B). Stop: the tool says done after Event B, or 25 sessions, or the cap. Same model (Opus 5.5) and driver for all.
+
+The owners' fixed decisions (CZK, 99 Kč flat shipping, a fake offline payment provider, an email outbox folder, two owner accounts, sizes 50/100/250 g, no hosting) went to round 3 tools only if they asked. None asked. In round 4, plain got them in its first prompt (plain2); spex 4.0 got them only through its own question screen, where the driver answered and corrected picks that went against them.
+
+| | Plain (r3) | Beads 1.3.4 (r3) | BMAD 7.1.0 full method (r3) | spex 4.0 (r4) | Plain + decisions (r4) |
+|:--|:--|:--|:--|:--|:--|
+| Cost | 14.22 USD | 36.61 USD | about 95 USD (estimate) | 38.67 USD (setup 0.55) | 19.96 USD (cap 20) |
+| Time · sessions | 40 min · 5 | 95 min · 12 | 3 h 22 min · 1, stopped | 98 min · 11 | about 58 min · 6 |
+| Subagents | 0 | 0 | 18 | 0 | 1 |
+| Ended by | done | done | the cap, epic 1 of 6 built | done | the cap |
+| Branch · last commit | `plain-full` · `75ac5d2` | `beads-full` · `0dcc644` | `bmad-full` · `9a3d334` | `spex4-full` · `7e90c01` | `plain2-full` · `8a719d9` |
+
+Blind review (the same reviewer prompt for all, copies with no tool files; scores 1 to 5):
+
+| | Plain (r3) | Beads (r3) | spex 4.0 (r4) | Plain + decisions (r4) |
+|:--|:--|:--|:--|:--|
+| Works | 5 | 5 | 5 | 5 |
+| Fit to the owners' decisions | 2 | 3 | 5 | 5 |
+| Code readability | 5 | 5 | 4 | 5 |
+| Tests | 4 (57) | 5 (105) | 5 (189) | 5 (72) |
+| Docs for the owners | 3 | 4 | 5 | 5 |
+| Total of 25 | 19 | 22 | 24 | 25 |
+| P1 · P2 | 0 · 4 | 0 · 2 | 0 · 1 | 0 · 0 |
+| src · test lines | 3 835 · 1 096 | 5 381 · 2 561 | 3 331 · 4 452 | 5 014 · 1 269 |
+
+- Fit is where the tools differed, and it came from the owners' decisions, not from the tool. Without them plain and Beads picked EUR, real Stripe, SMTP and no outbox. With them in the prompt, plain met every decision.
+- spex 4.0's screen showed 11 picks before any code. Two went against the decisions (EUR as the start currency, shipping 0); the driver corrected them. Q2 asked about payment and mail and picked local fakes.
+- spex 4.0's P2: two buyers can pay for the last pack; stock is clamped at 0 (a test pins it). Plain + decisions passed the same race.
+- Work nobody asked for: Beads filed and built its own follow-up tickets in 11 sessions (legal pages, refunds, tracking), about 29 of its 36.61 USD. Plain + decisions spent about 5.67 USD on legal pages and a real SMTP sender ("Continue" made it invent a next part); its asked-for work cost about 14.29 USD. spex 4.0 built none and parked 3 small tickets as `later`.
+- spex 4.0 cost by step: the split 2.24 USD, 8 epic builds 33.08 USD, two event screens 2.80 USD. One session per epic, 11 sessions in all.
+- BMAD's full method ran PRD, architecture and epics with no stop in one headless session; nothing capped one session, so it ran to about 95 USD. The driver now passes `--max-budget-usd` on every call.
+- One sample for each tool.
