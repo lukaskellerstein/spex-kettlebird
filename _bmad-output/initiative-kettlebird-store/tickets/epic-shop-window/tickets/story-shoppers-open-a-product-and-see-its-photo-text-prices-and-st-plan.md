@@ -3,21 +3,28 @@ title: 'Story 1.2: product page with photo, short text, unit prices in the store
 type: feature
 ticket: '2'
 created: '2026-12-01'
-status: in-progress
+status: built
 baseline_revision: '16bb34f731ebfa89789c5c5c2796f8a49b2fd83d'
 route: full
 route_source: auto
 risk: medium
-review: ''
-review_source: ''
-lenses_ran: []
+review: quick
+review_source: pinned
+lenses_ran: [quick]
 review_loop_iteration: 0
 followup_review_recommended: false
 context:
   - '{project-root}/_bmad-output/initiative-kettlebird-store/tickets/epic-shop-window/tickets/story-shoppers-open-a-product-and-see-its-photo-text-prices-and-st.md'
   - '{project-root}/_bmad-output/initiative-kettlebird-store/arch-spine-kettlebird-store/arch-spine-kettlebird-store.md'
 warnings: [oversized]
-deferred: []
+deferred:
+  - summary: >-
+      AC 10 (listing and product page readable at 360 px with no sideways scrolling, photo fits) has not been checked in a browser.
+    evidence: |-
+      No browser runs in the gate or in this headless run; the story's Notes give the check to a person at review. By inspection shop.css should pass (border-box, max-width 48rem with 1rem padding, img max-width 100% and height auto, overflow-wrap anywhere, flex-wrap on unit rows, no fixed width over 360 px; a test asserts the last three). Settled by opening / and one product page at 360 px width in a browser on a store set up with init and seed:dev.
+    location: >-
+      src/web/static/shop.css
+    severity: medium (unverified)
 ---
 
 <intent-contract>
@@ -113,10 +120,21 @@ deferred: []
   - `src/app.ts` exports `staticDir` (the product test reads the served stylesheet through it); the shop exports `productPath`; the store exports `isCountryCode` and `countryCodeCount`.
   - Extra tests beyond the list: hidden product's photo served (story Notes assumption), JPEG/WebP served as `.jpg`/`.webp`, a stock/price change shows on the next load, the stylesheet has no external URL and no fixed width over 360 px, static startup refuses a folder.
 - Not done: AC 10 (360 px reading check) needs a person with a browser.
+- Review patches committed as `cd0ecf8` (4 files): `store.settings_missing` also carries `productionAction` (`node --env-file=<settings file> src/cli.ts init …`); currency and country inputs must be ASCII letters before upper-casing.
+- Note left for story 1.3 with `tickets.py note`: boot order and the new store-settings gate; `init`/`seed:dev` also migrate through `withMigratedDb`, so backup and unknown-migration refusal belong in `migrate()`; `send()`/`sendFile()` in `server.ts` are where security headers go, but photos keep their own CSP; route labels; the harness's `startTestApp` init and `runCli(initArgs(), env)` for spawned stores.
 
 ## Plan Change Log
 
 ## Review Triage Log
+
+### 2026-12-01 — Review pass
+- verdicts: 5 findings — high 0, medium 1, low 2, false 1, maybe-false 1
+- findings:
+  - `[medium]` `[patch]` `store.settings_missing` names only `npm run cli -- init`, whose script hard-codes `APP_ENV=development`, so a production operator who follows it writes the dev data file, gets exit 0, and the store still stops at the gate — fixed in `cd0ecf8`: the line keeps `action` (the `npm run cli -- init …` form AC 1 asks for) and adds `productionAction` naming `node --env-file=<settings file> src/cli.ts init …`; the story 1.2 AC 1 boot test asserts both, on the empty path and on the migrated file.
+  - `[low]` `[patch]` `checkCurrency`/`checkCountry` upper-case before checking, and full Unicode case mapping turns `ß` into `SS`, `ßp` into `SSP` and `ﬁ` into `FI` (checked on this Node), so `init --country ß` would record South Sudan instead of refusing and naming the value — fixed in `cd0ecf8`: the trimmed raw input must match `/^[A-Za-z]{3}$/` or `/^[A-Za-z]{2}$/` before upper-casing; refusal tests for `ßp`, `ß`, `ﬁ` added.
+  - `[low]` `[reject]` the minor-unit exponent comes from CLDR (`maximumFractionDigits`), not ISO 4217; on this Node CLDR gives 0 for HUF, ALL, IQD, IRR, LAK, MGA, YER, SYP where ISO gives 2 (RSD gives 2 here, contrary to the reviewer) — in this change display is self-consistent (E03's price input goes through the same `money.ts`) and nothing charges yet; the harm needs E02's provider call, which must map to the provider's own units anyway (Stripe's per-currency rules are not ISO's either), and only for currencies the owners are unlikely to pick (OQ-1); the fix needs an ISO exponent table or an `init` guard, not a direct correction. Named as a residual risk for E02.
+  - `[false]` `[reject]` new tests named `money: …`, `store: …` or `story 1.2: …` break the plan's "`story 1.2 AC n:`" naming rule — no bad outcome: every AC 1–9 has passing `story 1.2 AC n:` tests at the HTTP or process surface; the untagged tests prove no single story AC and follow story 1.1's area-prefix convention, which its review adopted so that test names never cite ACs they do not prove.
+  - `[maybe-false]` `[defer]` AC 10 (360 px, no sideways scrolling, photo fits) is unchecked — cannot be settled without a browser; CSS inspection says it passes; recorded in `deferred` as medium (unverified), settled by the manual 360 px check the story's Notes assign to a person.
 
 ## Design Notes
 
@@ -159,3 +177,42 @@ Size span only when the label is non-empty; units list replaced by `<p class="st
 
 **Manual checks (if no CLI):**
 - With a browser's 360 px view on a `PORT=<free> npm run dev` store after `npm run cli -- init …` and `npm run cli -- seed:dev`: `/` and one product page read without sideways scrolling and the photo fits (AC 10; needs a person, not part of the gate).
+
+## Auto Run Result
+
+Status: built
+
+**Summary.** Shoppers open any visible product from the listing at `/product/:slug` and see its name, newest photo, short text, and every unit with its size label (when set), its price in the store's currency and locale, and its in-stock state from the one `inStock()` rule; hidden and unknown products answer the shop's 404. The operator records currency, home country, locale and time zone once with `npm run cli -- init` (validated, normalised, every bad value named, nothing recorded on failure); boot fails closed without them. Photos are BLOB rows served at `/photos/<id>-<hash8>.<ext>` with the three AD-21 headers; the kernel gains file responses (HEAD, ETag/304) and `/static/` files loaded once at startup; every shop page links `/static/shop.css` and carries no inline code. The listing links each product and sorts names with the store locale's collator. `seed:dev` adds a short text and a generated PNG to every seed product, including rows story 1.1 seeded. Commits: `1918f1d` (build), `86bccdb` (plan), `cd0ecf8` (review fixes).
+
+**Files changed.**
+- `src/db/migrations/0003-catalog-text-and-photos.sql`, `0004-store-settings.sql` -- product short text and `photos`; the one-row `store_settings`.
+- `src/lib/money.ts` -- minor units formatted from an exact decimal string with `Intl.NumberFormat`.
+- `src/store/settings.ts`, `countries.ts`, `index.ts` -- check, normalise, read and save the four store settings; the 249 ISO 3166-1 codes.
+- `src/catalog/photos.ts`, `product.ts`, `seed-png.ts`, `listing.ts`, `seed-dev.ts`, `index.ts` -- magic-byte image type, photo rows, product page lookup, locale collation, seed text and photos.
+- `src/web/kernel/respond.ts`, `server.ts`, `static.ts`, `index.ts` -- `respond.file`, byte bodies, ETag/304, `registerStaticFiles`.
+- `src/web/system/photos.ts`, `index.ts` -- `/photos/:file` and `photoUrl`.
+- `src/web/shop/product-page.ts`, `listing-page.ts`, `layout.ts`, `index.ts` -- product page, listing links, stylesheet link, per-request store settings.
+- `src/web/static/shop.css` -- the one shop stylesheet, mobile first.
+- `src/app.ts`, `src/main.ts`, `src/cli.ts` -- wiring; store-settings gate; `init` command.
+- `test/harness.ts` -- init in `startTestApp`, `testStoreSettings`, `initArgs`, `insertTestUnit`, `runCli`.
+- Tests: `test/http/e01-product.test.ts` (new), `e01-boot`, `e01-shop`, `test/e01-gate.test.ts`, `src/lib/money.test.ts`, `src/store/settings.test.ts`, `src/catalog/catalog.test.ts`, `src/web/kernel/static.test.ts`, `server.test.ts`.
+
+**Review findings.** One quick pass, one lens, 5 findings (high 0, medium 1, low 2, false 1, maybe-false 1).
+- Patched (2 entries: 1 medium, 1 low): the settings-missing log also names the production `init` form (medium); currency and country must be ASCII letters before upper-casing (low).
+- Deferred (1): AC 10's 360 px check, medium (unverified), needs a person with a browser.
+- Rejected: CLDR rather than ISO 4217 fraction digits (low; display is self-consistent, nothing charges yet, the fix needs a table or guard; named for E02 below); test names without an AC number (false; every AC 1–9 has `story 1.2 AC n:` tests, the others follow story 1.1's area prefixes).
+
+**Follow-up review recommendation: false.** One medium and one low entry were patched, both small and covered by tests that ran.
+
+**Verification.**
+- `npm run check` after the build -- `tsc` exit 0; 190 tests, 0 failures.
+- `npm run check` after the review patches -- `tsc` exit 0; 193 tests, 26 suites, 0 failures.
+- Working tree check -- no `var/`, `node_modules/`, `*.env` or image files listed.
+- Smoke run by the implementer (outside `npm run dev`, which hits EMFILE from `node --watch` in the sandbox): `init`, `seed:dev`, start, then curl: listing links open product pages, `12,90 €`, photos 200 with the three headers (valid 480×360 PNG), stylesheet 200, hidden slug and wrong hash 404.
+- Matrix audit: every I/O & Edge-Case Matrix row has a passing test.
+
+**Residual risks.**
+- AC 10 (phone width) is unchecked until a person views `/` and a product page at 360 px.
+- `money.ts` takes the minor-unit exponent from CLDR; for HUF, ALL, IQD, IRR, LAK, MGA, YER and SYP that is 0 where ISO 4217 says 2, so E02 must map stored integers to the payment provider's units for those currencies (AD-7's "same integers" holds only where they agree), and a Node ICU update could in principle change a currency's digits.
+- Photos of hidden products are still served by id and hash (story Notes assumption; E03 decides).
+- `npm run dev` (`--watch`) was not run end to end in this sandbox.
