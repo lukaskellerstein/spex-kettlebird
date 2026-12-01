@@ -60,18 +60,26 @@ This protocol applies when ending a Beads implementation workflow. It is subordi
 
 ## Build & Test
 
-_Add your build and test commands here_
+Needs Node 26+ (runs `.ts` directly, has `node:sqlite`). No runtime packages.
 
 ```bash
-# Example:
-# npm install
-# npm test
+npm install          # dev tools only: typescript, @playwright/test
+npm start            # store on http://localhost:3000, data in data/kettlebird.db
+npm run typecheck    # tsc --noEmit
+npm test             # node:test unit tests in test/
+npm run test:e2e     # Playwright (desktop + phone); server on :4391 with KETTLEBIRD_DB=:memory:
+npm run check        # all three
 ```
+
+Chromium cannot start inside the Claude Code macOS sandbox. Run Playwright outside it.
 
 ## Architecture Overview
 
-_Add a brief overview of your project architecture_
+One Node process (`src/server.ts`) and one SQLite file. `src/app.ts` routes requests; pages are server-rendered HTML from `src/page.ts`; static files come from `public/`. Schema steps live in `MIGRATIONS` in `src/db.ts` (`PRAGMA user_version`). A new data file is filled from `seed/catalog.json` in the same transaction.
 
 ## Conventions & Patterns
 
-_Add your project-specific conventions here_
+- Build HTML only with the `html` tagged template (`src/html.ts`). It escapes every value.
+- Prices are integer hundredths (haléř) of CZK: 18900 is 189 Kč. Currency and number format (cs-CZ) are in `src/config.ts`; page text is English.
+- Write erasable TypeScript only (no enums, no parameter properties); import with `.ts` extensions.
+- Never edit a shipped migration; append a new one.

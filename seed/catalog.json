@@ -1,0 +1,82 @@
+[
+  {
+    "kind": "green",
+    "name": "Sencha",
+    "description": "A fresh, grassy green tea from Japan. Steep it at 70 °C for one minute.",
+    "priceCents": 18900,
+    "stock": 24,
+    "photo": "sencha.svg"
+  },
+  {
+    "kind": "green",
+    "name": "Dragon Well",
+    "description": "Flat, pan-fired leaves from Hangzhou, with a soft and nutty taste.",
+    "priceCents": 29000,
+    "stock": 0,
+    "photo": "dragon-well.svg"
+  },
+  {
+    "kind": "black",
+    "name": "Assam Breakfast",
+    "description": "A strong, malty black tea for the morning. Good with milk.",
+    "priceCents": 14900,
+    "stock": 40,
+    "photo": "assam-breakfast.svg"
+  },
+  {
+    "kind": "black",
+    "name": "Darjeeling First Flush",
+    "description": "A light, flowery black tea from the spring harvest.",
+    "priceCents": 34000,
+    "stock": 8,
+    "photo": "darjeeling-first-flush.svg"
+  },
+  {
+    "kind": "oolong",
+    "name": "Tie Guan Yin",
+    "description": "A rolled oolong with a creamy taste and the smell of orchids.",
+    "priceCents": 26000,
+    "stock": 12,
+    "photo": "tie-guan-yin.svg"
+  },
+  {
+    "kind": "oolong",
+    "name": "Oriental Beauty",
+    "description": "A dark oolong with notes of honey and ripe fruit.",
+    "priceCents": 39000,
+    "stock": 5,
+    "photo": "oriental-beauty.svg"
+  },
+  {
+    "kind": "herbal",
+    "name": "Peppermint",
+    "description": "Whole peppermint leaves. Fresh and cool, with no caffeine.",
+    "priceCents": 11900,
+    "stock": 30,
+    "photo": "peppermint.svg"
+  },
+  {
+    "kind": "herbal",
+    "name": "Chamomile",
+    "description": "Whole chamomile flowers. Mild and sweet, for the evening.",
+    "priceCents": 12900,
+    "stock": 0,
+    "photo": "chamomile.svg"
+  },
+  {
+    "kind": "teaware",
+    "name": "Cast-iron teapot",
+    "description": "A heavy 0.8 l teapot that keeps the tea warm. With a steel strainer.",
+    "priceCents": 119000,
+    "stock": 3,
+    "photo": "cast-iron-teapot.svg"
+  },
+  {
+    "kind": "teaware",
+    "name": "Porcelain cup",
+    "description": "A small white cup for 100 ml, made to sip slowly.",
+    "priceCents": 22000,
+    "stock": 20,
+    "photo": "porcelain-cup.svg"
+  }
+]

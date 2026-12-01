@@ -16,6 +16,14 @@ node_modules/
 dist/
 build/
 
+# Store data and backups: the live data file never goes into git
+/data/
+/backups/
+
+# Playwright
+/test-results/
+/playwright-report/
+
 # Editor / OS
 .DS_Store
 *.swp

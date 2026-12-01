@@ -1,0 +1,173 @@
+:root {
+  --ink: #2b2622;
+  --muted: #6d645c;
+  --paper: #fbf8f3;
+  --card: #ffffff;
+  --line: #e7dfd3;
+  --accent: #6f4e37;
+  --in-stock: #2f6b3a;
+  --out-of-stock: #6d645c;
+  color-scheme: light;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+
+a {
+  color: var(--accent);
+}
+
+.site-header {
+  padding: 2.5rem 1.25rem 1rem;
+  text-align: center;
+}
+
+.site-header h1 {
+  margin: 0;
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: 2.6rem;
+  letter-spacing: 0.02em;
+}
+
+.tagline {
+  margin: 0.25rem 0 1.25rem;
+  color: var(--muted);
+}
+
+nav ul {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+nav a {
+  display: inline-block;
+  padding: 0.35rem 0.9rem;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--card);
+  text-decoration: none;
+}
+
+nav a:hover,
+nav a:focus-visible {
+  border-color: var(--accent);
+}
+
+main {
+  max-width: 72rem;
+  margin: 0 auto;
+  padding: 0 1.25rem 3rem;
+}
+
+.group {
+  scroll-margin-top: 1rem;
+  margin-top: 2rem;
+}
+
+.group h2 {
+  margin: 0 0 1rem;
+  padding-bottom: 0.4rem;
+  border-bottom: 1px solid var(--line);
+  font-family: Georgia, "Times New Roman", serif;
+  font-weight: normal;
+  font-size: 1.6rem;
+}
+
+.products {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr));
+  gap: 1.25rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.product {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 0.75rem;
+  background: var(--card);
+}
+
+.product img {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 1;
+  object-fit: cover;
+  background: var(--line);
+}
+
+.product h3 {
+  margin: 0.9rem 1rem 0.25rem;
+  font-size: 1.1rem;
+}
+
+.description {
+  flex: 1;
+  margin: 0 1rem 0.75rem;
+  color: var(--muted);
+  font-size: 0.95rem;
+}
+
+.buy {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0.75rem 1rem;
+  border-top: 1px solid var(--line);
+}
+
+.price {
+  font-weight: 600;
+  font-size: 1.1rem;
+}
+
+.stock {
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+.stock.in {
+  color: var(--in-stock);
+}
+
+.stock.out {
+  color: var(--out-of-stock);
+}
+
+.out-of-stock img {
+  opacity: 0.5;
+  filter: grayscale(0.6);
+}
+
+.out-of-stock .price {
+  color: var(--out-of-stock);
+}
+
+.empty,
+.not-found {
+  text-align: center;
+  color: var(--muted);
+}
+
+.not-found {
+  padding-top: 4rem;
+}

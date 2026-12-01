@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="400" height="400" viewBox="0 0 400 400">
+  <rect width="400" height="400" fill="#f3ecd2"/>
+  <ellipse cx="200" cy="318" rx="150" ry="22" fill="#000" opacity="0.08"/>
+  <path d="M78 214 Q200 400 322 214 Z" fill="#fbf7ef"/>
+  <ellipse cx="200" cy="214" rx="122" ry="30" fill="#efe6d6"/>
+  <g transform="translate(160 200)">
+    <ellipse rx="22" ry="6" fill="#ffffff" transform="rotate(0)"/><ellipse rx="22" ry="6" fill="#ffffff" transform="rotate(45)"/><ellipse rx="22" ry="6" fill="#ffffff" transform="rotate(90)"/><ellipse rx="22" ry="6" fill="#ffffff" transform="rotate(135)"/>
+    <circle r="8" fill="#e8b923"/>
+  </g>
+  <g transform="translate(205 188)">
+    <ellipse rx="22" ry="6" fill="#ffffff" transform="rotate(0)"/><ellipse rx="22" ry="6" fill="#ffffff" transform="rotate(45)"/><ellipse rx="22" ry="6" fill="#ffffff" transform="rotate(90)"/><ellipse rx="22" ry="6" fill="#ffffff" transform="rotate(135)"/>
+    <circle r="8" fill="#e8b923"/>
+  </g>
+  <g transform="translate(248 204)">
+    <ellipse rx="22" ry="6" fill="#ffffff" transform="rotate(0)"/><ellipse rx="22" ry="6" fill="#ffffff" transform="rotate(45)"/><ellipse rx="22" ry="6" fill="#ffffff" transform="rotate(90)"/><ellipse rx="22" ry="6" fill="#ffffff" transform="rotate(135)"/>
+    <circle r="8" fill="#e8b923"/>
+  </g>
+  <g transform="translate(190 214)">
+    <ellipse rx="22" ry="6" fill="#ffffff" transform="rotate(0)"/><ellipse rx="22" ry="6" fill="#ffffff" transform="rotate(45)"/><ellipse rx="22" ry="6" fill="#ffffff" transform="rotate(90)"/><ellipse rx="22" ry="6" fill="#ffffff" transform="rotate(135)"/>
+    <circle r="8" fill="#e8b923"/>
+  </g>
+</svg>
