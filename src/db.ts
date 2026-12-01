@@ -130,6 +130,10 @@ const MIGRATIONS: string[] = [
   `
   ALTER TABLE orders ADD COLUMN refund_failed_at TEXT;
   `,
+  // 4: the carrier's tracking number, or a link to follow the parcel. Empty when there is none.
+  `
+  ALTER TABLE orders ADD COLUMN tracking TEXT NOT NULL DEFAULT '';
+  `,
 ];
 
 export function openDb(path: string): Db {

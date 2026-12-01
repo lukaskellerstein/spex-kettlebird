@@ -4,9 +4,18 @@ import { formatMoney } from "../lib/money.ts";
 import { KINDS } from "../catalog.ts";
 import { basketItemCount } from "../store/basket.ts";
 import { getVatMode, LEGAL_PAGES, vatNote } from "../legal.ts";
+import { trackingLink } from "../orders.ts";
 
 export function money(ctx: Ctx, cents: number): string {
   return formatMoney(cents, { currency: ctx.deps.config.currency, locale: ctx.deps.config.locale });
+}
+
+/** The carrier's tracking: a link to follow the parcel, or the tracking number. */
+export function trackingHtml(tracking: string, linkText?: string): SafeHtml {
+  const link = trackingLink(tracking);
+  return link
+    ? html`<a class="tracking" href="${link}" target="_blank" rel="noopener noreferrer">${linkText ?? link}</a>`
+    : html`<strong class="tracking">${tracking}</strong>`;
 }
 
 /** The VAT sentence under prices, or nothing when the owners have not chosen yet. */

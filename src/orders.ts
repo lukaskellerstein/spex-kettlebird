@@ -41,6 +41,8 @@ export type Order = Customer & {
   createdAt: string;
   paidAt: string | null;
   shippedAt: string | null;
+  /** The carrier's tracking number, or a link to follow the parcel. Empty when there is none. */
+  tracking: string;
   cancelledAt: string | null;
   /** Set when we gave the money back (the order is then cancelled). */
   refundRef: string | null;
@@ -194,6 +196,7 @@ type OrderRow = {
   created_at: string;
   paid_at: string | null;
   shipped_at: string | null;
+  tracking: string;
   cancelled_at: string | null;
   refund_ref: string | null;
   refunded_cents: number | null;
@@ -243,6 +246,7 @@ function toOrders(db: Db, rows: OrderRow[]): Order[] {
     createdAt: r.created_at,
     paidAt: r.paid_at,
     shippedAt: r.shipped_at,
+    tracking: r.tracking,
     cancelledAt: r.cancelled_at,
     refundRef: r.refund_ref,
     refundedCents: r.refunded_cents,
@@ -428,16 +432,42 @@ export function markRefundFailed(
   });
 }
 
+// ---- Tracking: what the carrier gives us to follow the parcel ----
+
+export const TRACKING_MAX_LENGTH = 300;
+
+/** The tracking text from the back office, on one line. */
+export function cleanTracking(text: string): string {
+  return text.replace(/\s+/g, " ").trim();
+}
+
+/** What is wrong with a cleaned tracking text, or null. */
+export function trackingError(tracking: string): string | null {
+  return tracking.length > TRACKING_MAX_LENGTH
+    ? `The tracking number or link is too long. It can have at most ${TRACKING_MAX_LENGTH} characters.`
+    : null;
+}
+
+/** The tracking text, if it is a web link. Null for a tracking number. */
+export function trackingLink(tracking: string): string | null {
+  return /^https?:\/\/\S+$/i.test(tracking) && URL.canParse(tracking) ? tracking : null;
+}
+
 /**
  * The order left the shop. Returns true if this call changed the order.
  * onShipped runs in the same transaction, so an email queued there is
  * saved together with the new status, or not at all.
  */
-export function markShipped(db: Db, orderId: number, now: Date, onShipped?: (order: Order) => void): boolean {
+export function markShipped(
+  db: Db,
+  orderId: number,
+  shipment: { now: Date; tracking?: string },
+  onShipped?: (order: Order) => void,
+): boolean {
   return transaction(db, () => {
     const res = db
-      .prepare("UPDATE orders SET status = 'shipped', shipped_at = ? WHERE id = ? AND status = 'paid'")
-      .run(now.toISOString(), orderId);
+      .prepare("UPDATE orders SET status = 'shipped', shipped_at = ?, tracking = ? WHERE id = ? AND status = 'paid'")
+      .run(shipment.now.toISOString(), shipment.tracking ?? "", orderId);
     if (res.changes !== 1) return false;
     onShipped?.(getOrder(db, orderId)!);
     return true;

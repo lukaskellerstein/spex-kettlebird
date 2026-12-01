@@ -92,7 +92,7 @@ test("only an order that waits to ship can be cancelled and refunded", async () 
   const t = makeTestApp();
   const unpaid = await paidOrder(t, { pay: false });
   const shipped = await paidOrder(t);
-  markShipped(t.db, shipped.orderId, t.deps.clock());
+  markShipped(t.db, shipped.orderId, { now: t.deps.clock() });
   const { c, csrf } = await loggedIn(t);
 
   assert.doesNotMatch(await c.page(`/admin/orders/${unpaid.orderId}`), /Cancel and refund/);

@@ -1,7 +1,7 @@
 import type { Config } from "../config.ts";
 import { itemName } from "../catalog.ts";
 import { formatMoney } from "../lib/money.ts";
-import type { Order } from "../orders.ts";
+import { trackingLink, type Order } from "../orders.ts";
 
 function lines(order: Order, config: Config): string {
   const m = (c: number) => formatMoney(c, { currency: order.currency, locale: config.locale });
@@ -84,6 +84,14 @@ ${config.baseUrl}/admin/orders/${order.id}
   };
 }
 
+/** The carrier's tracking, as a paragraph of the email. Empty when there is none. */
+function tracking(order: Order): string {
+  if (!order.tracking) return "";
+  return trackingLink(order.tracking)
+    ? `\nFollow your parcel here:\n${order.tracking}\n`
+    : `\nYour tracking number: ${order.tracking}\n`;
+}
+
 /** We packed the order and gave it to the carrier. */
 export function orderShipped(order: Order, config: Config): { subject: string; text: string } {
   return {
@@ -91,7 +99,7 @@ export function orderShipped(order: Order, config: Config): { subject: string; t
     text: `Hello ${order.name},
 
 your order ${order.number} is packed and on its way to you.
-
+${tracking(order)}
 ${lines(order, config)}
 
 We sent it to:

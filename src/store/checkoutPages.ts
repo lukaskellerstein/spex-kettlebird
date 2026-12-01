@@ -10,6 +10,7 @@ import {
   checkCustomer,
   createOrder,
   getOrderByToken,
+  trackingLink,
   type Customer,
   type FieldErrors,
   type Order,
@@ -17,7 +18,7 @@ import {
 import { refreshPayment } from "../payments/sync.ts";
 import { errorInfo } from "../log.ts";
 import { legalPage } from "../legal.ts";
-import { money, storePage, vatLine } from "../views/layout.ts";
+import { money, storePage, trackingHtml, vatLine } from "../views/layout.ts";
 import { quoteBasket, readBasket, type Quote } from "./basket.ts";
 import { freeShippingHint, totalsRows } from "./basketPages.ts";
 import {
@@ -213,7 +214,10 @@ function statusText(ctx: Ctx, o: Order): SafeHtml {
     case "paid":
       return html`<p class="notice">Thank you! We have your order and your payment. We sent a confirmation to <strong>${o.email}</strong>.</p>`;
     case "shipped":
-      return html`<p class="notice">Your order is on its way.</p>`;
+      if (!o.tracking) return html`<p class="notice">Your order is on its way.</p>`;
+      return trackingLink(o.tracking)
+        ? html`<p class="notice">Your order is on its way. ${trackingHtml(o.tracking, "Follow your parcel")}</p>`
+        : html`<p class="notice">Your order is on its way. Your tracking number: ${trackingHtml(o.tracking)}</p>`;
     case "cancelled":
       if (o.refundFailedAt) {
         return html`<p class="error">This order was cancelled. We could not send the money back to the card or account that you paid with. We will contact you about it.</p>`;

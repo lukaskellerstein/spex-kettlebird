@@ -251,6 +251,71 @@ test("mark shipped emails the customer once, unless the box is unticked", async 
   assert.equal(t.mail.sent.length, 0);
 });
 
+test("a tracking number from Mark as shipped shows in the email, on the order page, and in the back office", async () => {
+  const t = makeTestApp();
+  const id = await paidOrder(t);
+  await flushOutbox(t.deps);
+  t.mail.sent.length = 0;
+  const { c, csrf } = await loggedIn(t);
+  assert.match(await c.page(`/admin/orders/${id}`), /<input type="text" id="tracking" name="tracking" value="" maxlength="300"/);
+
+  const res = await c.post(`/admin/orders/${id}/ship`, { _csrf: csrf, email: "1", tracking: "  Z 123\n4567   890 " });
+  assert.equal(res.status, 303);
+  const order = getOrder(t.db, id)!;
+  assert.equal(order.tracking, "Z 123 4567 890", "on one line");
+  await flushOutbox(t.deps);
+  assert.match(t.mail.sent[0]!.text, /on its way to you\.\n\nYour tracking number: Z 123 4567 890\n\n {2}1 x Teapot/);
+  const page = await t.client().page(`/order/${order.token}`);
+  assert.match(page, /Your order is on its way\. Your tracking number: <strong class="tracking">Z 123 4567 890<\/strong>/);
+  assert.match(await c.page(`/admin/orders/${id}`), /<dt>Tracking<\/dt><dd><strong class="tracking">Z 123 4567 890<\/strong><\/dd>/);
+});
+
+test("tracking: a web link is a link, other text is not, no tracking shows nothing, too long is refused", async () => {
+  const t = makeTestApp();
+  const { c, csrf } = await loggedIn(t);
+  const ship = async (tracking: string) => {
+    const id = await paidOrder(t);
+    await flushOutbox(t.deps);
+    t.mail.sent.length = 0;
+    const res = await c.post(`/admin/orders/${id}/ship`, { _csrf: csrf, email: "1", tracking });
+    await flushOutbox(t.deps);
+    const order = getOrder(t.db, id)!;
+    return { res, order, mail: t.mail.sent[0]?.text ?? "", admin: await c.page(`/admin/orders/${id}`), customer: await t.client().page(`/order/${order.token}`) };
+  };
+
+  const link = "https://tracking.example.cz/?id=Z1234567890&lang=cs";
+  const linked = await ship(link);
+  assert.match(linked.mail, /on its way to you\.\n\nFollow your parcel here:\nhttps:\/\/tracking\.example\.cz\/\?id=Z1234567890&lang=cs\n\n/);
+  assert.match(
+    linked.customer,
+    /Your order is on its way\. <a class="tracking" href="https:\/\/tracking\.example\.cz\/\?id=Z1234567890&amp;lang=cs" target="_blank" rel="noopener noreferrer">Follow your parcel<\/a>/,
+  );
+  assert.match(linked.admin, /rel="noopener noreferrer">https:\/\/tracking\.example\.cz\/\?id=Z1234567890&amp;lang=cs<\/a>/);
+
+  // Only http and https become links.
+  const script = await ship("javascript:alert(1)");
+  assert.doesNotMatch(script.admin + script.customer, /href="javascript/);
+  assert.match(script.customer, /<strong class="tracking">javascript:alert\(1\)<\/strong>/);
+
+  const none = await ship("   ");
+  assert.equal(none.order.tracking, "");
+  assert.match(none.mail, /on its way to you\.\n\n {2}1 x Teapot/);
+  assert.doesNotMatch(none.mail, /tracking|parcel/i);
+  assert.match(none.customer, /Your order is on its way\.<\/p>/);
+  assert.doesNotMatch(none.admin, /<dt>Tracking/);
+
+  // Longer than the form allows: refused, the order still waits, and the form keeps what was typed.
+  const id = await paidOrder(t);
+  const long = "Z".repeat(301);
+  const res = await c.post(`/admin/orders/${id}/ship`, { _csrf: csrf, tracking: long });
+  assert.equal(res.status, 422);
+  const page = await res.text();
+  assert.match(page, /The tracking number or link is too long\. It can have at most 300 characters\./);
+  assert.ok(page.includes(`value="${long}"`));
+  assert.match(page, /name="email" value="1"> Email the customer/, "the email box stays unticked");
+  assert.equal(getOrder(t.db, id)!.status, "paid");
+});
+
 test("back office pages are not cached", async () => {
   const t = makeTestApp();
   const { c } = await loggedIn(t);

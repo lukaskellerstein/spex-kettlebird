@@ -101,6 +101,10 @@ which one.
 - **Orders → New**: paid orders that wait to ship, oldest first. Open one,
   pack it, press **Mark as shipped**. The customer gets an email that the
   order is on its way (untick the box if they picked it up in person).
+  If the carrier gave you a tracking number, or a link to follow the parcel,
+  paste it into **Tracking number or link** first. It goes into the email
+  and onto the customer's order page. You cannot change it after you press
+  the button.
 - **Cancel a paid order** (the customer changed their mind, or a tea ran
   out): open it under **New** and press **Cancel and refund**. Stripe gives
   the whole payment back, the items go back into stock, and the customer gets

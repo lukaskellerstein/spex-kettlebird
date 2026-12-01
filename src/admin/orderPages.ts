@@ -3,11 +3,21 @@ import { itemName } from "../catalog.ts";
 import { emailsForOrder, enqueueEmail, flushOutbox, retryEmail } from "../email/outbox.ts";
 import { orderShipped } from "../email/templates.ts";
 import { html, type SafeHtml } from "../lib/html.ts";
-import { HttpError, htmlResponse, redirect } from "../lib/http.ts";
-import { countOrders, getOrder, listOrders, markShipped, type Order, type OrderStatus } from "../orders.ts";
+import { formString, HttpError, htmlResponse, redirect } from "../lib/http.ts";
+import {
+  cleanTracking,
+  countOrders,
+  getOrder,
+  listOrders,
+  markShipped,
+  TRACKING_MAX_LENGTH,
+  trackingError,
+  type Order,
+  type OrderStatus,
+} from "../orders.ts";
 import { errorInfo } from "../log.ts";
 import { cancelAndRefund, providerLabel, RefundError } from "../payments/refund.ts";
-import { adminPage, csrfField, money } from "../views/layout.ts";
+import { adminPage, csrfField, money, trackingHtml } from "../views/layout.ts";
 import { guarded, type AdminCtx } from "./guard.ts";
 import { legalWarning } from "./legalPages.ts";
 
@@ -92,10 +102,25 @@ function cancelForm(ctx: AdminCtx, o: Order): SafeHtml {
     </form>`;
 }
 
+/** What the owner typed into the ship form. Kept when the form comes back with an error. */
+type ShipInput = { tracking: string; emailCustomer: boolean };
+
+function shipForm(ctx: AdminCtx, o: Order, input: ShipInput): SafeHtml {
+  return html`<form method="post" action="/admin/orders/${o.id}/ship" class="panel">
+      ${csrfField(ctx)}
+      <h2>Ship this order</h2>
+      <label for="tracking">Tracking number or link <span class="hint">(optional)</span></label>
+      <p class="hint">From the carrier. The customer sees it on their order page and in the email.</p>
+      <input type="text" id="tracking" name="tracking" value="${input.tracking}" maxlength="${TRACKING_MAX_LENGTH}" autocomplete="off">
+      <label class="choice"><input type="checkbox" name="email" value="1"${input.emailCustomer ? " checked" : ""}> Email the customer that it is on its way</label>
+      <button data-confirm="Mark order ${o.number} as shipped?">Mark as shipped</button>
+    </form>`;
+}
+
 function orderDetail(
   ctx: AdminCtx,
   o: Order,
-  opts: { notice?: string | null; error?: string | null; status?: number } = {},
+  opts: { notice?: string | null; error?: string | null; status?: number; ship?: ShipInput } = {},
 ): Response {
   const locale = ctx.deps.config.locale;
   const emails = emailsForOrder(ctx.deps.db, o.id);
@@ -103,7 +128,7 @@ function orderDetail(
 <h1>Order ${o.number} ${badge(o.status)}</h1>
 ${o.adminNote ? html`<p class="error">${o.adminNote}</p>` : ""}
 <div class="two-col">
-  <div>
+  <div class="stack">
     <table>
       <thead><tr><th>Item</th><th class="num">Price</th><th class="num">Qty</th><th class="num">Total</th></tr></thead>
       <tbody>${o.lines.map(
@@ -115,15 +140,7 @@ ${o.adminNote ? html`<p class="error">${o.adminNote}</p>` : ""}
         <tr class="total"><td colspan="3">Total</td><td class="num">${money(ctx, o.totalCents)}</td></tr>
       </tfoot>
     </table>
-    ${
-      o.status === "paid"
-        ? html`<form method="post" action="/admin/orders/${o.id}/ship" class="actions">
-      ${csrfField(ctx)}
-      <button data-confirm="Mark order ${o.number} as shipped?">Mark as shipped</button>
-      <label class="choice"><input type="checkbox" name="email" value="1" checked> Email the customer that it is on its way</label>
-    </form>`
-        : ""
-    }
+    ${o.status === "paid" ? shipForm(ctx, o, opts.ship ?? { tracking: "", emailCustomer: true }) : ""}
     ${o.note ? html`<div class="panel"><h2>Note from the customer</h2><p>${o.note}</p></div>` : ""}
     ${o.status === "paid" ? cancelForm(ctx, o) : ""}
   </div>
@@ -138,6 +155,7 @@ ${o.adminNote ? html`<p class="error">${o.adminNote}</p>` : ""}
       <dt>Ordered</dt><dd>${formatDate(o.createdAt, locale)}</dd>
       ${o.paidAt ? html`<dt>Paid</dt><dd>${formatDate(o.paidAt, locale)}</dd>` : ""}
       ${o.shippedAt ? html`<dt>Shipped</dt><dd>${formatDate(o.shippedAt, locale)}</dd>` : ""}
+      ${o.tracking ? html`<dt>Tracking</dt><dd>${trackingHtml(o.tracking)}</dd>` : ""}
       ${o.cancelledAt ? html`<dt>Cancelled</dt><dd>${formatDate(o.cancelledAt, locale)}</dd>` : ""}
       ${
         o.refundFailedAt
@@ -208,7 +226,10 @@ export function registerOrderRoutes(router: AppRouter): void {
       const { db, clock, config, log } = ctx.deps;
       const order = loadOrder(p.id, ctx);
       const emailCustomer = form?.get("email") === "1";
-      const shipped = markShipped(db, order.id, clock(), (o) => {
+      const tracking = cleanTracking(form ? formString(form, "tracking") : "");
+      const error = trackingError(tracking);
+      if (error) return orderDetail(ctx, order, { error, status: 422, ship: { tracking, emailCustomer } });
+      const shipped = markShipped(db, order.id, { now: clock(), tracking }, (o) => {
         if (emailCustomer) enqueueEmail(db, { orderId: o.id, kind: "shipped", to: o.email, ...orderShipped(o, config), now: clock() });
       });
       if (!shipped) throw new HttpError(409, `Order ${order.number} is not waiting to ship.`);
