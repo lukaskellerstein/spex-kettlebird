@@ -80,16 +80,19 @@ export function mailAddress(db: DatabaseSync): string {
   return String(db.prepare('SELECT mail_from FROM settings WHERE id = 1').get()?.mail_from ?? MAIL_ADDRESS_START);
 }
 
-/** Every setting that the owners change on the settings page. */
-export type StoreSettings = { shipping: number; terms: string; privacy: string; mailFrom: string };
+/**
+ * Every setting that the owners change on the settings page. `freeOver` null: shipping is
+ * never free.
+ */
+export type StoreSettings = { shipping: number; freeOver: number | null; terms: string; privacy: string; mailFrom: string };
 
 export function storeSettings(db: DatabaseSync): StoreSettings {
-  return { shipping: shippingCharge(db), ...legalTexts(db), mailFrom: mailAddress(db) };
+  return { shipping: shippingCharge(db), freeOver: shippingRule(db).freeOver, ...legalTexts(db), mailFrom: mailAddress(db) };
 }
 
-/** Saves all settings at once. Checkout, the legal pages and the next mail read them anew. */
+/** Saves all settings at once. Basket, checkout, the legal pages and the next mail read them anew. */
 export function saveSettings(db: DatabaseSync, s: StoreSettings): void {
   db.prepare(
-    'UPDATE settings SET shipping = ?, terms_text = ?, privacy_text = ?, mail_from = ? WHERE id = 1',
-  ).run(s.shipping, s.terms, s.privacy, s.mailFrom);
+    'UPDATE settings SET shipping = ?, free_shipping_over = ?, terms_text = ?, privacy_text = ?, mail_from = ? WHERE id = 1',
+  ).run(s.shipping, s.freeOver, s.terms, s.privacy, s.mailFrom);
 }

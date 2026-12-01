@@ -88,10 +88,15 @@ The header of the back office has four links: Zboží, Objednávky, Nastavení a
 - When you have sent the parcel, click "Odesláno" on the order page. The order becomes
   shipped and keeps the date. It stays in the list, after the new orders.
 
-**Nastavení (settings).** One page for four things. A change works at once, for the next
+**Nastavení (settings).** One page for five things. A change works at once, for the next
 customer and the next mail.
 
-- The shipping charge, in whole koruny. It starts at 99 Kč. 0 means free shipping.
+- The shipping charge, in whole koruny. It starts at 99 Kč. Each order pays it once. 0
+  means free shipping for every order.
+- The free-shipping limit, in whole koruny. It starts at 1 000 Kč. When the goods in an
+  order cost more than the limit, shipping is free. Only the goods count, not the shipping
+  charge, so an order of exactly 1 000 Kč still pays. Leave the field empty to turn free
+  shipping off: then every order pays the shipping charge.
 - The text of the terms ("Obchodní podmínky") and of the privacy page ("Ochrana osobních
   údajů"). A blank line starts a new paragraph. Until you write a text, its page says that
   the text is still missing. Checkout asks each customer to accept the terms.
@@ -129,10 +134,11 @@ The copy replaces all data. Orders and changes made after that backup are gone.
 People put teas in a basket and order at the checkout. They need no account. The store
 ships only inside Czechia, with one shipping charge for each order (see Nastavení).
 
-- **Shipping is free when the goods cost more than 1 000 Kč.** An order of exactly
-  1 000 Kč pays the shipping charge. The shipping charge itself does not count. Basket and
-  checkout show the rule "Doprava zdarma pro objednávky nad 1 000 Kč". An order keeps the
-  shipping it had at checkout, so older orders do not change.
+- **Shipping is free when the goods cost more than the free-shipping limit** (1 000 Kč at
+  the start, see Nastavení). An order of exactly 1 000 Kč pays the shipping charge. The
+  shipping charge itself does not count. Basket and checkout show the rule "Doprava zdarma
+  pro objednávky nad 1 000 Kč", with the limit of the day. With an empty limit they show no
+  rule. An order keeps the shipping it had at checkout, so older orders do not change.
 
 - **The basket stays until the order is paid.** It stays in the same browser: the next
   day, after the browser closes, and after you restart the store. Each visit gives it 400

@@ -40,3 +40,13 @@ test('the README says that the payment is a fake and that mail goes into the out
   assert.match(money, /test payment/);
   assert.match(money, /data\/outbox/);
 });
+
+test('the README tells the owners how the shipping charge and the free-shipping limit work', () => {
+  const settings = readme.slice(readme.indexOf('**Nastavení (settings).**'), readme.indexOf('**Záloha (backup).**'));
+  assert.ok(settings.length > 0, 'README has the settings part');
+  assert.match(settings, /shipping charge/);
+  assert.match(settings, /free-shipping limit/);
+  assert.match(settings, /1 000 Kč/);
+  assert.match(settings, /empty/i);
+  assert.match(part('Customers, basket and checkout'), /free-shipping limit/);
+});
