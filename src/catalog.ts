@@ -1,4 +1,4 @@
-import type { Db } from "./db.ts";
+import { transaction, type Db } from "./db.ts";
 
 export type KindId = "green" | "black" | "oolong" | "herbal" | "teaware";
 export type Kind = { id: KindId; name: string };
@@ -179,6 +179,98 @@ export function getImage(db: Db, id: number): { contentType: string; data: Uint8
     | { content_type: string; data: Uint8Array }
     | undefined;
   return row ? { contentType: row.content_type, data: row.data } : null;
+}
+
+// ---- Changing products (back office, seed data, tests) ----
+
+export type VariantInput = { sizeGrams: number | null; priceCents: number; stock: number };
+
+export type ProductInput = {
+  name: string;
+  kind: KindId;
+  description: string;
+  hidden: boolean;
+  variants: VariantInput[];
+};
+
+export type ImageInput = { contentType: string; data: Uint8Array };
+
+export function createProduct(db: Db, input: ProductInput, now: string, image?: ImageInput | null): number {
+  return transaction(db, () => {
+    const slug = uniqueSlug(db, slugify(input.name), null);
+    const id = Number(
+      db
+        .prepare(
+          `INSERT INTO products (slug, name, kind, description, hidden, created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?)`,
+        )
+        .run(slug, input.name, input.kind, input.description, input.hidden ? 1 : 0, now, now).lastInsertRowid,
+    );
+    saveVariants(db, id, input.variants);
+    if (image) setProductImage(db, id, image, now);
+    return id;
+  });
+}
+
+export function updateProduct(db: Db, id: number, input: ProductInput, now: string, image?: ImageInput | null): void {
+  transaction(db, () => {
+    db.prepare(
+      `UPDATE products SET name = ?, kind = ?, description = ?, hidden = ?, updated_at = ? WHERE id = ?`,
+    ).run(input.name, input.kind, input.description, input.hidden ? 1 : 0, now, id);
+    saveVariants(db, id, input.variants);
+    if (image) setProductImage(db, id, image, now);
+  });
+}
+
+export function setHidden(db: Db, id: number, hidden: boolean, now: string): void {
+  db.prepare("UPDATE products SET hidden = ?, updated_at = ? WHERE id = ?").run(hidden ? 1 : 0, now, id);
+}
+
+/** Make the product's variants match the input: update, add, and remove. */
+function saveVariants(db: Db, productId: number, variants: VariantInput[]): void {
+  const existing = db
+    .prepare("SELECT id, size_grams FROM variants WHERE product_id = ?")
+    .all(productId) as { id: number; size_grams: number | null }[];
+  const keep = new Set<number>();
+  for (const v of variants) {
+    const match = existing.find((e) => e.size_grams === v.sizeGrams);
+    if (match) {
+      db.prepare("UPDATE variants SET price_cents = ?, stock = ? WHERE id = ?").run(v.priceCents, v.stock, match.id);
+      keep.add(match.id);
+    } else {
+      db.prepare("INSERT INTO variants (product_id, size_grams, price_cents, stock) VALUES (?, ?, ?, ?)").run(
+        productId,
+        v.sizeGrams,
+        v.priceCents,
+        v.stock,
+      );
+    }
+  }
+  // Old orders keep their own copy of name, size and price, so removing a variant is safe.
+  for (const e of existing) {
+    if (!keep.has(e.id)) db.prepare("DELETE FROM variants WHERE id = ?").run(e.id);
+  }
+}
+
+function setProductImage(db: Db, productId: number, image: ImageInput, now: string): void {
+  const old = db.prepare("SELECT image_id FROM products WHERE id = ?").get(productId) as
+    | { image_id: number | null }
+    | undefined;
+  const imageId = Number(
+    db
+      .prepare("INSERT INTO images (content_type, data, created_at) VALUES (?, ?, ?)")
+      .run(image.contentType, image.data, now).lastInsertRowid,
+  );
+  db.prepare("UPDATE products SET image_id = ? WHERE id = ?").run(imageId, productId);
+  if (old?.image_id) db.prepare("DELETE FROM images WHERE id = ?").run(old.image_id);
+}
+
+function uniqueSlug(db: Db, base: string, exceptId: number | null): string {
+  for (let n = 1; ; n++) {
+    const slug = n === 1 ? base : `${base}-${n}`;
+    const row = db.prepare("SELECT id FROM products WHERE slug = ?").get(slug) as { id: number } | undefined;
+    if (!row || row.id === exceptId) return slug;
+  }
 }
 
 export function slugify(name: string): string {

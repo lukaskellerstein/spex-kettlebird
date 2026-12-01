@@ -1,5 +1,6 @@
 import { loadConfig } from "../src/config.ts";
-import { openDb } from "../src/db.ts";
+import { openDb, type Db } from "../src/db.ts";
+import { createProduct, getProduct, type KindId, type VariantInput } from "../src/catalog.ts";
 import { createApp } from "../src/app.ts";
 import { silentLogger } from "../src/log.ts";
 import { memorySender } from "../src/email/transport.ts";
@@ -37,6 +38,38 @@ export function makeTestApp(opts: { env?: Record<string, string>; payments?: Pay
       return new Client(app);
     },
   };
+}
+
+/** Add a product. Returns its id and the ids of its variants (in size order). */
+export function addProduct(
+  db: Db,
+  p: {
+    name: string;
+    kind?: KindId;
+    description?: string;
+    hidden?: boolean;
+    priceCents?: number;
+    stock?: number;
+    variants?: VariantInput[];
+  },
+): { id: number; slug: string; variantIds: number[] } {
+  const id = createProduct(
+    db,
+    {
+      name: p.name,
+      kind: p.kind ?? "teaware",
+      description: p.description ?? `About ${p.name}.`,
+      hidden: p.hidden ?? false,
+      variants: p.variants ?? [{ sizeGrams: null, priceCents: p.priceCents ?? 1000, stock: p.stock ?? 10 }],
+    },
+    "2026-12-01T09:00:00.000Z",
+  );
+  const product = getProduct(db, id)!;
+  return { id, slug: product.slug, variantIds: product.variants.map((v) => v.id) };
+}
+
+export function stockOf(db: Db, variantId: number): number {
+  return (db.prepare("SELECT stock FROM variants WHERE id = ?").get(variantId) as { stock: number }).stock;
 }
 
 type Body = Record<string, string | number> | FormData;
