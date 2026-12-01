@@ -1,0 +1,25 @@
+# systemd service for the Kettlebird store.
+# Copy to /etc/systemd/system/kettlebird.service, then:
+#   sudo systemctl enable --now kettlebird
+[Unit]
+Description=Kettlebird online store
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=kettlebird
+WorkingDirectory=/srv/kettlebird
+# Use the path that "which node" prints on your server.
+ExecStart=/usr/bin/node --env-file-if-exists=.env src/server.ts
+Restart=always
+RestartSec=5
+# Hardening: the store may write only its data and backups.
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadWritePaths=/srv/kettlebird/data /srv/kettlebird/backups
+
+[Install]
+WantedBy=multi-user.target

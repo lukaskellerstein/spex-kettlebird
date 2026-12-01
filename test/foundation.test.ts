@@ -9,6 +9,8 @@ import { Router } from "../src/lib/router.ts";
 import { loadConfig, ConfigError } from "../src/config.ts";
 import { openDb, schemaVersion, migrate, transaction, backupTo } from "../src/db.ts";
 import { makeTestApp } from "./helpers.ts";
+import { seedDemoProducts } from "../src/seed.ts";
+import { listAllProducts, variantProblem } from "../src/catalog.ts";
 
 test("html escapes values but keeps nested templates", () => {
   const name = `<script>alert("x")</script>`;
@@ -108,6 +110,14 @@ test("backup writes a full copy of a file database", () => {
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test("demo data fills an empty store once, and follows the sizes rule", () => {
+  const db = openDb(":memory:");
+  const n = seedDemoProducts(db, new Date());
+  assert.ok(n > 0);
+  assert.equal(seedDemoProducts(db, new Date()), 0, "a second run adds nothing");
+  for (const p of listAllProducts(db)) assert.equal(variantProblem(p.kind, p.variants), null, p.name);
 });
 
 test("app serves pages, static files, security headers, and 404", async () => {

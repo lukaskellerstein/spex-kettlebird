@@ -1,0 +1,176 @@
+# Kettlebird
+
+Our online tea store. Customers see our teas, put them in a basket, and pay
+online without an account. We run the shop from a small back office.
+
+It is one program and one data file:
+
+- **The program** is a small Node.js web app (TypeScript, no build step).
+- **The data file** (`data/kettlebird.db`, SQLite) holds everything: products,
+  photos, orders, emails, logins, settings. To back up the shop, copy this one
+  file. `npm run backup` does that safely while the shop runs.
+
+What the store does is described in [IDEA.md](IDEA.md).
+
+---
+
+## Try it on your computer
+
+You need [Node.js](https://nodejs.org) 24 or newer.
+
+```sh
+npm ci                     # install, once
+npm run seed               # add 10 demo products
+npm run user:add           # create your back office login
+npm run dev                # start the store
+```
+
+Open <http://localhost:3000> for the store and <http://localhost:3000/admin>
+for the back office.
+
+On your computer the store is in **test mode**: a yellow bar says so, the
+payment page is a pretend one with a "Pay" button, and emails are printed in
+the terminal instead of sent.
+
+---
+
+## Put it online
+
+### What you need
+
+| Thing | What for | Example |
+|:--|:--|:--|
+| A small Linux server | Runs the store | Any VPS with 1 GB RAM |
+| A domain name | The store's address | `shop.kettlebird.example` |
+| A Stripe account | Takes card payments | <https://stripe.com> |
+| An email account with SMTP | Sends order confirmations | Your email provider's "SMTP" or "app password" page |
+
+### Steps
+
+1. Install Node.js 24 or newer and [Caddy](https://caddyserver.com) on the
+   server. Caddy gives the store HTTPS by itself.
+2. Copy this folder to the server, for example to `/srv/kettlebird`. Then:
+   ```sh
+   cd /srv/kettlebird
+   npm ci --omit=dev
+   mkdir -p data backups
+   cp .env.example .env
+   ```
+   The service file expects a user named `kettlebird` that owns this folder.
+3. Fill in `.env`. Every line has a comment. Start with Stripe **test** keys
+   (`sk_test_...`).
+4. Create the two logins, one for each of us:
+   ```sh
+   npm run user:add
+   ```
+5. Start the store as a service, so it runs after a restart:
+   ```sh
+   sudo cp deploy/kettlebird.service /etc/systemd/system/
+   sudo systemctl enable --now kettlebird
+   ```
+6. Point Caddy to the store: copy `deploy/Caddyfile` to `/etc/caddy/Caddyfile`,
+   put your domain in it, and run `sudo systemctl reload caddy`.
+7. Set up the Stripe webhook. Stripe uses it to tell the store that a payment
+   arrived.
+   - Stripe dashboard → Developers → Webhooks → Add endpoint.
+   - URL: `https://<your domain>/webhooks/stripe`
+   - Events: `checkout.session.completed`,
+     `checkout.session.async_payment_succeeded`,
+     `checkout.session.async_payment_failed`, `checkout.session.expired`.
+   - Copy the signing secret (`whsec_...`) into `STRIPE_WEBHOOK_SECRET` in
+     `.env`, then `sudo systemctl restart kettlebird`.
+8. Buy something with the Stripe test card `4242 4242 4242 4242` (any future
+   date, any CVC). Check that the order shows under **New** in the back
+   office and that the confirmation email arrives.
+9. When all works: put the live key (`sk_live_...`) and the live webhook
+   secret into `.env`, and restart.
+
+If the store does not start, `journalctl -u kettlebird -n 50` shows why. The
+store refuses to start with a setting that is missing or unsafe, and it says
+which one.
+
+---
+
+## Daily work in the back office
+
+- **Orders → New**: paid orders that wait to ship, oldest first. Open one,
+  pack it, press **Mark as shipped**.
+- **Orders → Waiting for payment**: the customer is on the payment page. If
+  nobody pays in 40 minutes, the order cancels itself and the items go back
+  into stock.
+- **Products**: add a product, change text, price and stock, add a photo.
+  Teas have three sizes (50 g, 100 g, 250 g), each with its own price and
+  stock. Leave a price empty if you do not sell that size. Teapots and cups
+  have one price. **Hide** a product that you stopped selling. Old orders
+  keep their names and prices.
+- **Shipping**: one price for one parcel, and the order total from which
+  shipping is free.
+- **Account**: change your password.
+
+A forgotten password: on the server, run `npm run user:password`.
+
+---
+
+## Backups
+
+Run this every night (for example with `crontab -e` as the store user):
+
+```cron
+30 3 * * * cd /srv/kettlebird && npm run backup >/dev/null && find backups -name '*.db' -mtime +30 -delete
+```
+
+This keeps 30 days of backups in `backups/`. **Also copy them off the
+server** now and then (for example to your own computer with `scp`). A backup
+on the same disk does not help if the disk dies.
+
+To restore: stop the store (`sudo systemctl stop kettlebird`), copy a backup
+over `data/kettlebird.db`, delete `data/kettlebird.db-wal` and
+`data/kettlebird.db-shm` if they exist, and start the store again.
+
+---
+
+## How payment works
+
+1. The customer fills in name, email and address, and presses **Go to
+   payment**.
+2. The store saves the order as "waiting for payment" and keeps the items
+   for 40 minutes, so nobody else can buy the last one.
+3. Stripe shows its own payment page. Card numbers never touch our server.
+4. Stripe tells the store (webhook) that the money arrived. The order moves
+   to **New**, and the customer gets the confirmation email.
+5. If the customer gives up, the order cancels itself and the items go back
+   into stock.
+
+Stripe takes a fee for each payment. See their pricing page for your country.
+
+## Shipping price
+
+We did not know what to charge, so it is a setting, not code. Start with
+what one parcel costs you at the post office, and set free shipping from an
+order total that leaves you enough margin. Change it any time under
+**Shipping**.
+
+---
+
+## For developers
+
+- `npm test` runs all tests (`node:test`, no extra tools). `npm run typecheck`
+  runs TypeScript. `npm run check` runs both.
+- Node runs the `.ts` files directly (type stripping), so only erasable
+  TypeScript is allowed: no `enum`, no `namespace`, no constructor
+  parameter properties.
+- Only one runtime dependency: `nodemailer`. SQLite (`node:sqlite`), HTTP,
+  tests, and crypto are built into Node.
+- Money is always an integer number of cents.
+
+| Folder | What is in it |
+|:--|:--|
+| `src/server.ts` | Starts the HTTP server and the minute jobs |
+| `src/app.ts` | Request → Response; routes, errors, security headers |
+| `src/db.ts` | Database and migrations (add new ones at the end) |
+| `src/catalog.ts`, `src/orders.ts`, `src/auth.ts` | The shop's rules |
+| `src/store/` | Customer pages: products, basket, checkout |
+| `src/admin/` | Back office pages |
+| `src/payments/` | Payment providers (Stripe, fake) and webhook |
+| `src/email/` | Outbox, SMTP, email texts |
+| `test/` | Tests |

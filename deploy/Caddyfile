@@ -1,0 +1,9 @@
+# Caddy gets and renews the HTTPS certificate by itself.
+# Put your domain on the first line.
+shop.kettlebird.example {
+	encode gzip
+	request_body {
+		max_size 8MB
+	}
+	reverse_proxy 127.0.0.1:3000
+}
