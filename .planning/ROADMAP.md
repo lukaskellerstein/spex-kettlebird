@@ -29,7 +29,18 @@ Decimal phases appear between their surrounding integers in numeric order.
   3. Each product shows its name, its price in Czech koruna with VAT and no decimals (for example `1 290 Kč`), and the text "In stock" or "Out of stock"
   4. Restarting the store any number of times never adds, changes or removes a product; a seed product with an unknown kind or a wrong price (such as `129.9`, a negative number or text) is refused at load with a message that names it, and the page always shows as many products as the data file holds
   5. All store data lives in one file with no side files beside it, and that file is ready for sizes (milestone 009) without a rewrite: each product's price (whole haléře) and stock (a quantity) sit on a separate offer row, and the schema has a version number so later changes run as numbered migrations at start
-**Plans**: TBD
+**Plans**: 4 plans
+
+Plans:
+**Wave 1**
+- [ ] 01-01-PLAN.md — Walking skeleton: package check, then `npm start` creates the data file, loads the seed once and serves the grouped catalog page (wave 1)
+
+**Wave 2** *(blocked on Wave 1 completion)*
+- [ ] 01-02-PLAN.md — Seed safety: D-13 checker, all-or-nothing load with photo BLOBs, restarts never change products, dev-only `seed:reset` (wave 2)
+- [ ] 01-03-PLAN.md — Start safety: strict PORT, Node guard, busy port, LAN lines, Ctrl+C, integrity check, one-file data proof, Playwright e2e (wave 2)
+
+**Wave 3** *(blocked on Wave 2 completion)*
+- [ ] 01-04-PLAN.md — Seed photos: 12 free-license photos (or tiles) with CREDITS.md, stored as BLOBs on first start (wave 3)
 **UI hint**: yes
 
 ### Phase 2: Complete Catalog Page
@@ -66,6 +77,6 @@ Phases execute in numeric order: 1 → 2 → 3
 
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
-| 1. Seeded Catalog | 0/TBD | Not started | - |
+| 1. Seeded Catalog | 0/4 | Not started | - |
 | 2. Complete Catalog Page | 0/TBD | Not started | - |
 | 3. Safe Backup and Restore | 0/TBD | Not started | - |

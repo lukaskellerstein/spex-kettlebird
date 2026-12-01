@@ -1,0 +1,28 @@
+{
+  "contract": "1.0.0",
+  "flavor": "core",
+  "milestone": null,
+  "phases": [
+    {
+      "number": "1",
+      "name": "Seeded Catalog",
+      "status": "pending"
+    },
+    {
+      "number": "2",
+      "name": "Complete Catalog Page",
+      "status": "pending"
+    },
+    {
+      "number": "3",
+      "name": "Safe Backup and Restore",
+      "status": "pending"
+    }
+  ],
+  "next": {
+    "command": "/gsd-progress --next",
+    "label": "Advance to the next step",
+    "reason": "Phase 1 of 3 · 0% · executing"
+  },
+  "updated_at": "2026-12-01T13:55:42.979Z"
+}
