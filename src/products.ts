@@ -111,23 +111,47 @@ export function storeProducts(db: DatabaseSync): StoreProduct[] {
 
 export type AdminProduct = StoreProduct & { hidden: boolean };
 
+const ADMIN_COLUMNS = 'id, name, kind, description, price, stock, photo IS NOT NULL AS has_photo, hidden';
+
+function adminRow(r: Record<string, unknown>): AdminProduct {
+  return {
+    id: Number(r.id),
+    name: String(r.name),
+    kind: r.kind as Kind,
+    description: String(r.description),
+    price: Number(r.price),
+    stock: Number(r.stock),
+    hasPhoto: r.has_photo === 1,
+    hidden: r.hidden === 1,
+  };
+}
+
 /** Every product, the hidden ones too, in the order of the store page (spec 003, A5). */
 export function allProducts(db: DatabaseSync): AdminProduct[] {
-  const rows = db
-    .prepare('SELECT id, name, kind, description, price, stock, photo IS NOT NULL AS has_photo, hidden FROM products')
-    .all();
-  return rows
-    .map((r) => ({
-      id: Number(r.id),
-      name: String(r.name),
-      kind: r.kind as Kind,
-      description: String(r.description),
-      price: Number(r.price),
-      stock: Number(r.stock),
-      hasPhoto: r.has_photo === 1,
-      hidden: r.hidden === 1,
-    }))
+  return db
+    .prepare(`SELECT ${ADMIN_COLUMNS} FROM products`)
+    .all()
+    .map(adminRow)
     .sort((a, b) => KINDS.indexOf(a.kind) - KINDS.indexOf(b.kind) || byName(a.name, b.name));
+}
+
+/** One product, hidden or not. */
+export function adminProduct(db: DatabaseSync, id: number): AdminProduct | undefined {
+  const row = db.prepare(`SELECT ${ADMIN_COLUMNS} FROM products WHERE id = ?`).get(id);
+  return row ? adminRow(row) : undefined;
+}
+
+export type ProductChange = Pick<NewProduct, 'name' | 'kind' | 'description' | 'price' | 'stock'>;
+
+/** Changes name, kind, text, price and stock of a product (spec 003, A6). False: no such product. */
+export function updateProduct(db: DatabaseSync, id: number, p: ProductChange): boolean {
+  if (!KINDS.includes(p.kind)) throw new Error(t.invalidKind(String(p.kind)));
+  if (!isWholeAtLeastZero(p.price)) throw new Error(t.invalidPrice);
+  if (!isWholeAtLeastZero(p.stock)) throw new Error(t.invalidStock);
+  const result = db
+    .prepare('UPDATE products SET name = ?, kind = ?, description = ?, price = ?, stock = ? WHERE id = ?')
+    .run(p.name, p.kind, p.description, p.price, p.stock, id);
+  return Number(result.changes) > 0;
 }
 
 /** The photo of a product for sale. A hidden product, or one with no photo, gives undefined. */

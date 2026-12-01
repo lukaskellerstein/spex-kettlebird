@@ -1,7 +1,14 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { DatabaseSync } from 'node:sqlite';
 import { checkPassword, findAccount, hashPassword } from './accounts.ts';
-import { adminNotFoundPage, formExpiredPage, productListPage, signInPage } from './admin-pages.ts';
+import {
+  adminNotFoundPage,
+  formExpiredPage,
+  productFormPage,
+  productInput,
+  productListPage,
+  signInPage,
+} from './admin-pages.ts';
 import { cookieOf, readForm, redirect, sendHtml } from './http.ts';
 import {
   endSession,
@@ -13,7 +20,8 @@ import {
   useSession,
   type Session,
 } from './sessions.ts';
-import { allProducts, setHidden } from './products.ts';
+import { readProductForm } from './product-form.ts';
+import { addProduct, adminProduct, allProducts, setHidden, updateProduct } from './products.ts';
 
 /** The cookie that ties the sign-in form to its browser, before there is a session. */
 const SIGN_IN_COOKIE = 'kb_signin';
@@ -76,6 +84,25 @@ function home(db: DatabaseSync, session: Session, res: ServerResponse): void {
 }
 
 /**
+ * Adds a product (`id` undefined) or changes one. A field with a problem shows the form
+ * again with its message, and saves nothing (spec 003, A6).
+ */
+function saveProduct(db: DatabaseSync, session: Session, id: number | undefined, form: URLSearchParams, res: ServerResponse) {
+  if (id !== undefined && !adminProduct(db, id)) {
+    sendHtml(res, 404, adminNotFoundPage(session));
+    return;
+  }
+  const { input, fields, errors } = readProductForm(form);
+  if (!fields) {
+    sendHtml(res, 422, productFormPage(session, id, input, errors));
+    return;
+  }
+  if (id === undefined) addProduct(db, fields);
+  else updateProduct(db, id, fields);
+  redirect(res, '/admin');
+}
+
+/**
  * The back office: every path under /admin. Only sign-in is open. Every other page and
  * action sends a visitor with no session to sign-in, and every POST checks the CSRF token
  * of the session (spec 003, A3 and A4). Returns false for a path outside /admin.
@@ -106,15 +133,36 @@ export async function handleAdmin(db: DatabaseSync, req: IncomingMessage, res: S
       signOut(db, req, res);
       return true;
     }
+    if (url.pathname === '/admin/products') {
+      saveProduct(db, session, undefined, form, res);
+      return true;
+    }
+    const product = url.pathname.match(/^\/admin\/products\/(\d{1,15})$/);
+    if (product) {
+      saveProduct(db, session, Number(product[1]), form, res);
+      return true;
+    }
     const hide = url.pathname.match(/^\/admin\/products\/(\d{1,15})\/(hide|show)$/);
     if (hide) {
       if (setHidden(db, Number(hide[1]), hide[2] === 'hide')) redirect(res, '/admin');
       else sendHtml(res, 404, adminNotFoundPage(session));
       return true;
     }
-  } else if (read && (url.pathname === '/admin' || url.pathname === '/admin/')) {
-    home(db, session, res);
-    return true;
+  } else if (read) {
+    if (url.pathname === '/admin' || url.pathname === '/admin/') {
+      home(db, session, res);
+      return true;
+    }
+    if (url.pathname === '/admin/products/new') {
+      sendHtml(res, 200, productFormPage(session));
+      return true;
+    }
+    const product = url.pathname.match(/^\/admin\/products\/(\d{1,15})$/);
+    const found = product && adminProduct(db, Number(product[1]));
+    if (found) {
+      sendHtml(res, 200, productFormPage(session, found.id, productInput(found)));
+      return true;
+    }
   }
   sendHtml(res, 404, adminNotFoundPage(session));
   return true;

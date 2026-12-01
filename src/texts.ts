@@ -141,6 +141,20 @@ export const t = {
     hidden: 'Skryto',
     hide: 'Skrýt',
     show: 'Zobrazit',
+    addProduct: 'Přidat zboží',
+    editProduct: 'Upravit zboží',
+    description: 'Krátký popis',
+    priceLabel: 'Cena v Kč (celé koruny, s DPH)',
+    stockLabel: 'Počet kusů skladem',
+    save: 'Uložit',
+    back: 'Zpět na seznam',
+    errors: {
+      nameMissing: 'Vyplňte název.',
+      kindUnknown: 'Vyberte druh zboží ze seznamu.',
+      priceWrong: 'Cena musí být celé číslo, 0 nebo více.',
+      stockWrong: 'Počet na skladě musí být celé číslo, 0 nebo více.',
+      tooLong: 'Tento text je moc dlouhý.',
+    },
   },
 
   account: {

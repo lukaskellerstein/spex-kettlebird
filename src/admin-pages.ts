@@ -1,5 +1,6 @@
 import { esc, layout } from './html.ts';
-import type { AdminProduct } from './products.ts';
+import { EMPTY_PRODUCT, MAX_NAME, MAX_TEXT, type ProductErrors, type ProductInput } from './product-form.ts';
+import { KINDS, type AdminProduct } from './products.ts';
 import type { Session } from './sessions.ts';
 import { t } from './texts.ts';
 
@@ -56,7 +57,7 @@ export function productListPage(products: AdminProduct[], session: Session): str
   const a = t.admin;
   const rows = products
     .map(
-      (p) => `<tr class="product"><td>${esc(p.name)}</td><td>${esc(t.kinds[p.kind])}</td><td class="money">${esc(t.price(p.price))}</td><td>${p.stock}</td><td>${esc(p.hidden ? a.hidden : a.shown)}</td><td class="actions">${hideButton(p, session)}</td></tr>`,
+      (p) => `<tr class="product"><td><a href="/admin/products/${p.id}">${esc(p.name)}</a></td><td>${esc(t.kinds[p.kind])}</td><td class="money">${esc(t.price(p.price))}</td><td>${p.stock}</td><td>${esc(p.hidden ? a.hidden : a.shown)}</td><td class="actions">${hideButton(p, session)}</td></tr>`,
     )
     .join('\n');
   const table = products.length
@@ -65,5 +66,43 @@ export function productListPage(products: AdminProduct[], session: Session): str
 ${rows}
 </tbody></table>`
     : `<p>${esc(a.noProducts)}</p>`;
-  return adminPage(a.products, `<h2>${esc(a.products)}</h2>\n${table}`, session);
+  return adminPage(
+    a.products,
+    `<h2>${esc(a.products)}</h2>\n<p><a class="button" href="/admin/products/new">${esc(a.addProduct)}</a></p>\n${table}`,
+    session,
+  );
+}
+
+/** The values of a product, as the form shows them. */
+export function productInput(p: AdminProduct): ProductInput {
+  return { name: p.name, kind: p.kind, description: p.description, price: String(p.price), stock: String(p.stock) };
+}
+
+/**
+ * The form to add a product (`id` undefined) or to change one. A field with a problem shows
+ * its message, and the form keeps what the owner typed.
+ */
+export function productFormPage(session: Session, id?: number, input = EMPTY_PRODUCT, errors: ProductErrors = {}): string {
+  const a = t.admin;
+  const title = id === undefined ? a.addProduct : a.editProduct;
+  const error = (name: keyof ProductInput) => (errors[name] ? `<p class="error">${esc(errors[name])}</p>` : '');
+  const text = (name: 'name' | 'price' | 'stock', label: string, attrs: string) =>
+    `<div class="field"><label for="${name}">${esc(label)}</label><input ${attrs} id="${name}" name="${name}" value="${esc(input[name])}" required>${error(name)}</div>`;
+  const options = KINDS.map(
+    (kind) => `<option value="${kind}"${kind === input.kind ? ' selected' : ''}>${esc(t.kinds[kind])}</option>`,
+  ).join('');
+  const notice = Object.keys(errors).length > 0 ? `<p class="notice">${esc(t.checkoutFormHasErrors)}</p>` : '';
+  return adminPage(
+    title,
+    `<h2>${esc(title)}</h2>${notice}
+<form class="admin" method="post" action="/admin/products${id === undefined ? '' : `/${id}`}">${csrfField(session.csrf)}
+${text('name', a.name, `type="text" maxlength="${MAX_NAME}"`)}
+<div class="field"><label for="kind">${esc(a.kind)}</label><select id="kind" name="kind">${options}</select>${error('kind')}</div>
+<div class="field"><label for="description">${esc(a.description)}</label><textarea id="description" name="description" rows="4" maxlength="${MAX_TEXT}">${esc(input.description)}</textarea>${error('description')}</div>
+${text('price', a.priceLabel, 'type="number" min="0" step="1" inputmode="numeric"')}
+${text('stock', a.stockLabel, 'type="number" min="0" step="1" inputmode="numeric"')}
+<button>${esc(a.save)}</button> <a href="/admin">${esc(a.back)}</a>
+</form>`,
+    session,
+  );
 }
