@@ -10,6 +10,7 @@ import {
   signInPage,
   uploadTooLargePage,
 } from './admin-pages.ts';
+import { orderListPage } from './admin-order-pages.ts';
 import { cookieOf, readAnyForm, readForm, redirect, sendHtml, type Upload } from './http.ts';
 import {
   endSession,
@@ -22,6 +23,7 @@ import {
   type Session,
 } from './sessions.ts';
 import { readProductForm } from './product-form.ts';
+import { paidOrders } from './orders.ts';
 import { addProduct, adminProduct, allProducts, setHidden, updateProduct } from './products.ts';
 import { clearFailures, isBlocked, recordFailure } from './sign-in-limit.ts';
 import { t } from './texts.ts';
@@ -184,6 +186,10 @@ export async function handleAdmin(db: DatabaseSync, req: IncomingMessage, res: S
   } else if (read) {
     if (url.pathname === '/admin' || url.pathname === '/admin/') {
       home(db, session, res);
+      return true;
+    }
+    if (url.pathname === '/admin/orders') {
+      sendHtml(res, 200, orderListPage(paidOrders(db), session));
       return true;
     }
     if (url.pathname === '/admin/products/new') {

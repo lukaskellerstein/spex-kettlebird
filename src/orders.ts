@@ -183,6 +183,37 @@ export function markPaid(db: DatabaseSync, orderId: number, now = new Date()): {
   });
 }
 
+/**
+ * Schema step 10: the date an order was shipped (spec 004, A3). A paid order with no
+ * date is new; with a date it is shipped. Only a paid order can be shipped.
+ */
+export function addShippedAt(db: DatabaseSync): void {
+  db.exec("ALTER TABLE orders ADD COLUMN shipped_at TEXT CHECK (shipped_at IS NULL OR status = 'paid')");
+}
+
+/** One row of the back office order list. */
+export type OrderRow = { number: string; paidAt: string; name: string; total: number; shippedAt: string | null };
+
+/**
+ * The paid orders for the back office (spec 004, A1 and D1). New orders come first, then
+ * the shipped ones. In each group, the newest paid order comes first.
+ */
+export function paidOrders(db: DatabaseSync): OrderRow[] {
+  return db
+    .prepare(
+      `SELECT number, paid_at, name, total, shipped_at FROM orders WHERE status = 'paid'
+       ORDER BY shipped_at IS NOT NULL, paid_at DESC, id DESC`,
+    )
+    .all()
+    .map((r) => ({
+      number: String(r.number),
+      paidAt: String(r.paid_at),
+      name: String(r.name),
+      total: Number(r.total),
+      shippedAt: r.shipped_at === null ? null : String(r.shipped_at),
+    }));
+}
+
 /** A pending order whose payment did not go through. A paid order never changes back. */
 export function endUnpaid(db: DatabaseSync, orderId: number, status: 'cancelled' | 'failed'): void {
   db.prepare("UPDATE orders SET status = ? WHERE id = ? AND status = 'pending'").run(status, orderId);

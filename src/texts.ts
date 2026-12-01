@@ -1,5 +1,14 @@
 // All texts of the app, in Czech, in one place (spec 001, D5).
 
+const pragueDateTime = new Intl.DateTimeFormat('cs', {
+  timeZone: 'Europe/Prague',
+  day: 'numeric',
+  month: 'numeric',
+  year: 'numeric',
+  hour: '2-digit',
+  minute: '2-digit',
+});
+
 export const t = {
   storeName: 'Kettlebird',
   storeTagline: 'Sypané čaje, konvice a šálky',
@@ -163,6 +172,15 @@ export const t = {
     photoNow: 'Současná fotka:',
     photoKeep: 'Když nevyberete nový soubor, fotka zůstane.',
     photoHidden: 'Zboží má fotku. Uvidíte ji, až zboží zobrazíte.',
+
+    orders: 'Objednávky',
+    noOrders: 'Zatím tu není žádná zaplacená objednávka.',
+    orderNumberLabel: 'Číslo',
+    orderDate: 'Zaplaceno',
+    customer: 'Zákazník',
+    orderTotal: 'Celkem',
+    orderNew: 'Nová',
+    orderShipped: 'Odeslaná',
   },
 
   account: {
@@ -177,6 +195,9 @@ export const t = {
     added: (email: string) => `Účet ${email} je přidán.`,
     changed: (email: string) => `Účet ${email} má nové heslo.`,
   },
+
+  /** A date and time in Prague, for example "5. 3. 2026 14:04". */
+  dateTime: (iso: string) => pragueDateTime.format(new Date(iso)),
 
   running: (url: string) => `Kettlebird běží na ${url}`,
   dataFile: (file: string) => `Datový soubor: ${file}`,

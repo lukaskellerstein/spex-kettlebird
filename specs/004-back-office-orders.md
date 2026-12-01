@@ -54,6 +54,8 @@ so they must be able to run the store and back it up on their own.
   start the store.
 - D4 2026-12-01 The shipping charge stays a setting with the start value 99 Kč (answer
   3.3), so the owners can change it without a developer.
+- D5 2026-12-01 The date of an order in the back office is the date it was paid, in Prague
+  time. Shipped orders are also newest first, by that date. (kb-iq4)
 
 ## Changes
 - 2026-12-01 written from IDEA.md and the answers of 2026-12-01 · "Build the whole Kettlebird store described in IDEA.md." · kb-12c
