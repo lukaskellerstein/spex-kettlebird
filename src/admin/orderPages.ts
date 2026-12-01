@@ -1,0 +1,165 @@
+import type { AppRouter } from "../app.ts";
+import { itemName } from "../catalog.ts";
+import { emailsForOrder, flushOutbox, retryEmail } from "../email/outbox.ts";
+import { html, type SafeHtml } from "../lib/html.ts";
+import { HttpError, htmlResponse, redirect } from "../lib/http.ts";
+import { countOrders, getOrder, listOrders, markShipped, type Order, type OrderStatus } from "../orders.ts";
+import { errorInfo } from "../log.ts";
+import { adminPage, csrfField, money } from "../views/layout.ts";
+import { guarded, type AdminCtx } from "./guard.ts";
+
+const TABS: { status: OrderStatus; label: string; help: string }[] = [
+  { status: "paid", label: "New", help: "Paid and waiting to ship. Oldest first." },
+  { status: "shipped", label: "Shipped", help: "Newest first." },
+  { status: "pending", label: "Waiting for payment", help: "The customer has not paid yet. These cancel themselves if nobody pays." },
+  { status: "cancelled", label: "Cancelled", help: "Never paid. The stock went back." },
+];
+
+const STATUS_LABEL: Record<OrderStatus, string> = {
+  pending: "Waiting for payment",
+  paid: "New",
+  shipped: "Shipped",
+  cancelled: "Cancelled",
+};
+
+export function formatDate(iso: string | null, locale: string): string {
+  if (!iso) return "";
+  return new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" }).format(new Date(iso));
+}
+
+function badge(status: OrderStatus): SafeHtml {
+  return html`<span class="badge ${status}">${STATUS_LABEL[status]}</span>`;
+}
+
+function ordersPage(ctx: AdminCtx): Response {
+  const param = ctx.url.searchParams.get("status");
+  const tab = TABS.find((t) => t.status === param) ?? TABS[0]!;
+  const counts = countOrders(ctx.deps.db);
+  const orders = listOrders(ctx.deps.db, tab.status);
+  const locale = ctx.deps.config.locale;
+  const body = html`<h1>Orders</h1>
+<nav class="tabs">${TABS.map(
+    (t) => html`<a href="/admin?status=${t.status}" class="${t.status === tab.status ? "active" : ""}">${t.label} (${counts[t.status]})</a>`,
+  )}</nav>
+<p class="hint">${tab.help}</p>
+${
+  orders.length === 0
+    ? html`<p>No orders here.</p>`
+    : html`<table>
+  <thead><tr><th>Order</th><th>Date</th><th>Customer</th><th>Items</th><th class="num">Total</th></tr></thead>
+  <tbody>${orders.map(
+    (o) => html`<tr>
+    <td><a href="/admin/orders/${o.id}">${o.number}</a>${o.adminNote ? html` <span class="badge cancelled" title="${o.adminNote}">note</span>` : ""}</td>
+    <td>${formatDate(o.paidAt ?? o.createdAt, locale)}</td>
+    <td>${o.name}<br><span class="hint">${o.city}</span></td>
+    <td>${o.lines.reduce((n, l) => n + l.quantity, 0)}</td>
+    <td class="num">${money(ctx, o.totalCents)}</td>
+  </tr>`,
+  )}</tbody>
+</table>`
+}`;
+  return htmlResponse(adminPage(ctx, { title: "Orders", body }));
+}
+
+function orderDetail(ctx: AdminCtx, o: Order, notice: string | null = null): Response {
+  const locale = ctx.deps.config.locale;
+  const emails = emailsForOrder(ctx.deps.db, o.id);
+  const body = html`<p><a href="/admin?status=${o.status}">← ${STATUS_LABEL[o.status]} orders</a></p>
+<h1>Order ${o.number} ${badge(o.status)}</h1>
+${o.adminNote ? html`<p class="error">${o.adminNote}</p>` : ""}
+<div class="two-col">
+  <div>
+    <table>
+      <thead><tr><th>Item</th><th class="num">Price</th><th class="num">Qty</th><th class="num">Total</th></tr></thead>
+      <tbody>${o.lines.map(
+        (l) => html`<tr><td>${itemName(l.productName, l.sizeGrams)}</td><td class="num">${money(ctx, l.unitPriceCents)}</td><td class="num">${l.quantity}</td><td class="num">${money(ctx, l.lineTotalCents)}</td></tr>`,
+      )}</tbody>
+      <tfoot>
+        <tr><td colspan="3">Subtotal</td><td class="num">${money(ctx, o.subtotalCents)}</td></tr>
+        <tr><td colspan="3">Shipping</td><td class="num">${money(ctx, o.shippingCents)}</td></tr>
+        <tr class="total"><td colspan="3">Total</td><td class="num">${money(ctx, o.totalCents)}</td></tr>
+      </tfoot>
+    </table>
+    ${
+      o.status === "paid"
+        ? html`<form method="post" action="/admin/orders/${o.id}/ship" class="actions">
+      ${csrfField(ctx)}
+      <button data-confirm="Mark order ${o.number} as shipped?">Mark as shipped</button>
+    </form>`
+        : ""
+    }
+    ${o.note ? html`<div class="panel"><h2>Note from the customer</h2><p>${o.note}</p></div>` : ""}
+  </div>
+  <div class="panel">
+    <h2>Ship to</h2>
+    <pre class="address">${[o.name, o.addressLine1, o.addressLine2, `${o.postalCode} ${o.city}`, ctx.deps.config.country]
+      .filter(Boolean)
+      .join("\n")}</pre>
+    <dl class="facts">
+      <dt>Email</dt><dd><a href="mailto:${o.email}">${o.email}</a></dd>
+      ${o.phone ? html`<dt>Phone</dt><dd>${o.phone}</dd>` : ""}
+      <dt>Ordered</dt><dd>${formatDate(o.createdAt, locale)}</dd>
+      ${o.paidAt ? html`<dt>Paid</dt><dd>${formatDate(o.paidAt, locale)}</dd>` : ""}
+      ${o.shippedAt ? html`<dt>Shipped</dt><dd>${formatDate(o.shippedAt, locale)}</dd>` : ""}
+      ${o.cancelledAt ? html`<dt>Cancelled</dt><dd>${formatDate(o.cancelledAt, locale)}</dd>` : ""}
+      <dt>Payment</dt><dd>${o.paymentProvider}${o.paymentRef ? html` · <code>${o.paymentRef}</code>` : ""}</dd>
+    </dl>
+    <h2>Emails</h2>
+    ${
+      emails.length === 0
+        ? html`<p class="hint">No emails yet.</p>`
+        : html`<ul>${emails.map(
+            (e) => html`<li>${e.subject} → ${e.to}: <strong>${e.status}</strong>${
+              e.status === "failed"
+                ? html` <form method="post" action="/admin/emails/${e.id}/retry" class="inline">${csrfField(ctx)}<button class="link">Send again</button></form>`
+                : ""
+            }${e.lastError && e.status !== "sent" ? html`<br><span class="hint">${e.lastError}</span>` : ""}</li>`,
+          )}</ul>`
+    }
+  </div>
+</div>`;
+  return htmlResponse(adminPage(ctx, { title: `Order ${o.number}`, body, notice }));
+}
+
+function loadOrder(id: string | undefined, ctx: AdminCtx): Order {
+  const order = /^\d+$/.test(id ?? "") ? getOrder(ctx.deps.db, Number(id)) : null;
+  if (!order) throw new HttpError(404, "There is no such order.");
+  return order;
+}
+
+export function registerOrderRoutes(router: AppRouter): void {
+  router.get("/admin", guarded((ctx) => ordersPage(ctx)));
+
+  router.get(
+    "/admin/orders/:id",
+    guarded((ctx, p) => {
+      const notice = ctx.url.searchParams.get("msg") === "shipped" ? "Marked as shipped." : null;
+      return orderDetail(ctx, loadOrder(p.id, ctx), notice);
+    }),
+  );
+
+  router.post(
+    "/admin/orders/:id/ship",
+    guarded((ctx, p) => {
+      const order = loadOrder(p.id, ctx);
+      if (!markShipped(ctx.deps.db, order.id, ctx.deps.clock())) {
+        throw new HttpError(409, `Order ${order.number} is not waiting to ship.`);
+      }
+      ctx.deps.log.info(`Order ${order.number} shipped by ${ctx.admin.email}`);
+      return redirect(`/admin/orders/${order.id}?msg=shipped`);
+    }),
+  );
+
+  router.post(
+    "/admin/emails/:id/retry",
+    guarded((ctx, p) => {
+      const row = ctx.deps.db.prepare("SELECT order_id FROM emails WHERE id = ?").get(Number(p.id)) as
+        | { order_id: number | null }
+        | undefined;
+      if (!row) throw new HttpError(404, "There is no such email.");
+      retryEmail(ctx.deps.db, Number(p.id));
+      flushOutbox(ctx.deps).catch((err) => ctx.deps.log.error("email flush failed", errorInfo(err)));
+      return redirect(row.order_id ? `/admin/orders/${row.order_id}` : "/admin");
+    }),
+  );
+}
