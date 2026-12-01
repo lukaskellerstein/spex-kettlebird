@@ -9,6 +9,8 @@ ships only inside Czechia.
 
 ## What
 - A basket for each visitor, with no account.
+- The basket stays until its order is paid, in the same browser: the next day, after the
+  browser closes, and after a restart of the store.
 - A checkout: name, address, email, the items, a flat shipping charge, and the total.
 - Payment goes through one payment interface. The only provider now is a fake in test
   mode that runs offline.
@@ -21,6 +23,9 @@ ships only inside Czechia.
   one (answer 2).
 - A real mail server: the mail goes only into the outbox folder (answer 2).
 - Customer accounts: IDEA.md says people do not need one.
+- A basket that follows the customer to another phone or computer, or lives through a
+  private window or cleared cookies: it needs an account or a basket link by mail (D15).
+- Removing old baskets from the data file: kb-54d, deferred (D17).
 - Shipping outside Czechia.
 - Seeing orders, and changing the shipping charge and the terms text: 004.
 - Sizes: 005.
@@ -55,6 +60,11 @@ ships only inside Czechia.
 - A13 The terms page and the privacy page show the text from the settings. Until the
   owners write it, each page says that the text is still missing.
 - A14 Tests and runs use no real payment account, no real mail server, and no network.
+- A15 A basket stays until its order is paid. Only a paid order, the visitor, or a product
+  that sells out or is hidden takes a line out. The same browser finds the same basket the
+  next day, after the browser closes, and after a restart of the store.
+- A16 Each visit to a store page renews the basket cookie for 400 days. A basket ends only
+  after 400 days with no visit.
 
 ## Your words
 > 2: Online payment: no real provider and no real account. Use a fake payment provider in test mode that runs offline, behind one interface, so a real one can replace it later. Order email: no real mail server. Write each email as a file into a local outbox folder.
@@ -62,6 +72,8 @@ ships only inside Czechia.
 > 3.2: Country: Czechia.
 
 > 3.3: Shipping: one flat charge of 99 CZK per order.
+
+> The owners write: "A customer put three teas in the basket, came back the next morning, and the basket was empty. We want the basket to stay until the order is placed."
 
 - IDEA.md lines 11–13, from "People put teas": basket, pay online, no account, name,
   address, email, confirmation email, ship only inside the country.
@@ -82,7 +94,7 @@ ships only inside Czechia.
   The app ships no legal text. Checkout needs a tick that accepts the terms.
 - D7 2026-12-01 The basket lives in the data file, under a random id in a cookie.
 - D8 2026-12-01 Basket details: the cookie `kb_basket` holds a random id of 128 bits. It
-  is HttpOnly and SameSite=Lax, and it lasts 30 days. "Do košíku" adds one piece and opens
+  is HttpOnly and SameSite=Lax, and it lasts 30 days (changed by D14). "Do košíku" adds one piece and opens
   the basket page. The lines show in the order they were added. The amount is a whole
   number, and 0 removes the line. If the stock drops below a line, or the product is
   hidden, the basket page cuts or removes that line and says which one.
@@ -115,6 +127,21 @@ ships only inside Czechia.
   two settings, empty at the start. They are plain text, and a blank line starts a new
   paragraph. At checkout, the links open in a new tab, so the form keeps what the person
   typed.
+- D14 2026-12-01 Basket life: each visit to a store page (not /admin, not photos) sets the
+  basket cookie again for 400 days, the most that Chrome keeps a cookie. This is the
+  closest to "until the order is placed". A basket holds only product ids and amounts,
+  and it reads prices fresh, so an old basket shows no old price.
+- D15 2026-12-01 The basket lives in one browser. Another device, a private window or
+  cleared cookies start an empty basket. To follow the customer, it needs an account or a
+  basket link by mail, and IDEA.md says people need no account. The README says so.
+- D16 2026-12-01 Law: the basket cannot work without its cookie, so the cookie needs no
+  consent and no cookie banner. The owners name it in their privacy text (004).
+- D17 2026-12-01 kb-54d (remove old baskets) stays deferred. It now counts 400 days from
+  the last visit. kb-fzy (Secure on HTTPS) stays deferred.
 
 ## Changes
 - 2026-12-01 written from IDEA.md and the answers of 2026-12-01 · "Build the whole Kettlebird store described in IDEA.md." · kb-n11
+- 2026-12-01 the basket stays until its order is paid, and each visit renews its cookie for
+  400 days: What, Not this, A15, A16, D8, D14 to D17 · "A customer put three teas in the
+  basket, came back the next morning, and the basket was empty. We want the basket to stay
+  until the order is placed." · kb-n11 kb-n11.1 kb-n11.2 kb-54d
