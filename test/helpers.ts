@@ -1,0 +1,99 @@
+import { loadConfig } from "../src/config.ts";
+import { openDb } from "../src/db.ts";
+import { createApp } from "../src/app.ts";
+import { silentLogger } from "../src/log.ts";
+import { memorySender } from "../src/email/transport.ts";
+import { FakeProvider } from "../src/payments/fake.ts";
+import type { Deps } from "../src/context.ts";
+import type { PaymentProvider } from "../src/payments/types.ts";
+
+export const BASE = "http://shop.test";
+
+export function makeTestApp(opts: { env?: Record<string, string>; payments?: PaymentProvider } = {}) {
+  let now = new Date("2026-12-01T10:00:00Z");
+  const config = loadConfig({ BASE_URL: BASE, ...opts.env });
+  const db = openDb(":memory:");
+  const mail = memorySender();
+  const fake = new FakeProvider(config.baseUrl);
+  const deps: Deps = {
+    db,
+    config,
+    clock: () => now,
+    payments: opts.payments ?? fake,
+    mail,
+    log: silentLogger,
+  };
+  const app = createApp(deps);
+  return {
+    app,
+    deps,
+    db,
+    mail,
+    fake,
+    advanceMinutes(minutes: number) {
+      now = new Date(now.getTime() + minutes * 60_000);
+    },
+    client() {
+      return new Client(app);
+    },
+  };
+}
+
+type Body = Record<string, string | number> | FormData;
+
+/** A pretend browser: it keeps cookies between requests. */
+export class Client {
+  readonly cookies = new Map<string, string>();
+  private readonly app: ReturnType<typeof createApp>;
+  ip = "10.0.0.1";
+
+  constructor(app: ReturnType<typeof createApp>) {
+    this.app = app;
+  }
+
+  async request(method: string, path: string, body?: Body, headers: Record<string, string> = {}): Promise<Response> {
+    const h = new Headers(headers);
+    if (this.cookies.size > 0) {
+      h.set("cookie", [...this.cookies].map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join("; "));
+    }
+    let payload: BodyInit | undefined;
+    if (body instanceof FormData) {
+      payload = body;
+    } else if (body) {
+      payload = new URLSearchParams(Object.entries(body).map(([k, v]) => [k, String(v)]));
+    }
+    const res = await this.app.handle(new Request(BASE + path, { method, headers: h, body: payload }), { ip: this.ip });
+    for (const c of res.headers.getSetCookie()) {
+      const [pair, ...attrs] = c.split(";");
+      const eq = pair!.indexOf("=");
+      const name = pair!.slice(0, eq).trim();
+      const value = decodeURIComponent(pair!.slice(eq + 1).trim());
+      if (attrs.some((a) => a.trim().toLowerCase() === "max-age=0")) this.cookies.delete(name);
+      else this.cookies.set(name, value);
+    }
+    return res;
+  }
+
+  get(path: string): Promise<Response> {
+    return this.request("GET", path);
+  }
+
+  post(path: string, body: Body = {}, headers: Record<string, string> = {}): Promise<Response> {
+    return this.request("POST", path, body, headers);
+  }
+
+  /** GET a page and return its HTML. Fails the test on a non-200 status. */
+  async page(path: string): Promise<string> {
+    const res = await this.get(path);
+    const text = await res.text();
+    if (res.status !== 200) throw new Error(`GET ${path} returned ${res.status}: ${text.slice(0, 300)}`);
+    return text;
+  }
+}
+
+/** The value of a hidden form field in a page. */
+export function hiddenField(htmlText: string, name: string): string {
+  const m = new RegExp(`name="${name}" value="([^"]*)"`).exec(htmlText);
+  if (!m) throw new Error(`No field ${name} in page`);
+  return m[1]!;
+}

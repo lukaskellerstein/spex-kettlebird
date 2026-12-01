@@ -1,0 +1,29 @@
+{
+  "name": "kettlebird",
+  "version": "1.0.0",
+  "description": "Kettlebird: a small online tea store with a back office. One Node process, one SQLite file.",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "start": "node --env-file-if-exists=.env src/server.ts",
+    "dev": "node --env-file-if-exists=.env --watch src/server.ts",
+    "test": "node --test --test-concurrency=1 \"test/**/*.test.ts\"",
+    "typecheck": "tsc",
+    "check": "npm run typecheck && npm test",
+    "user:add": "node --env-file-if-exists=.env src/cli.ts add-user",
+    "user:password": "node --env-file-if-exists=.env src/cli.ts set-password",
+    "backup": "node --env-file-if-exists=.env src/cli.ts backup",
+    "seed": "node --env-file-if-exists=.env src/cli.ts seed"
+  },
+  "dependencies": {
+    "nodemailer": "^10.6.2"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "@types/nodemailer": "^8.0.2",
+    "typescript": "^7.0.2"
+  }
+}
