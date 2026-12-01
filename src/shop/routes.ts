@@ -116,7 +116,7 @@ export function shopRoutes(s: Services): Route[] {
   const chrome = (basket: Basket): ShopChrome => ({
     shopName: s.config.shopName,
     shopEmail: s.config.shopEmail,
-    shippingPrice: s.config.shippingPrice,
+    shipping: s.config.shipping,
     seller: getSeller(s.db),
     basketCount: basketCount(basket),
   });
@@ -239,7 +239,7 @@ export function shopRoutes(s: Services): Route[] {
         const state = basketOf(ctx);
         const message = MESSAGES[ctx.url.searchParams.get('zprava') ?? ''] ?? null;
         return htmlReply(
-          basketPage(viewOf(state), s.config.shippingPrice, chrome(state.basket), message, state.unpaid),
+          basketPage(viewOf(state), s.config.shipping, chrome(state.basket), message, state.unpaid),
         );
       },
     },
@@ -252,7 +252,7 @@ export function shopRoutes(s: Services): Route[] {
         if (view.lines.length === 0 || view.hasProblems) return redirect('/kosik');
         const empty = { name: '', email: '', street: '', city: '', postalCode: '', terms: false };
         return htmlReply(
-          checkoutPage(view, s.config.shippingPrice, empty, [], chrome(state.basket), newCheckoutId(), state.unpaid),
+          checkoutPage(view, s.config.shipping, empty, [], chrome(state.basket), newCheckoutId(), state.unpaid),
         );
       },
     },
@@ -295,7 +295,7 @@ export function shopRoutes(s: Services): Route[] {
           htmlReply(
             checkoutPage(
               view,
-              s.config.shippingPrice,
+              s.config.shipping,
               values,
               problems,
               chrome(state.basket),
@@ -328,7 +328,7 @@ export function shopRoutes(s: Services): Route[] {
         const result = placeOrder(s.db, {
           lines: view.lines.map((l) => ({ variantId: l.variant.id, quantity: l.quantity })),
           customer: { ...values, postalCode },
-          shipping: s.config.shippingPrice,
+          shipping: s.config.shipping,
           paymentProvider: s.payments.name,
           checkoutId,
           expectedTotal,

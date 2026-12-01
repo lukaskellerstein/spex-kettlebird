@@ -3,6 +3,7 @@ import { formatCzk, formatDateTime, itemLabel } from '../format.ts';
 import { docAsText, sellerLine, termsDoc, TERMS_VERSION, WITHDRAWAL_DAYS, czDate } from '../legal.ts';
 import type { Order, OrderItem } from '../orders.ts';
 import { oneLine, returnAddressOf, type Seller } from '../seller.ts';
+import { formatShipping } from '../shipping.ts';
 import type { Withdrawal } from '../withdrawals.ts';
 import type { Email } from './mailer.ts';
 
@@ -31,7 +32,7 @@ function summary(order: Order, items: OrderItem[]): string {
     itemLines(items),
     '',
     `Zboží celkem: ${formatCzk(order.itemsTotal)}`,
-    `Doprava: ${formatCzk(order.shipping)}`,
+    `Doprava: ${formatShipping(order.shipping)}`,
     `Celkem: ${formatCzk(order.total)}`,
     '',
     'Doručovací adresa:',
@@ -134,7 +135,7 @@ export function withdrawalReceivedEmail(w: Withdrawal, order: Order, config: Con
       `1. Zboží nám pošlete do ${WITHDRAWAL_DAYS} dnů na adresu:`,
       `   ${oneLine(returnAddressOf(seller)) || config.shopEmail}`,
       '   Zboží prosím neposílejte na dobírku. Náklady na vrácení platíte Vy.',
-      `2. Peníze (${formatCzk(order.total)} za celou objednávku, včetně dopravy) vrátíme do ${WITHDRAWAL_DAYS} dnů od odstoupení,`,
+      `2. Peníze (${formatCzk(order.total)} za celou objednávku${order.shipping ? ', včetně dopravy' : ''}) vrátíme do ${WITHDRAWAL_DAYS} dnů od odstoupení,`,
       '   stejným způsobem, jakým jste platili. Nejdříve ale potom, co zboží dostaneme zpět',
       '   nebo co nám pošlete doklad o jeho odeslání.',
       '',

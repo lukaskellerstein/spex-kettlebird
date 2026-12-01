@@ -809,3 +809,60 @@ describe('legal pages, seller details and withdrawal', () => {
     assert.equal(getOrderByToken(db, paid.token)!.customer.email, CUSTOMER.email);
   });
 });
+
+describe('free shipping above 1 000 Kč', () => {
+  let pot: ProductWithVariants;
+  const plain = (s: string) => s.replace(/[  ]/g, ' ');
+
+  it('charges shipping up to exactly 1 000 Kč and tells how much is missing', async () => {
+    assert.equal(
+      (await createProduct('teapot', { name: 'Konvice Banko', visible: '1', price_single: '500', stock_single: '10' })).status,
+      303,
+    );
+    pot = product('Konvice Banko');
+    const c = t.client();
+    await c.post('/kosik/pridat', { variant: String(variantId(pot, null)), quantity: '1' });
+    const one = plain((await c.get('/kosik')).text);
+    assert.match(one, /Doprava \(Česká republika\)<\/dt><dd>99 Kč/);
+    assert.match(one, /Nakupte ještě za více než 500 Kč a dopravu máte zdarma/);
+
+    await c.post('/kosik/upravit', { variant: String(variantId(pot, null)), quantity: '2' });
+    const exactly = plain((await c.get('/kosik')).text);
+    assert.match(exactly, /Celkem k úhradě<\/dt><dd class="grand">1 099 Kč/, '1 000 Kč is not above 1 000 Kč');
+    assert.match(exactly, /Přidejte ještě cokoli a dopravu máte zdarma/);
+    assert.match(exactly, /Při nákupu zboží nad 1 000 Kč je doprava zdarma/, 'the footer states the rule');
+  });
+
+  it('ships an order above 1 000 Kč for free, and says so everywhere', async () => {
+    const before = t.emails().length;
+    const { shopper, res, form } = await checkout([[variantId(pot, null), 3]]);
+    assert.equal(form.expected_total, '150000', 'the checkout total has no shipping');
+    const basket = plain((await shopper.get('/kosik')).text);
+    assert.match(basket, /Doprava \(Česká republika\)<\/dt><dd>zdarma/);
+    assert.doesNotMatch(basket, /dopravu máte zdarma/);
+
+    const page = await payAt(shopper, res.location!, 'pay');
+    const order = getOrderByToken(t.app.services.db, /\/objednavka\/([\w-]+)/.exec(page.url)![1]!)!;
+    assert.equal(order.status, 'paid');
+    assert.equal(order.shipping, 0);
+    assert.equal(order.total, 150000);
+    assert.match(plain(page.text), /Doprava \(Česká republika\)<\/dt><dd>zdarma/);
+
+    const confirmation = t.emails().slice(before).find((e) => e.text.includes(`To: ${CUSTOMER.email}`))!;
+    assert.match(confirmation.text, /Doprava: zdarma/);
+    assert.match((await admin.get(`/admin/orders/${order.id}`)).text, /Doprava<\/td><td class="num">zdarma/);
+  });
+
+  it('refuses the order when a price change moves it under the limit', async () => {
+    const shopper = t.client();
+    await shopper.post('/kosik/pridat', { variant: String(variantId(pot, null)), quantity: '3' });
+    const form = await checkoutForm(shopper);
+    assert.equal(form.expected_total, '150000');
+    // The store now charges 99 Kč for the same goods: 3 × 300 Kč = 900 Kč.
+    t.app.services.db.prepare('UPDATE variants SET price = 30000 WHERE id = ?').run(variantId(pot, null));
+    const res = await shopper.post('/pokladna', { ...form, ...CUSTOMER });
+    assert.equal(res.status, 422);
+    assert.match(res.text, /Ceny nebo obsah košíku se mezitím změnily/);
+    assert.match(plain(res.text), /K zaplacení 999 Kč/);
+  });
+});

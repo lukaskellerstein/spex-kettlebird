@@ -10,6 +10,7 @@ import { loadConfig } from '../src/config.ts';
 import { docAsText, termsDoc } from '../src/legal.ts';
 import { EMPTY_SELLER, missingSellerFacts, parseSellerForm, sellerFormValues, validIco } from '../src/seller.ts';
 import { validateCustomer } from '../src/shop/routes.ts';
+import { formatShipping, shippingFor, shippingRuleText } from '../src/shipping.ts';
 import { TINY_PNG } from './helpers.ts';
 
 const nbsp = (s: string) => s.replace(/[  ]/g, ' ');
@@ -36,6 +37,23 @@ describe('money', () => {
 
   it('round-trips the admin input value', () => {
     for (const v of [100, 12900, 12950, 12905]) assert.equal(parseCzk(czkInputValue(v)), v);
+  });
+});
+
+describe('shipping', () => {
+  const rule = loadConfig({}).shipping;
+
+  it('is free only when the goods cost more than 1 000 Kč', () => {
+    assert.equal(shippingFor(0, rule), 9900);
+    assert.equal(shippingFor(100000, rule), 9900);
+    assert.equal(shippingFor(100001, rule), 0);
+    assert.equal(shippingFor(250000, rule), 0);
+  });
+
+  it('writes free shipping as a word', () => {
+    assert.equal(formatShipping(0), 'zdarma');
+    assert.equal(nbsp(formatShipping(9900)), '99 Kč');
+    assert.equal(nbsp(shippingRuleText(rule)), 'Doprava stojí 99 Kč za objednávku. Při nákupu zboží nad 1 000 Kč je doprava zdarma.');
   });
 });
 

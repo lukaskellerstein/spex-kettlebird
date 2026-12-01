@@ -1,4 +1,5 @@
 import path from 'node:path';
+import type { ShippingRule } from './shipping.ts';
 
 export type Config = {
   /** TCP port of the web server. */
@@ -15,8 +16,8 @@ export type Config = {
   shopName: string;
   /** Sender of customer emails, and receiver of "new order" emails for the owners. */
   shopEmail: string;
-  /** Flat shipping charge per order, in haléře (1 CZK = 100 haléřů). */
-  shippingPrice: number;
+  /** Shipping charge per order, and the goods total above which shipping is free. */
+  shipping: ShippingRule;
   /** An unpaid order holds its stock for this long, then it is cancelled. */
   unpaidOrderMinutes: number;
 };
@@ -34,7 +35,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env, cwd = process.c
     outboxDir: path.resolve(cwd, env.OUTBOX_DIR || 'outbox'),
     shopName: 'Kettlebird',
     shopEmail: env.SHOP_EMAIL || 'obchod@kettlebird.example',
-    shippingPrice: 9900,
+    // In haléře (1 CZK = 100 haléřů): 99 Kč, free above 1 000 Kč of goods.
+    shipping: { price: 9900, freeAbove: 100000 },
     unpaidOrderMinutes: intFrom(env.UNPAID_ORDER_MINUTES, 30),
   };
 }

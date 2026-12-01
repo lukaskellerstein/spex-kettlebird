@@ -1,14 +1,14 @@
 import { CATEGORIES } from '../catalog.ts';
-import { formatCzk } from '../format.ts';
 import { html, type SafeHtml } from '../http/html.ts';
 import { sellerLine } from '../legal.ts';
 import type { Seller } from '../seller.ts';
+import { shippingRuleText, type ShippingRule } from '../shipping.ts';
 
 export type ShopChrome = {
   shopName: string;
   shopEmail: string;
   basketCount: number;
-  shippingPrice: number;
+  shipping: ShippingRule;
   seller: Seller;
   /** Categories that have at least one product on sale; the menu links to them. */
   categories?: string[];
@@ -42,7 +42,7 @@ export function shopLayout(title: string, chrome: ShopChrome, body: SafeHtml): S
   <footer class="site-footer">
     <div class="wrap">
       <p><strong>${chrome.shopName}</strong> — sypané čaje, konvice a šálky. Rodinný obchod.</p>
-      <p>Doručujeme jen v České republice. Doprava stojí ${formatCzk(chrome.shippingPrice)} za objednávku. Ceny jsou konečné.</p>
+      <p>Doručujeme jen v České republice. ${shippingRuleText(chrome.shipping)} Ceny jsou konečné.</p>
       <p>Kontakt: <a href="mailto:${chrome.shopEmail}">${chrome.shopEmail}</a>${chrome.seller.phone ? html`, ${chrome.seller.phone}` : ''}</p>
       <p class="muted">Prodávající: ${sellerLine(chrome.seller)}</p>
       <nav class="legal-links" aria-label="Právní informace">

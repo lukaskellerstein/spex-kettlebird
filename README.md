@@ -6,7 +6,11 @@ The online store of Kettlebird, a small family tea business (see `IDEA.md`).
   oolong, herbal), teapots and cups. Each tea comes in 50 g, 100 g and 250 g,
   each size with its own price and stock. A basket, a checkout without an
   account, online payment, and a confirmation email. Shipping inside Czechia
-  only, a flat 99 Kč per order.
+  only: 99 Kč per order, free when the goods cost more than 1 000 Kč (so
+  exactly 1 000 Kč still pays shipping). Both amounts are in `src/config.ts`.
+  The basket tells the customer how much is missing for free shipping. Each
+  order keeps the shipping it was sold with, so a later change of the rule does
+  not change old orders.
 - **Back office** at `/admin` for the two owners: add and edit products and
   photos, change prices and stock, hide a product, see new orders, mark an
   order as shipped, see withdrawals, fill in the seller details, change your

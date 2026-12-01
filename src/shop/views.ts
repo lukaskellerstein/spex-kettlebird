@@ -10,6 +10,7 @@ import {
 import { formatCzk, formatDateTime, itemLabel, sizeLabel } from '../format.ts';
 import { html, paragraphs, type SafeHtml } from '../http/html.ts';
 import type { Order, OrderItem } from '../orders.ts';
+import { formatShipping, shippingFor, type ShippingRule } from '../shipping.ts';
 import { errorList, notice, shopLayout, type ShopChrome } from '../views/layout.ts';
 import { MAX_QUANTITY, type BasketView } from './basket.ts';
 
@@ -127,7 +128,7 @@ function totals(itemsTotal: number, shipping: number): SafeHtml {
   return html`
     <dl class="totals">
       <dt>Zboží</dt><dd>${formatCzk(itemsTotal)}</dd>
-      <dt>Doprava (Česká republika)</dt><dd>${formatCzk(shipping)}</dd>
+      <dt>Doprava (Česká republika)</dt><dd>${formatShipping(shipping)}</dd>
       <dt class="grand">Celkem k úhradě</dt><dd class="grand">${formatCzk(itemsTotal + shipping)}</dd>
     </dl>`;
 }
@@ -143,13 +144,21 @@ function unpaidNotice(order: Order | null): SafeHtml {
   );
 }
 
+/** "Nakupte ještě za více než 120 Kč a dopravu máte zdarma." Empty once shipping is free. */
+function freeShippingHint(itemsTotal: number, rule: ShippingRule): SafeHtml {
+  if (shippingFor(itemsTotal, rule) === 0) return html``;
+  const gap = rule.freeAbove - itemsTotal;
+  return html`<p class="muted">${gap === 0 ? 'Přidejte ještě cokoli' : `Nakupte ještě za více než ${formatCzk(gap)}`} a dopravu máte zdarma.</p>`;
+}
+
 export function basketPage(
   view: BasketView,
-  shipping: number,
+  rule: ShippingRule,
   chrome: ShopChrome,
   message: string | null,
   unpaid: Order | null,
 ): SafeHtml {
+  const shipping = shippingFor(view.itemsTotal, rule);
   if (view.lines.length === 0) {
     return shopLayout(
       'Košík',
@@ -196,6 +205,7 @@ export function basketPage(
       </tbody>
     </table>
     ${totals(view.itemsTotal, shipping)}
+    ${freeShippingHint(view.itemsTotal, rule)}
     ${
       view.hasProblems
         ? html`<div class="notice notice-error">Některé zboží teď nemáme v potřebném množství. Upravte prosím košík.</div>`
@@ -216,13 +226,14 @@ export type CheckoutValues = {
 
 export function checkoutPage(
   view: BasketView,
-  shipping: number,
+  rule: ShippingRule,
   values: CheckoutValues,
   errors: string[],
   chrome: ShopChrome,
   checkoutId: string,
   unpaid: Order | null,
 ): SafeHtml {
+  const shipping = shippingFor(view.itemsTotal, rule);
   const body = html`
     <h1>Pokladna</h1>
     ${errorList(errors)}

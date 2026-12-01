@@ -9,6 +9,7 @@ import { formatCzk, formatDateTime, itemLabel, sizeLabel } from '../format.ts';
 import { html, type SafeHtml } from '../http/html.ts';
 import { ORDER_STATUSES, STATUS_LABELS, type Order, type OrderItem, type OrderStatus } from '../orders.ts';
 import type { SellerForm } from '../seller.ts';
+import { formatShipping } from '../shipping.ts';
 import { adminLayout, errorList, notice, type AdminChrome } from '../views/layout.ts';
 import type { Withdrawal } from '../withdrawals.ts';
 import { MIN_PASSWORD_LENGTH } from './auth.ts';
@@ -193,7 +194,7 @@ export function orderDetailPage(
                 <tr><td>${itemLabel(i.productName, i.sizeGrams)}</td><td class="num">${i.quantity}</td>
                 <td class="num">${formatCzk(i.unitPrice)}</td><td class="num">${formatCzk(i.unitPrice * i.quantity)}</td></tr>`,
               )}
-              <tr><td colspan="3">Doprava</td><td class="num">${formatCzk(order.shipping)}</td></tr>
+              <tr><td colspan="3">Doprava</td><td class="num">${formatShipping(order.shipping)}</td></tr>
               <tr class="grand"><td colspan="3">Celkem</td><td class="num">${formatCzk(order.total)}</td></tr>
             </tbody>
           </table>

@@ -1,6 +1,6 @@
 import type { Config } from './config.ts';
-import { formatCzk } from './format.ts';
 import { oneLine, returnAddressOf, type Seller } from './seller.ts';
+import { shippingRuleText } from './shipping.ts';
 
 /**
  * The legal texts of the store: terms (obchodní podmínky) and privacy
@@ -45,7 +45,6 @@ function contactLine(seller: Seller, config: Config): string {
 }
 
 export function termsDoc(seller: Seller, config: Config): LegalDoc {
-  const shipping = formatCzk(config.shippingPrice);
   const withdrawUrl = `${config.baseUrl}/odstoupeni`;
   const returnTo = oneLine(returnAddressOf(seller)) || missing('adresa pro vrácení zboží');
   return {
@@ -77,7 +76,7 @@ export function termsDoc(seller: Seller, config: Config): LegalDoc {
           seller.vatPayer
             ? 'Ceny na webu jsou konečné a zahrnují DPH.'
             : 'Prodávající není plátcem DPH. Ceny na webu jsou konečné.',
-          `Doprava stojí ${shipping} za objednávku. Jiné poplatky nejsou.`,
+          `${shippingRuleText(config.shipping)} Jiné poplatky nejsou.`,
           `Objednávka se platí předem online, přes platební bránu. Když platba nepřijde do ${config.unpaidOrderMinutes} minut, objednávka se zruší a zboží se vrátí na sklad.`,
           'Doklad o koupi pošle prodávající na požádání e-mailem.',
         ],
@@ -101,7 +100,7 @@ export function termsDoc(seller: Seller, config: Config): LegalDoc {
           ],
           'Lhůta je dodržená, když odstoupení odešlete před jejím koncem.',
           `Zboží pošlete zpět do ${WITHDRAWAL_DAYS} dnů od odstoupení na adresu: ${returnTo}. Náklady na vrácení zboží platí spotřebitel. Zboží neposílejte na dobírku.`,
-          `Peníze vrátíme do ${WITHDRAWAL_DAYS} dnů od odstoupení, včetně dopravy ${shipping}, stejným způsobem, jakým spotřebitel platil (jiným jen s jeho souhlasem a bez poplatků). Peníze nemusíme vrátit dříve, než zboží dostaneme zpět nebo než spotřebitel doloží, že ho odeslal.`,
+          `Peníze vrátíme do ${WITHDRAWAL_DAYS} dnů od odstoupení, včetně zaplacené dopravy, stejným způsobem, jakým spotřebitel platil (jiným jen s jeho souhlasem a bez poplatků). Peníze nemusíme vrátit dříve, než zboží dostaneme zpět nebo než spotřebitel doloží, že ho odeslal.`,
           'Když se hodnota zboží sníží tím, že s ním spotřebitel zacházel jinak, než je nutné k seznámení se zbožím, může prodávající požadovat náhradu.',
           'Od smlouvy nelze odstoupit u zboží v uzavřeném obalu, které spotřebitel z obalu vyňal a které z hygienických důvodů nelze vrátit (§ 1837 občanského zákoníku). U čaje to platí, když je porušený jeho uzavřený obal.',
         ],

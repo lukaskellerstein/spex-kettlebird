@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import { getVariants } from './catalog.ts';
 import { tx, nowIso, type Db } from './db.ts';
 import { itemLabel } from './format.ts';
+import { shippingFor, type ShippingRule } from './shipping.ts';
 
 export type OrderStatus = 'pending_payment' | 'paid' | 'shipped' | 'cancelled';
 
@@ -190,7 +191,8 @@ export type OrderLine = { variantId: number; quantity: number };
 export type PlaceOrderInput = {
   lines: OrderLine[];
   customer: Customer;
-  shipping: number;
+  /** The order's shipping comes from this rule and the goods total at current prices. */
+  shipping: ShippingRule;
   paymentProvider: string;
   /** Random id of the checkout form, or null. A second submit of the same form returns the first order. */
   checkoutId: string | null;
@@ -218,7 +220,7 @@ export function getOrderByCheckoutId(db: Db, checkoutId: string): Order | null {
  * If the payment fails or never comes, cancelOrder() puts the stock back.
  */
 export function placeOrder(db: Db, input: PlaceOrderInput): PlaceOrderResult {
-  const { lines, customer, shipping, paymentProvider, checkoutId, expectedTotal, termsVersion } = input;
+  const { lines, customer, paymentProvider, checkoutId, expectedTotal, termsVersion } = input;
   return tx(db, () => {
     if (checkoutId) {
       const first = getOrderByCheckoutId(db, checkoutId);
@@ -245,6 +247,7 @@ export function placeOrder(db: Db, input: PlaceOrderInput): PlaceOrderResult {
 
     let itemsTotal = 0;
     for (const line of lines) itemsTotal += variants.get(line.variantId)!.price * line.quantity;
+    const shipping = shippingFor(itemsTotal, input.shipping);
     if (expectedTotal !== null && itemsTotal + shipping !== expectedTotal) return { ok: false, problems: [PRICE_CHANGED] };
 
     const now = nowIso();
