@@ -4,8 +4,13 @@ import { html } from '../kernel/index.ts';
 import { shopLayout } from './layout.ts';
 import { shopText } from './text.ts';
 
+// The product page's path; slugs are unique (Consistency conventions, Ids).
+export function productPath(slug: string): string {
+  return `/product/${encodeURIComponent(slug)}`;
+}
+
 function productItem(product: ShopProduct): SafeHtml {
-  return html`<li>${product.name} <span>${product.inStock ? shopText.inStock : shopText.outOfStock}</span></li>`;
+  return html`<li><a href=${productPath(product.slug)}>${product.name}</a> <span>${product.inStock ? shopText.inStock : shopText.outOfStock}</span></li>`;
 }
 
 function kindSection(category: ShopCategory): SafeHtml {

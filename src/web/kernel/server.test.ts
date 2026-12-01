@@ -138,6 +138,69 @@ describe('request handler', () => {
     assert.ok(performance.now() - started < 500, 'close resolves once the answer is sent');
   });
 
+  test('story 1.2 AC 8: a file response sends its bytes, type, byte length and extra headers; HEAD sends headers only', async () => {
+    const bytes = Uint8Array.from([0, 1, 2, 0xff, 0xfe, 0x80]);
+    const app = await serve(plainPages, (router) => {
+      router.get(
+        '/file',
+        () => respond.file(bytes, { contentType: 'application/octet-stream', headers: { 'X-Test': 'yes' } }),
+        { label: 'system' },
+      );
+    });
+    try {
+      const res = await fetch(`${app.url}/file`);
+      assert.equal(res.status, 200);
+      assert.equal(res.headers.get('content-type'), 'application/octet-stream');
+      assert.equal(res.headers.get('content-length'), '6');
+      assert.equal(res.headers.get('x-test'), 'yes');
+      assert.equal(res.headers.get('etag'), null);
+      assert.deepEqual(new Uint8Array(await res.arrayBuffer()), bytes);
+
+      const head = await fetch(`${app.url}/file`, { method: 'HEAD' });
+      assert.equal(head.status, 200);
+      assert.equal(head.headers.get('content-length'), '6');
+      assert.equal(head.headers.get('x-test'), 'yes');
+      assert.equal((await head.arrayBuffer()).byteLength, 0);
+    } finally {
+      await app.close();
+    }
+  });
+
+  test('story 1.2 AC 9: a file with an ETag answers 304 with no body when If-None-Match lists it', async () => {
+    const app = await serve(plainPages, (router) => {
+      router.get(
+        '/tagged',
+        () =>
+          respond.file(new TextEncoder().encode('body'), {
+            contentType: 'text/plain; charset=utf-8',
+            etag: '"abc123"',
+            headers: { 'Cache-Control': 'no-cache', 'X-Other': '1' },
+          }),
+        { label: 'system' },
+      );
+    });
+    try {
+      const fresh = await fetch(`${app.url}/tagged`);
+      assert.equal(fresh.status, 200);
+      assert.equal(fresh.headers.get('etag'), '"abc123"');
+      assert.equal(await fresh.text(), 'body');
+
+      for (const ifNoneMatch of ['"abc123"', '"x", "abc123"', 'W/"abc123"', '*']) {
+        const res = await fetch(`${app.url}/tagged`, { headers: { 'If-None-Match': ifNoneMatch } });
+        assert.equal(res.status, 304, ifNoneMatch);
+        assert.equal(res.headers.get('etag'), '"abc123"');
+        assert.equal(res.headers.get('cache-control'), 'no-cache');
+        assert.equal(await res.text(), '');
+      }
+
+      const stale = await fetch(`${app.url}/tagged`, { headers: { 'If-None-Match': '"other"' } });
+      assert.equal(stale.status, 200);
+      assert.equal(await stale.text(), 'body');
+    } finally {
+      await app.close();
+    }
+  });
+
   test('kernel: close cuts a request still open after graceMs', async () => {
     const never = signal();
     const app = await serve(plainPages, (router) => {

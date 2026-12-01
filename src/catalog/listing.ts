@@ -26,7 +26,7 @@ export function inStock(product: { hidden: boolean }, unit: { stock: number }): 
   return !product.hidden && unit.stock > 0;
 }
 
-function toCategorySlug(value: string): CategorySlug {
+export function toCategorySlug(value: string): CategorySlug {
   const slug = categorySlugs.find((known) => known === value);
   if (slug === undefined) throw new Error(`unknown category slug in the data file: ${value}`);
   return slug;
@@ -49,9 +49,15 @@ type ProductUnitRow = {
   stock: number | null;
 };
 
-// Every category in position order, each with its visible products by name,
-// A to Z. A product is in stock when any of its units is; no unit means out.
-export function listShopCatalog(db: Db): ShopCategory[] {
+export type ListShopCatalogOptions = {
+  // The store's locale: names sort the way its shoppers read them.
+  locale: string;
+};
+
+// Every category in position order, each with its visible products by name in
+// the store locale's order (then by id). A product is in stock when any of its
+// units is; no unit means out.
+export function listShopCatalog(db: Db, { locale }: ListShopCatalogOptions): ShopCategory[] {
   const categoryRows = db
     .prepare('SELECT id, slug, kind FROM categories ORDER BY position')
     .all() as CategoryRow[];
@@ -61,7 +67,7 @@ export function listShopCatalog(db: Db): ShopCategory[] {
          FROM products p
          LEFT JOIN sellable_units u ON u.product_id = p.id
         WHERE p.hidden = 0
-        ORDER BY p.name COLLATE NOCASE, p.id, u.id`,
+        ORDER BY p.id, u.id`,
     )
     .all() as ProductUnitRow[];
 
@@ -81,9 +87,11 @@ export function listShopCatalog(db: Db): ShopCategory[] {
     }
   }
 
+  const collator = new Intl.Collator(locale);
+  const byName = (a: ShopProduct, b: ShopProduct): number => collator.compare(a.name, b.name) || a.id - b.id;
   return categoryRows.map((row) => ({
     slug: toCategorySlug(row.slug),
     kind: toCategoryKind(row.kind),
-    products: productsByCategory.get(row.id) ?? [],
+    products: (productsByCategory.get(row.id) ?? []).sort(byName),
   }));
 }

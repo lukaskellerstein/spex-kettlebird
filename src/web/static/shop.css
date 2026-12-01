@@ -1,0 +1,115 @@
+/* Kettlebird shop: the one shop stylesheet. Mobile first, readable at 360 px,
+   no fixed widths, no external URLs. Pages carry no inline styles (AD-24). */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  font-size: 1rem;
+  line-height: 1.5;
+  color: #222;
+  background: #fbfaf6;
+  overflow-wrap: anywhere;
+}
+
+header,
+main,
+footer {
+  width: 100%;
+  max-width: 48rem;
+  margin: 0 auto;
+  padding: 1rem;
+}
+
+header {
+  border-bottom: 1px solid #e3dfd3;
+}
+
+header a {
+  font-size: 1.25rem;
+  font-weight: 700;
+  color: inherit;
+  text-decoration: none;
+}
+
+h1 {
+  margin: 0 0 1rem;
+  font-size: 1.5rem;
+  line-height: 1.25;
+}
+
+h2 {
+  margin: 1.5rem 0 0.5rem;
+  font-size: 1.2rem;
+}
+
+a {
+  color: #2f5d3a;
+}
+
+img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+}
+
+ul {
+  padding-left: 1.25rem;
+}
+
+li {
+  margin: 0.25rem 0;
+}
+
+code {
+  overflow-wrap: anywhere;
+}
+
+.product img {
+  margin: 0 0 1rem;
+  border-radius: 4px;
+}
+
+.units {
+  padding: 0;
+  list-style: none;
+}
+
+.units li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.75rem;
+  margin: 0;
+  padding: 0.5rem 0;
+  border-bottom: 1px solid #e3dfd3;
+}
+
+.price {
+  font-weight: 700;
+}
+
+.stock {
+  color: #555;
+}
+
+@media (min-width: 40rem) {
+  header,
+  main,
+  footer {
+    padding: 1.5rem 2rem;
+  }
+
+  h1 {
+    font-size: 2rem;
+  }
+}

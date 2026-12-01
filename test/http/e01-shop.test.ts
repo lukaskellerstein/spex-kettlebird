@@ -34,17 +34,17 @@ function sections(body: string): Map<string, string> {
   return found;
 }
 
+// A listing item: <li><a href="/product/<slug>">Name</a> <span>State</span></li>.
+const listItem = /<li><a href="([^"]*)">([^<]*)<\/a> <span>([^<]*)<\/span><\/li>/g;
+
+// The listed products in page order, with their link and stock state (HTML as sent).
+function listed(body: string): { href: string; name: string; state: string }[] {
+  return [...body.matchAll(listItem)].map((match) => ({ href: match[1] ?? '', name: match[2] ?? '', state: match[3] ?? '' }));
+}
+
 // The stock state shown in the list item for this product name, if listed.
 function stockState(body: string, name: string): string | undefined {
-  for (const match of body.matchAll(/<li>([\s\S]*?)<\/li>/g)) {
-    const item = match[1] ?? '';
-    if (item.startsWith(`${escapeHtml(name)} `)) {
-      if (item.includes('Out of stock')) return 'Out of stock';
-      if (item.includes('In stock')) return 'In stock';
-      return 'unknown';
-    }
-  }
-  return undefined;
+  return listed(body).find((item) => item.name === escapeHtml(name))?.state;
 }
 
 describe('E01 shop listing', () => {
@@ -74,8 +74,8 @@ describe('E01 shop listing', () => {
     const bySection = sections(await shopPage(app));
     for (const product of visible) {
       for (const [kind, section] of bySection) {
-        const listed = section.includes(`<li>${escapeHtml(product.name)} `);
-        assert.equal(listed, kind === product.kind, `${product.name} under ${kind}`);
+        const isListed = listed(section).some((item) => item.name === escapeHtml(product.name));
+        assert.equal(isListed, kind === product.kind, `${product.name} under ${kind}`);
       }
     }
   });
@@ -89,7 +89,7 @@ describe('E01 shop listing', () => {
     insertTestProduct(app.db, { kind: 'herbal', name: 'Beta', stock: 1 });
     insertTestProduct(app.db, { kind: 'herbal', name: 'alpha', stock: 1 });
     const bySection = sections(await shopPage(app));
-    const namesIn = (kind: string) => [...(bySection.get(kind) ?? '').matchAll(/<li>(\w+) /g)].map((match) => match[1]);
+    const namesIn = (kind: string) => listed(bySection.get(kind) ?? '').map((item) => item.name);
     assert.deepEqual(namesIn('oolong'), ['Alpha', 'beta', 'gamma']);
     assert.deepEqual(namesIn('herbal'), ['alpha', 'Beta']);
   });
@@ -162,8 +162,8 @@ describe('E01 shop listing', () => {
     insertTestProduct(app.db, { kind: 'herbal', name: 'Hidden Hibiscus', stock: 4, hidden: true });
     const bySection = sections(await shopPage(app));
     assert.deepEqual([...bySection.keys()], kindOrder);
-    assert.match(bySection.get('green') ?? '', /<li>Bancha <span>In stock<\/span><\/li>/);
-    assert.match(bySection.get('black') ?? '', /<li>Keemun <span>Out of stock<\/span><\/li>/);
+    assert.match(bySection.get('green') ?? '', /<li><a href="\/product\/[^"]+">Bancha<\/a> <span>In stock<\/span><\/li>/);
+    assert.match(bySection.get('black') ?? '', /<li><a href="\/product\/[^"]+">Keemun<\/a> <span>Out of stock<\/span><\/li>/);
     for (const kind of ['oolong', 'herbal', 'teaware']) {
       const section = bySection.get(kind) ?? '';
       assert.ok(section.includes('Nothing here at the moment.'), `${kind} shows the empty-kind line`);
@@ -202,6 +202,33 @@ describe('E01 shop listing', () => {
     assert.match(body, /<meta name="viewport" content="width=device-width, initial-scale=1">/);
     assert.match(body, /<header>\s*<a href="\/">Kettlebird<\/a>\s*<\/header>/);
     assert.match(body, /<footer>\s*<\/footer>/);
-    assert.doesNotMatch(body, /<link /);
+    // The one stylesheet, and no other linked resource.
+    assert.deepEqual(body.match(/<link [^>]*>/g), ['<link rel="stylesheet" href="/static/shop.css">']);
+  });
+
+  test('story 1.2 AC 4: the listing links each visible product to /product/<slug>', async () => {
+    const app = await start();
+    seedDevCatalog(app.db);
+    const visible = app.db.prepare('SELECT slug, name FROM products WHERE hidden = 0').all() as {
+      slug: string;
+      name: string;
+    }[];
+    const items = listed(await shopPage(app));
+    assert.equal(items.length, visible.length);
+    for (const product of visible) {
+      const item = items.find((candidate) => candidate.name === escapeHtml(product.name));
+      assert.equal(item?.href, `/product/${product.slug}`, product.name);
+    }
+    for (const item of items) assert.match(item.href, /^\/product\/[a-z0-9-]+$/);
+  });
+
+  test('story 1.2: names sort in the store locale: Apfel, Ärger, Zebra under de-DE', async () => {
+    const app = await start();
+    for (const name of ['Zebra', 'Ärger', 'Apfel']) insertTestProduct(app.db, { kind: 'herbal', name, stock: 1 });
+    const herbal = sections(await shopPage(app)).get('herbal') ?? '';
+    assert.deepEqual(
+      listed(herbal).map((item) => item.name),
+      ['Apfel', 'Ärger', 'Zebra'],
+    );
   });
 });

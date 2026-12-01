@@ -18,6 +18,7 @@ export function shopLayout({ title, main, banner, legalLinks }: ShopLayoutOption
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${title} | ${shopText.storeName}</title>
+<link rel="stylesheet" href="/static/shop.css">
 </head>
 <body>
 ${banner}

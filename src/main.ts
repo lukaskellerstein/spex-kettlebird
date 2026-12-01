@@ -1,4 +1,5 @@
-// Boot: settings → data file + migrations → createApp → listen (AD-1, AD-5, AD-20).
+// Boot: settings → data file + migrations → store settings → createApp → listen
+// (AD-1, AD-5, AD-7, AD-20).
 
 import { createApp } from './app.ts';
 import type { Db } from './db/index.ts';
@@ -6,6 +7,7 @@ import { migrate, openDatabase } from './db/index.ts';
 import { systemClock } from './lib/clock.ts';
 import { createLog, errorCodeFields } from './lib/log.ts';
 import { loadSettings } from './settings.ts';
+import { readStoreSettings } from './store/index.ts';
 import type { RunningServer } from './web/kernel/index.ts';
 import { listen } from './web/kernel/index.ts';
 
@@ -39,6 +41,15 @@ async function main(): Promise<number | undefined> {
     migrate(db, { clock, log });
   } catch (error) {
     log.error('migration.failed', { stack: stackOf(error) });
+    db.close();
+    return 1;
+  }
+
+  // Fails closed until `init` has recorded the store's settings (AD-7).
+  if (readStoreSettings(db) === undefined) {
+    log.error('store.settings_missing', {
+      action: 'run npm run cli -- init --currency <code> --country <code> --locale <tag> --time-zone <zone>',
+    });
     db.close();
     return 1;
   }

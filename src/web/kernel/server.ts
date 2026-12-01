@@ -7,7 +7,7 @@ import type { AddressInfo } from 'node:net';
 import type { Log } from '../../lib/log.ts';
 import type { SafeHtml } from './html.ts';
 import { toHtmlString } from './html.ts';
-import type { RouteResponse } from './respond.ts';
+import type { FileResponse, RouteResponse } from './respond.ts';
 import type { Router } from './router.ts';
 import { requestPath } from './router.ts';
 
@@ -28,18 +28,52 @@ export type CreateRequestHandlerOptions = {
 type Outgoing = {
   status: number;
   contentType: string;
-  body: string;
+  body: string | Uint8Array;
   headers?: Record<string, string>;
 };
 
+function byteLength(body: string | Uint8Array): number {
+  return typeof body === 'string' ? Buffer.byteLength(body) : body.byteLength;
+}
+
+// HEAD gets the same headers as GET, and no body.
 function send(req: IncomingMessage, res: ServerResponse, outgoing: Outgoing): void {
   res.writeHead(outgoing.status, {
     ...outgoing.headers,
     'Content-Type': outgoing.contentType,
-    'Content-Length': String(Buffer.byteLength(outgoing.body)),
+    'Content-Length': String(byteLength(outgoing.body)),
   });
   if (req.method === 'HEAD') res.end();
   else res.end(outgoing.body);
+}
+
+// If-None-Match uses the weak comparison: W/ prefixes are ignored, and * matches any tag.
+function etagListed(ifNoneMatch: string | undefined, etag: string): boolean {
+  if (ifNoneMatch === undefined) return false;
+  const strip = (tag: string): string => (tag.startsWith('W/') ? tag.slice(2) : tag);
+  return ifNoneMatch.split(',').some((candidate) => {
+    const tag = candidate.trim();
+    return tag === '*' || strip(tag) === strip(etag);
+  });
+}
+
+// A file whose ETag the request already holds gets 304 with ETag and Cache-Control only.
+function sendFile(req: IncomingMessage, res: ServerResponse, response: FileResponse): void {
+  const { etag } = response;
+  if (etag !== undefined && etagListed(req.headers['if-none-match'], etag)) {
+    const headers: Record<string, string> = { ETag: etag };
+    const cacheControl = Object.entries(response.headers).find(([name]) => name.toLowerCase() === 'cache-control');
+    if (cacheControl !== undefined) headers['Cache-Control'] = cacheControl[1];
+    res.writeHead(304, headers);
+    res.end();
+    return;
+  }
+  send(req, res, {
+    status: response.status,
+    contentType: response.contentType,
+    body: response.body,
+    headers: etag === undefined ? response.headers : { ...response.headers, ETag: etag },
+  });
 }
 
 function htmlOutgoing(status: number, body: SafeHtml): Outgoing {
@@ -69,6 +103,7 @@ export function createRequestHandler({ router, log, pages }: CreateRequestHandle
       routePattern = match.route.pattern;
       const response: RouteResponse = await match.route.handler({ method, path, params: match.params });
       if (response.kind === 'not-found') send(req, res, htmlOutgoing(404, pages.notFound()));
+      else if (response.kind === 'file') sendFile(req, res, response);
       else send(req, res, htmlOutgoing(response.status, response.body));
     } catch (error) {
       const errorId = randomBytes(6).toString('hex');

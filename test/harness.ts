@@ -1,6 +1,6 @@
 // Test harness (AD-25): boots the real createApp on port 0 against a freshly
-// migrated data file in its own temp folder, and spawns the store's processes
-// with a clean environment.
+// migrated data file in its own temp folder with `init` already run, and spawns
+// the store's processes with a clean environment.
 
 import { spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
@@ -16,6 +16,8 @@ import { migrate, openDatabase } from '../src/db/index.ts';
 import { systemClock } from '../src/lib/clock.ts';
 import { createLog } from '../src/lib/log.ts';
 import { loadSettings } from '../src/settings.ts';
+import type { StoreSettings } from '../src/store/index.ts';
+import { checkStoreSettings, saveStoreSettings } from '../src/store/index.ts';
 import type { Router } from '../src/web/kernel/index.ts';
 import { listen } from '../src/web/kernel/index.ts';
 
@@ -25,6 +27,30 @@ export type LogEntry = { time: string; level: string; msg: string } & Record<str
 
 export function makeTempDir(prefix = 'kettlebird-test-'): string {
   return mkdtempSync(path.join(tmpdir(), prefix));
+}
+
+// The settings every test store gets unless a test chooses others (OQ-1 is
+// open: these are test values only).
+export const testStoreSettings: StoreSettings = {
+  currency: 'EUR',
+  homeCountry: 'DE',
+  locale: 'de-DE',
+  timeZone: 'Europe/Berlin',
+};
+
+// The CLI arguments that record these settings: init --currency … --time-zone ….
+export function initArgs(settings: StoreSettings = testStoreSettings): string[] {
+  return [
+    'init',
+    '--currency',
+    settings.currency,
+    '--country',
+    settings.homeCountry,
+    '--locale',
+    settings.locale,
+    '--time-zone',
+    settings.timeZone,
+  ];
 }
 
 export type TestApp = {
@@ -39,9 +65,11 @@ export type TestApp = {
 export type StartTestAppOptions = {
   // Registers extra routes, for example ones that throw.
   routes?: (router: Router) => void;
+  // What `init` records; testStoreSettings by default.
+  storeSettings?: StoreSettings;
 };
 
-export async function startTestApp({ routes }: StartTestAppOptions = {}): Promise<TestApp> {
+export async function startTestApp({ routes, storeSettings = testStoreSettings }: StartTestAppOptions = {}): Promise<TestApp> {
   const dir = makeTempDir();
   const dataFile = path.join(dir, 'store.sqlite');
   const loaded = loadSettings({ APP_ENV: 'test', PORT: '0', DATA_FILE: dataFile });
@@ -54,6 +82,10 @@ export async function startTestApp({ routes }: StartTestAppOptions = {}): Promis
 
   const db = openDatabase(settings.dataFile);
   migrate(db, { clock, log });
+  // What `npm run cli -- init` does, minus the process.
+  const checked = checkStoreSettings(storeSettings);
+  if (!checked.ok) throw new Error(`test store settings rejected: ${JSON.stringify(checked.problems)}`);
+  saveStoreSettings(db, checked.settings);
   const { router, handler } = createApp({ db, clock, log, settings });
   routes?.(router);
   const server = await listen(handler, { host: '127.0.0.1', port: 0 });
@@ -90,24 +122,45 @@ export type TestProduct = {
   // The stock of the product's one unit; null gives the product no unit at all.
   stock: number | null;
   hidden?: boolean;
+  // A unique `test-<uuid>` slug unless given.
+  slug?: string;
+  shortText?: string;
+  // The one unit's price (default 1000) and size label (default empty).
+  priceMinor?: number;
+  sizeLabel?: string;
 };
 
-export function insertTestProduct(db: Db, { kind, name, stock, hidden = false }: TestProduct): {
+export function insertTestProduct(
+  db: Db,
+  { kind, name, stock, hidden = false, slug = `test-${randomUUID()}`, shortText = '', priceMinor = 1000, sizeLabel = '' }: TestProduct,
+): {
   productId: number;
   unitId: number | null;
+  slug: string;
 } {
   const product = db
     .prepare(
-      `INSERT INTO products (category_id, slug, name, hidden)
-       VALUES ((SELECT id FROM categories WHERE slug = ?), ?, ?, ?)`,
+      `INSERT INTO products (category_id, slug, name, short_text, hidden)
+       VALUES ((SELECT id FROM categories WHERE slug = ?), ?, ?, ?, ?)`,
     )
-    .run(kind, `test-${randomUUID()}`, name, hidden ? 1 : 0);
+    .run(kind, slug, name, shortText, hidden ? 1 : 0);
   const productId = Number(product.lastInsertRowid);
-  if (stock === null) return { productId, unitId: null };
+  if (stock === null) return { productId, unitId: null, slug };
+  const unitId = insertTestUnit(db, productId, { priceMinor, stock, sizeLabel });
+  return { productId, unitId, slug };
+}
+
+export type TestUnit = {
+  priceMinor: number;
+  stock: number;
+  sizeLabel?: string;
+};
+
+export function insertTestUnit(db: Db, productId: number, { priceMinor, stock, sizeLabel = '' }: TestUnit): number {
   const unit = db
-    .prepare("INSERT INTO sellable_units (product_id, size_label, price_minor, stock) VALUES (?, '', 1000, ?)")
-    .run(productId, stock);
-  return { productId, unitId: Number(unit.lastInsertRowid) };
+    .prepare('INSERT INTO sellable_units (product_id, size_label, price_minor, stock) VALUES (?, ?, ?, ?)')
+    .run(productId, sizeLabel, priceMinor, stock);
+  return Number(unit.lastInsertRowid);
 }
 
 export type SpawnedStore = {
@@ -201,4 +254,18 @@ export function spawnStore(script: string, args: readonly string[], env: Record<
     },
     exited,
   };
+}
+
+export type CliResult = {
+  code: number | null;
+  logs: LogEntry[];
+  stdout: string;
+  stderr: string;
+};
+
+// Runs `node src/cli.ts <args>` to the end, with only PATH plus `env`.
+export async function runCli(args: readonly string[], env: Record<string, string>): Promise<CliResult> {
+  const cli = spawnStore('src/cli.ts', args, env);
+  const { code } = await cli.exited;
+  return { code, logs: cli.logs(), stdout: cli.stdout(), stderr: cli.stderr() };
 }

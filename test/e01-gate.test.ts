@@ -177,7 +177,7 @@ export function bad(): void {
     assert.deepEqual(offenders, []);
   });
 
-  test('boundaries: catalog, db, lib and settings never import from web/', () => {
+  test('boundaries: catalog, store, db, lib and settings never import from web/', () => {
     const samples = [
       "import { html } from '../web/kernel/index.ts';",
       "import type { Router } from '../../web/kernel/router.ts';",
@@ -185,12 +185,19 @@ export function bad(): void {
     for (const sample of samples) assert.match(sample, importsWeb, sample);
     assert.doesNotMatch("import { tx } from '../db/index.ts';", importsWeb);
     const lower = sourceFiles().filter(
-      (file) => /^(catalog|db|lib)\//.test(file) || file === 'settings.ts' || file === 'settings.test.ts',
+      (file) => /^(catalog|store|db|lib)\//.test(file) || file === 'settings.ts' || file === 'settings.test.ts',
     );
-    assert.ok(lower.length > 0);
+    assert.ok(lower.some((file) => file.startsWith('store/')), 'the scan covers store/');
     assert.deepEqual(
       lower.filter((file) => importsWeb.test(source(file))),
       [],
     );
+  });
+
+  test('story 1.2 AC 8: src/ holds no image files; photos live only in the data file', () => {
+    const images = readdirSync(path.join(repoRoot, 'src'), { recursive: true, encoding: 'utf8' }).filter((file) =>
+      /\.(png|jpe?g|webp|gif)$/i.test(file),
+    );
+    assert.deepEqual(images, []);
   });
 });
