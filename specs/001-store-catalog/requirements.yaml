@@ -330,7 +330,7 @@ requirements:
         when: A visitor requests "/products/sencha", "/search?q=sencha" and "/basket".
         then: Each of the 3 answers has status 404.
     priority: should
-    status: built
+    status: retired
     source: assumption
     rationale: >-
       D19: there is no page of its own for one product, no search and no filter (Not this); each later spec adds its own addresses.

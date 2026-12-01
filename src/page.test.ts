@@ -135,3 +135,30 @@ test("a product field with < and & comes out escaped", () => {
   assert.doesNotMatch(html, /<strong>/);
   assert.doesNotMatch(html, /& /);
 });
+
+test("each product in stock has one Add to basket form with its id, Da Hong Pao none", () => {
+  const html = renderStorePage(PRODUCTS, 3);
+  assert.equal(html.match(/<form method="post" action="\/basket\/add">/g)?.length, 9);
+  for (const product of PRODUCTS) {
+    const body = article(html, product.name);
+    if (product.stock >= 1) {
+      assert.equal(body.match(/action="\/basket\/add"/g)?.length, 1, product.name);
+      assert.match(body, new RegExp(`<input type="hidden" name="id" value="${product.id}">`));
+      assert.match(body, /<button>Add to basket<\/button>/);
+      assert.ok(body.indexOf("<form") > body.indexOf("<p data-stock>"), product.name);
+    } else {
+      assert.doesNotMatch(body, /\/basket\/add/, product.name);
+    }
+  }
+  assert.doesNotMatch(article(html, "Da Hong Pao"), /<form/);
+});
+
+test("the Basket link follows the h1 and reads the pieces, 0 with no second argument", () => {
+  assert.match(
+    renderStorePage(PRODUCTS),
+    /<h1>Kettlebird<\/h1>\n<a href="\/basket" data-basket-link>Basket \(0\)<\/a>/,
+  );
+  const html = renderStorePage(PRODUCTS, 3);
+  assert.equal(html.match(/data-basket-link/g)?.length, 1);
+  assert.match(html, /<a href="\/basket" data-basket-link>Basket \(3\)<\/a>/);
+});

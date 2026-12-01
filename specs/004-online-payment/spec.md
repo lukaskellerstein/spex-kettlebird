@@ -37,3 +37,4 @@ source: ["IDEA.md#what-we-want", "IDEA.md#what-we-do-not-know"]
 - 🟧 medium · What happens when a payment fails, or the visitor cancels? Pick: the order stays unpaid, and the visitor goes back to the basket with its teas.
 - 🟧 medium · Does a paid order lower the stock? Pick: yes, at payment, so the store never shows stock that is sold.
 - 🟨 small · Does the provider take CZK in its test mode? Pick: the plan's researcher checks it, because every amount of the store is whole Czech koruna (001 D13; price_czk INTEGER, 001 tasks.yaml E3) ← 001-store-catalog plan
+- 🟨 small · When does the basket empty? Pick: when the payment goes through, not when 003 saves the order, so a failed payment goes back to the basket with its teas (line 37); the store empties it with `Set-Cookie: basket=; Max-Age=0; Path=/` (002 tasks.yaml D12) ← 002-basket

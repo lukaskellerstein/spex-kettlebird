@@ -1,0 +1,546 @@
+feature: "002"
+slug: basket
+title: Basket
+goal: >-
+  A visitor of the Kettlebird store, with no account, puts teas, teapots and cups in a basket, sees each line with its price, amount and sum and the total in CZK, changes an amount or takes a line out; the basket lives in one cookie for 2 hours from its last change, and the checkout (003) takes its lines from it.
+out_of_scope:
+  - No checkout and no payment (003, 004); the basket page has no button that places an order.
+  - No account and no sign-in.
+  - No sizes (009).
+  - No shipping charge (003); the total is the sum of the lines.
+  - 002 never empties a basket by itself, but for the 2 hours of the cookie; the spec that places the order empties it (003 or 004).
+  - No hidden products (007).
+  - No cookie consent banner.
+interfaces:
+  - id: basket-page
+    kind: ui
+    contract: specs/002-basket/contracts/basket-page.md
+  - id: store-page
+    kind: ui
+    contract: specs/002-basket/contracts/basket-page.md
+glossary:
+  basket: >-
+    The products a visitor has picked, each with an amount, kept in the visitor's browser in the basket cookie.
+  line: One product in the basket, with its amount, its price and its sum.
+  amount: The number of pieces of the product of a line, a whole number.
+  sum: The price of a line times its amount, in CZK.
+  total: The sum of the sums of all lines, in CZK, with no shipping charge.
+  basket page: The page at the address "/basket" that shows the basket.
+  basket cookie: The one cookie named "basket", which holds only the product id and the amount of each line.
+  basket request: A form that the store sends with POST to "/basket/add", "/basket/set" or "/basket/remove".
+questions:
+  - id: Q1
+    ask: What happens when a visitor wants more pieces than the shop has?
+    why: >-
+      It sets what a visitor can put in the basket and what the basket page tells them, and the checkout (003) orders what the basket holds.
+    options:
+      - key: A
+        text: The basket holds at most the stock, and the basket page says "Only 10 in stock" next to the line.
+        recommended: true
+      - key: B
+        text: The basket holds at most the stock, and the basket page says "Not enough in stock", with no count.
+      - key: C
+        text: Any amount, and the shop ships the rest when it has it.
+    answer: A, the pick (you said ok)
+    by: default
+  - id: Q2
+    ask: How long does the basket cookie stay on the visitor's device?
+    why: >-
+      A basket cookie needs no consent only while it lives a session or "a couple of hours"; a longer life needs a consent banner.
+    options:
+      - key: A
+        text: 2 hours from the last change (Max-Age 7200), no banner.
+        recommended: true
+      - key: B
+        text: A session cookie, no banner; closing the browser may empty the basket.
+      - key: C
+        text: 30 days, no banner; outside the exemption, so the store would need the visitor's consent.
+    answer: A, the pick (you said ok)
+    by: default
+unknowns:
+  - id: U1
+    ask: Does the basket cookie need the visitor's consent, and how long may it live?
+    decision: >-
+      No consent and no banner for a first-party cookie that holds only the basket and is set by the Add button, while it lives a session or a couple of hours (WP194 §2.3, §3.1; act 127/2005 Coll. §89(3)), so the cookie lives 2 hours and holds nothing else.
+    ref: research.md#u1
+  - id: U2
+    ask: How big may one cookie be, and how many basket lines fit?
+    decision: >-
+      Plan on 4096 bytes for the whole Set-Cookie line; Node takes 16 KiB of request headers; 400 to 650 lines fit, so the basket needs no cap on its lines while the catalog is small.
+    ref: research.md#u2
+decisions:
+  - id: D1
+    text: >-
+      The browser keeps the basket in one cookie, named basket, that holds only the product id and the amount of each line; plain HTML forms change it with POST, and the store answers each with a 303 redirect.
+    why: >-
+      The store page has no script (001 D8), and a request with a cookie is what a script test sends; local storage, a table in the data file and an outside service were weighed and left out.
+    by: agent
+    paths: ["src/**"]
+  - id: D2
+    text: >-
+      The basket cookie holds no price, no name and no stock; at every request the store reads each product from the data file, leaves out an id it does not have, and counts a cookie it cannot read as an empty basket.
+    why: A visitor can change their own cookie, so a price in it could be lowered; the order must charge the price the shop sets.
+    by: agent
+    paths: ["src/**"]
+  - id: D7
+    text: >-
+      The basket cookie is the only cookie the store sets, with Path /, HttpOnly and SameSite Lax, and holds nothing but the basket.
+    why: A cookie with a second purpose loses the consent exemption (WP194 §2.4); SameSite Lax keeps a form of another site from changing the basket.
+    by: agent
+    paths: ["src/**"]
+  - id: D8
+    text: >-
+      The basket page is at the address "/basket", and the basket forms POST to "/basket/add", "/basket/set" and "/basket/remove".
+    why: With no script a page loads after each press, and the basket page shows what the press did; later specs (003, 009) link to these addresses.
+    by: agent
+    paths: ["src/**"]
+  - id: D11
+    text: >-
+      The basket cookie lasts 2 hours from its last change (Max-Age 7200), and the store shows no cookie consent banner.
+    why: >-
+      Your pick (question 2): a basket cookie needs no consent only while it lives a session or a couple of hours (WP194 §2.3, §3.1; act 127/2005 Coll. §89(3)).
+    by: you
+    paths: ["src/**"]
+requirements:
+  - id: REQ-002-001
+    type: event-driven
+    text: >-
+      When a visitor presses Add to basket on a product with a stock of 1 or more, the store shall add 1 piece of that product to the basket.
+    scope: basket
+    applies_to: [store-page, basket-page]
+    acceptance:
+      - id: AC-1
+        given: The store runs on the 10 products of the seed, and the visitor has no basket cookie.
+        when: The visitor presses Add to basket on Sencha.
+        then: >-
+          The basket page shows 1 line, Sencha, with the price "189 CZK", the amount 1 and the sum "189 CZK".
+      - id: AC-2
+        given: The store runs on the 10 products of the seed, and the visitor has no basket cookie.
+        when: The visitor presses Add to basket on Sencha twice and on Cast-iron teapot once.
+        then: >-
+          The basket page shows 2 lines: Sencha with the amount 2 and the sum "378 CZK", and Cast-iron teapot with the amount 1 and the sum "1290 CZK".
+    priority: must
+    status: built
+    source: spec#L47
+  - id: REQ-002-002
+    type: state-driven
+    text: >-
+      While the stock of a product is 1 or more, the store page shall show one Add to basket button on that product.
+    scope: basket
+    applies_to: [store-page]
+    acceptance:
+      - id: AC-1
+        given: The store runs on the 10 products of the seed, where Da Hong Pao has a stock of 0 and each other product a stock of 10.
+        when: A visitor opens the store page.
+        then: >-
+          Each of the 9 products in stock, Cast-iron teapot and Porcelain cup among them, shows exactly 1 Add to basket button, and Da Hong Pao shows none.
+    priority: must
+    status: built
+    source: spec#L47
+  - id: REQ-002-003
+    type: unwanted-behavior
+    text: >-
+      If a basket request adds a product with a stock of 0, then the store shall leave the basket as it was.
+    scope: basket
+    applies_to: [basket-page]
+    acceptance:
+      - id: AC-1
+        given: The store runs on the 10 products of the seed, and the visitor's basket holds 1 Sencha.
+        when: The visitor sends an add request with the id of Da Hong Pao.
+        then: >-
+          The answer is a redirect 303 to "/basket", and the basket page shows 1 line, Sencha with the amount 1, and no line for Da Hong Pao.
+    priority: must
+    status: built
+    source: assumption
+    rationale: D3, the shop cannot ship what it does not have.
+  - id: REQ-002-004
+    type: ubiquitous
+    text: >-
+      The basket page shall show each line with the product name, its price, its amount and its sum.
+    scope: basket
+    applies_to: [basket-page]
+    acceptance:
+      - id: AC-1
+        given: The store runs on the 10 products of the seed, and the visitor's basket holds 2 Sencha and 1 Cast-iron teapot.
+        when: The visitor opens the basket page.
+        then: >-
+          The Sencha line shows "Sencha", "189 CZK", the amount 2 and "378 CZK"; the Cast-iron teapot line shows "Cast-iron teapot", "1290 CZK", the amount 1 and "1290 CZK".
+    priority: must
+    status: built
+    source: spec#L47
+  - id: REQ-002-005
+    type: ubiquitous
+    text: >-
+      The basket page shall show the total of all line sums in CZK, with no shipping charge.
+    scope: basket
+    applies_to: [basket-page]
+    acceptance:
+      - id: AC-1
+        given: The store runs on the 10 products of the seed, and the visitor's basket holds 2 Sencha and 1 Cast-iron teapot.
+        when: The visitor opens the basket page.
+        then: The total reads "1668 CZK", and the page shows no shipping charge.
+    priority: must
+    status: built
+    source: spec#L47
+  - id: REQ-002-006
+    type: unwanted-behavior
+    text: >-
+      If a basket request asks for more pieces of a product than its stock, then the store shall set the amount of that line to the stock.
+    scope: basket
+    applies_to: [basket-page]
+    acceptance:
+      - id: AC-1
+        given: The store runs on the 10 products of the seed, where Sencha has a stock of 10, and the visitor's basket holds 2 Sencha.
+        when: The visitor sets the amount of Sencha to 11.
+        then: The basket page shows Sencha with the amount 10 and the sum "1890 CZK".
+      - id: AC-2
+        given: The visitor's basket holds 10 Sencha, and Sencha has a stock of 10.
+        when: The visitor presses Add to basket on Sencha.
+        then: The basket page shows Sencha with the amount 10.
+    priority: must
+    status: built
+    source: Q1
+  - id: REQ-002-007
+    type: state-driven
+    text: >-
+      While the amount of a line equals the stock of its product of 1 or more, the basket page shall show `Only <stock> in stock` next to that line.
+    scope: basket
+    applies_to: [basket-page]
+    acceptance:
+      - id: AC-1
+        given: The store runs on the 10 products of the seed, and the visitor's basket holds 10 Sencha and 2 Assam, each with a stock of 10.
+        when: The visitor opens the basket page.
+        then: The Sencha line shows "Only 10 in stock", and the Assam line shows no stock note.
+    priority: must
+    status: built
+    source: Q1
+  - id: REQ-002-008
+    type: state-driven
+    text: >-
+      While the stock of a product is below its amount in the basket cookie, the basket page shall show its line with the stock as its amount.
+    scope: basket
+    applies_to: [basket-page]
+    acceptance:
+      - id: AC-1
+        given: The store runs on the 10 products of the seed, and the visitor's basket cookie holds 15 Sencha, with a stock of 10.
+        when: The visitor opens the basket page.
+        then: The Sencha line shows the amount 10, the sum "1890 CZK" and "Only 10 in stock".
+    priority: must
+    status: built
+    source: assumption
+    rationale: D4, the stock can go down after a line was added, and the shop cannot ship more than it has.
+  - id: REQ-002-009
+    type: state-driven
+    text: >-
+      While the stock of a product in the basket is 0, the basket page shall show its line marked `Out of stock` with the sum `0 CZK`.
+    scope: basket
+    applies_to: [basket-page]
+    acceptance:
+      - id: AC-1
+        given: The store runs on the 10 products of the seed, and the visitor's basket cookie holds 2 Da Hong Pao (stock 0) and 1 Sencha.
+        when: The visitor opens the basket page.
+        then: >-
+          The Da Hong Pao line shows "Out of stock", the amount 0 and the sum "0 CZK", and the total reads "189 CZK".
+    priority: must
+    status: built
+    source: assumption
+    rationale: D4, a line that goes away by itself would hide why; the visitor takes it out.
+  - id: REQ-002-010
+    type: event-driven
+    text: >-
+      When a visitor changes the amount of a line to a whole number from 1 to its stock, the store shall keep that amount in the basket.
+    scope: basket
+    applies_to: [basket-page]
+    acceptance:
+      - id: AC-1
+        given: The store runs on the 10 products of the seed, and the visitor's basket holds 2 Sencha.
+        when: The visitor sets the amount of Sencha to 5.
+        then: The basket page shows Sencha with the amount 5 and the sum "945 CZK".
+    priority: must
+    status: built
+    source: assumption
+    rationale: D5, without it a wrong click costs a new order.
+  - id: REQ-002-011
+    type: event-driven
+    text: >-
+      When a visitor sets the amount of a line to 0, the store shall take the line out of the basket.
+    scope: basket
+    applies_to: [basket-page]
+    acceptance:
+      - id: AC-1
+        given: The visitor's basket holds 2 Sencha and 1 Cast-iron teapot.
+        when: The visitor sets the amount of Sencha to 0.
+        then: The basket page shows 1 line, Cast-iron teapot, and the total "1290 CZK".
+    priority: must
+    status: built
+    source: assumption
+    rationale: D5, the amount 0 means no piece.
+  - id: REQ-002-012
+    type: event-driven
+    text: >-
+      When a visitor presses Remove on a line, the store shall take the line out of the basket.
+    scope: basket
+    applies_to: [basket-page]
+    acceptance:
+      - id: AC-1
+        given: The visitor's basket holds 2 Sencha and 1 Cast-iron teapot.
+        when: The visitor presses Remove on the Cast-iron teapot line.
+        then: The basket page shows 1 line, Sencha, and the total "378 CZK".
+    priority: must
+    status: built
+    source: assumption
+    rationale: D5, a visitor takes out a product they no longer want.
+  - id: REQ-002-013
+    type: state-driven
+    text: >-
+      While the basket has no line, the basket page shall show `Your basket is empty` and a link to the store page.
+    scope: basket
+    applies_to: [basket-page]
+    acceptance:
+      - id: AC-1
+        given: The visitor has no basket cookie.
+        when: The visitor opens "/basket".
+        then: >-
+          The answer has status 200, the page shows "Your basket is empty" and a link to "/", and it shows no line and no total.
+      - id: AC-2
+        given: The visitor's basket holds 1 Sencha.
+        when: The visitor presses Remove on the Sencha line.
+        then: The basket page shows "Your basket is empty".
+    priority: must
+    status: built
+    source: assumption
+    rationale: D8, the visitor must see that the basket is empty and how to go back.
+  - id: REQ-002-014
+    type: ubiquitous
+    text: >-
+      The store page shall show a link to the basket page with the number of pieces in the basket, as `Basket (3)`.
+    scope: basket
+    applies_to: [store-page]
+    acceptance:
+      - id: AC-1
+        given: The store runs on the 10 products of the seed, and the visitor has no basket cookie.
+        when: The visitor opens the store page.
+        then: >-
+          The page shows a link to "/basket" that reads "Basket (0)", and the same 5 groups and 10 products as before.
+      - id: AC-2
+        given: The visitor's basket holds 2 Sencha and 1 Cast-iron teapot.
+        when: The visitor opens the store page.
+        then: The link to "/basket" reads "Basket (3)".
+    priority: must
+    status: built
+    source: spec#L47
+  - id: REQ-002-015
+    type: event-driven
+    text: >-
+      When a visitor sends a basket request with a valid id and amount, the store shall answer with a redirect 303 to `/basket`.
+    scope: basket
+    applies_to: [basket-page]
+    acceptance:
+      - id: AC-1
+        given: The store runs on the 10 products of the seed.
+        when: The visitor sends an add request, a set request and a remove request, each with the id of Sencha and, for set, the amount 3.
+        then: Each of the 3 answers has status 303 and the Location "/basket".
+    priority: must
+    status: built
+    source: assumption
+    rationale: D1, with no script a page loads after each press, and the basket page shows what the press did (D8).
+  - id: REQ-002-016
+    type: event-driven
+    text: >-
+      When a basket request leaves 1 line or more in the basket, the store shall set the basket cookie with `Max-Age=7200`, `Path=/`, `HttpOnly` and `SameSite=Lax`.
+    scope: basket
+    applies_to: [basket-page]
+    acceptance:
+      - id: AC-1
+        given: The visitor has no basket cookie.
+        when: The visitor presses Add to basket on Sencha.
+        then: >-
+          The answer sets the cookie "basket" with Max-Age 7200, Path "/", HttpOnly and SameSite Lax.
+        measure:
+          metric: Max-Age of the basket cookie
+          operator: "=="
+          value: 7200
+          unit: s
+    priority: must
+    status: built
+    source: Q2
+  - id: REQ-002-017
+    type: event-driven
+    text: >-
+      When a basket request leaves no line in the basket, the store shall set the basket cookie with `Max-Age=0`.
+    scope: basket
+    applies_to: [basket-page]
+    acceptance:
+      - id: AC-1
+        given: The visitor's basket holds 1 Sencha.
+        when: The visitor presses Remove on the Sencha line.
+        then: The answer sets the cookie "basket" with Max-Age 0 and Path "/".
+    priority: should
+    status: built
+    source: assumption
+    rationale: D7, an empty basket keeps nothing on the visitor's device.
+  - id: REQ-002-018
+    type: ubiquitous
+    text: The store shall set no cookie other than the basket cookie.
+    scope: basket
+    applies_to: [store-page, basket-page]
+    acceptance:
+      - id: AC-1
+        given: The visitor has no cookie.
+        when: The visitor opens the store page, presses Add to basket on Sencha, and opens the basket page.
+        then: >-
+          The store page and the basket page set no cookie, and the add answer sets only the cookie "basket".
+    priority: must
+    status: built
+    source: U1
+  - id: REQ-002-019
+    type: state-driven
+    text: >-
+      While the basket holds every product in stock at its stock, the store shall send a basket cookie whose whole Set-Cookie line is under 4096 bytes.
+    scope: basket
+    applies_to: [basket-page]
+    acceptance:
+      - id: AC-1
+        given: The store runs on the 10 products of the seed.
+        when: The visitor sets the amount of each of the 9 products in stock to 10.
+        then: The last answer sets the basket cookie, and its whole Set-Cookie line is under 4096 bytes.
+        measure:
+          metric: bytes of the whole Set-Cookie line of the basket cookie
+          operator: "<"
+          value: 4096
+          unit: bytes
+    priority: should
+    status: built
+    source: U2
+  - id: REQ-002-020
+    type: event-driven
+    text: >-
+      When the store restarts, the store shall show a visitor whose basket cookie it set before the restart the same basket.
+    scope: basket
+    applies_to: [basket-page]
+    acceptance:
+      - id: AC-1
+        given: A visitor's basket holds 2 Sencha and 1 Cast-iron teapot, and the store is stopped and started again on the same data file.
+        when: The visitor opens the basket page with the same cookie.
+        then: The basket page shows Sencha with 2, Cast-iron teapot with 1, and the total "1668 CZK".
+    priority: must
+    status: built
+    source: assumption
+    rationale: D1, the browser keeps the basket, so the store keeps nothing of it.
+  - id: REQ-002-021
+    type: ubiquitous
+    text: >-
+      The basket page shall show the price and the stock that the data file holds at the time of the request.
+    scope: basket
+    applies_to: [basket-page]
+    acceptance:
+      - id: AC-1
+        given: A visitor's basket holds 2 Sencha at 189 CZK; the store is stopped, the price of Sencha in the data file becomes 199, and the store starts again.
+        when: The visitor opens the basket page with the same cookie.
+        then: The Sencha line shows "199 CZK" and the sum "398 CZK".
+    priority: must
+    status: built
+    source: assumption
+    rationale: D2, a visitor can change their own cookie, so the order must charge the price the shop sets.
+  - id: REQ-002-022
+    type: unwanted-behavior
+    text: >-
+      If the basket cookie names a product id that the data file does not have, then the basket page shall leave that line out.
+    scope: basket
+    applies_to: [basket-page, store-page]
+    acceptance:
+      - id: AC-1
+        given: The visitor's basket cookie holds 1 Sencha and 1 piece of the id 999, which no product has.
+        when: The visitor opens the basket page and the store page.
+        then: The basket page shows 1 line, Sencha, and the store page link reads "Basket (1)".
+    priority: must
+    status: built
+    source: assumption
+    rationale: D2, a product can leave the data file, and a visitor can change their cookie.
+  - id: REQ-002-023
+    type: unwanted-behavior
+    text: >-
+      If the basket cookie cannot be read, then the store shall show the basket as empty.
+    scope: basket
+    applies_to: [basket-page, store-page]
+    acceptance:
+      - id: AC-1
+        given: The visitor's cookie "basket" holds the value "hello".
+        when: The visitor opens the basket page and the store page.
+        then: >-
+          Both answer with status 200; the basket page shows "Your basket is empty", and the store page link reads "Basket (0)".
+    priority: must
+    status: built
+    source: assumption
+    rationale: D2, a broken cookie must not break the store.
+  - id: REQ-002-024
+    type: unwanted-behavior
+    text: >-
+      If a basket request names no product of the data file or an amount that is not a whole number of 0 or more, then the store shall answer with status `400`, with the basket as it was.
+    scope: basket
+    applies_to: [basket-page]
+    acceptance:
+      - id: AC-1
+        given: The store runs on the 10 products of the seed, and the visitor's basket holds 1 Sencha.
+        when: The visitor sends an add request with the id 999, a set request for Sencha with the amount -1, and a set request for Sencha with the amount "abc".
+        then: >-
+          Each of the 3 answers has status 400, a page with a link to "/", and no Set-Cookie, and the basket page still shows Sencha with the amount 1.
+    priority: must
+    status: built
+    source: assumption
+    rationale: D9, a store form never sends them, so only a broken or forged request does, and the visitor must see that nothing changed.
+  - id: REQ-002-025
+    type: unwanted-behavior
+    text: >-
+      If a basket request has a body of over 1024 bytes, then the store shall answer with status `413`, with the basket as it was.
+    scope: basket
+    applies_to: [basket-page]
+    acceptance:
+      - id: AC-1
+        given: The visitor's basket holds 1 Sencha.
+        when: The visitor sends an add request with a body of 1025 bytes.
+        then: The answer has status 413 and no Set-Cookie, and the basket page still shows Sencha with the amount 1.
+        measure:
+          metric: bytes of the request body
+          operator: ">"
+          value: 1024
+          unit: bytes
+    priority: should
+    status: built
+    source: assumption
+    rationale: D9, the store reads a whole form body into memory, and a store form sends under 100 bytes.
+  - id: REQ-002-026
+    type: event-driven
+    text: >-
+      When a visitor requests the address `/basket`, the store shall send the basket page with status `200`.
+    scope: basket
+    applies_to: [basket-page]
+    acceptance:
+      - id: AC-1
+        given: The store runs on the 10 products of the seed.
+        when: A visitor with no cookie requests "/basket".
+        then: The answer has status 200 and the content type text/html.
+    priority: must
+    status: built
+    source: assumption
+    rationale: D8, the basket page is at "/basket".
+  - id: REQ-002-027
+    type: unwanted-behavior
+    text: >-
+      If a visitor requests an address or a method the store does not have, then the store shall answer with status `404`.
+    scope: catalog
+    applies_to: [store-page, basket-page]
+    acceptance:
+      - id: AC-1
+        given: The store runs on the 10 products of the seed.
+        when: >-
+          A visitor requests "/products/sencha", "/search?q=sencha" and "/basket/clear", sends a POST to "/", and sends a GET to "/basket/add".
+        then: Each of the 5 answers has status 404.
+    priority: should
+    status: built
+    source: assumption
+    rationale: >-
+      001 D19 stays: each spec adds its own addresses; "/basket" now has a page, so the 404 list of REQ-001-017 no longer holds for it.
+    relationships:
+      - type: supersedes
+        target: REQ-001-017

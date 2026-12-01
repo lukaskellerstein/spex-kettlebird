@@ -1,0 +1,222 @@
+feature: "002"
+approvals:
+  tasks: ee2fc478adf3d2ac
+  spec: 02f015c9a7a4b3ed
+  requirements: c94a523df9471ce1
+approach: >-
+  The basket lives only in the visitor's browser, in one cookie named basket whose value is the id:amount pairs of the lines joined by a dot (1:2.9:1). A new module src/basket.ts reads that value from the Cookie header (a value it cannot read is an empty basket), changes it (add, set, remove, each held to the stock), joins it with the products read from the data file on this request (unknown ids left out, the amount shown as the smaller of the cookie and the stock), and writes the Set-Cookie line. A new module src/basket-page.ts renders the basket page on the server, with no script. src/page.ts gives the store page the Basket (n) link and an Add to basket form per product in stock. src/server.ts takes POST on /basket/add, /basket/set and /basket/remove only, reads the form body (at most 1024 bytes) with URLSearchParams, answers 303 to /basket with the new cookie, 400 or 413 with no cookie, and serves GET and HEAD /basket. No npm package, no table, nothing stored on the server.
+boundaries:
+  always:
+    - Write TypeScript that plain node runs; imports name the .ts file, types come in with import type.
+    - Read the products of each request from options.listProducts(), never from the cookie; the cookie holds only ids and amounts.
+    - HTML-escape every product field before it goes into a page.
+    - Put unit tests next to the code as src/<name>.test.ts on node:test, run by npm run test:unit.
+  never:
+    - Add an npm package, a build step, a table, or a script that runs in the browser.
+    - Set any cookie other than basket, or put a price, a name or a stock in it.
+    - Add a button that places an order, or a shipping charge.
+    - Write under specs/, .spex/, tests/acceptance/ or .github/.
+design:
+  modules:
+    - id: M1
+      path: src/basket.ts
+      role: The basket cookie, read and written, the add, set and remove changes held to the stock, and the lines, total and piece count against the products of now.
+    - id: M2
+      path: src/basket-page.ts
+      role: Renders the HTML of the basket page from the basket lines.
+    - id: M3
+      path: src/page.ts
+      role: The store page gets the Basket (n) link and an Add to basket form per product in stock; escapeHtml is exported.
+    - id: M4
+      path: src/server.ts
+      role: The routes /basket, /basket/add, /basket/set and /basket/remove, the form body, the cookie, 303, 400 and 413.
+  entities:
+    - id: E1
+      name: BasketEntry
+      fields:
+        - "id: number, the id of a product (Product.id)"
+        - "amount: number, a whole number of 1 or more, as the cookie holds it"
+    - id: E2
+      name: basket cookie value
+      schema: >-
+        The BasketEntry list, in the order the lines were first added, each as <id>:<amount> joined by a dot: 1:2.9:1. Only a value matching ^[0-9]+:[0-9]+(\.[0-9]+:[0-9]+)*$ with every amount 1 or more and each id once is read; any other value, and a missing cookie, is an empty list.
+    - id: E3
+      name: BasketLine
+      fields:
+        - "product: Product, read from the data file on this request"
+        - "amount: number, the smaller of the cookie amount and product.stock"
+        - "sumCzk: number, product.priceCzk times amount"
+        - "stockNote: string, \"Only <stock> in stock\" when amount equals a stock of 1 or more, \"Out of stock\" when the stock is 0, else empty"
+  decisions:
+    - id: D12
+      text: >-
+        Set-Cookie when the basket has 1 line or more: basket=<E2 value>; Max-Age=7200; Path=/; HttpOnly; SameSite=Lax. When it has none: basket=; Max-Age=0; Path=/. No other response sets a cookie.
+      why: Contract basket-page.md, the basket cookie; D7 and D11 of the spec.
+      lasting: true
+      paths: ["src/**"]
+    - id: D13
+      text: >-
+        Changes, each held to the stock of now: add appends a line of 1 or adds 1, never above the stock, and leaves the basket as it was for a stock of 0; set with 0 takes the line out, else sets the smaller of the amount and the stock, appending the line when it is not there, and taking it out when that is 0; remove takes the line out, or changes nothing. Before a change, entries whose id the data file does not have are left out; lines the request does not touch keep their cookie amount.
+      why: Spec D3, D4, D5 and D10; the contract table of the forms.
+      lasting: true
+      paths: ["src/**"]
+    - id: D14
+      text: >-
+        A basket request is POST with an application/x-www-form-urlencoded body read with URLSearchParams. A Content-Length over 1024, or a body that grows over 1024 bytes, answers 413. An id that is not digits naming a product of listProducts(), or (set) an amount that is not digits only, answers 400 with a short text/html page that links to /. 303, 400 and 413 never change the basket but by the 303's Set-Cookie. Any other method or address keeps its 404 text/plain Not found.
+      why: Spec D9 and 001 D19; the contract, the forms and any other address.
+tasks:
+  - id: T01
+    title: The basket cookie and the add, set and remove changes, in src/basket.ts
+    kind: foundational
+    requirements: []
+    depends_on: []
+    parallel_group: foundation
+    paths:
+      - src/basket.ts
+      - src/basket.test.ts
+    context:
+      - specs/002-basket/contracts/basket-page.md
+      - src/catalog.ts:1-20
+    design: [E1, E2, E3, D12, D13]
+    interfaces:
+      produces:
+        - 'export interface BasketEntry { id: number; amount: number } (src/basket.ts)'
+        - 'export interface BasketLine { product: Product; amount: number; sumCzk: number; stockNote: string } (src/basket.ts)'
+        - 'export function readBasket(cookieHeader: string | undefined): BasketEntry[] (src/basket.ts)'
+        - 'export function basketSetCookie(entries: readonly BasketEntry[]): string (src/basket.ts)'
+        - 'export function knownEntries(entries: readonly BasketEntry[], products: readonly Product[]): BasketEntry[] (src/basket.ts)'
+        - 'export function addPiece(entries: readonly BasketEntry[], product: Product): BasketEntry[] (src/basket.ts)'
+        - 'export function setAmount(entries: readonly BasketEntry[], product: Product, amount: number): BasketEntry[] (src/basket.ts)'
+        - 'export function removeLine(entries: readonly BasketEntry[], id: number): BasketEntry[] (src/basket.ts)'
+        - 'export function basketLines(entries: readonly BasketEntry[], products: readonly Product[]): BasketLine[] (src/basket.ts)'
+        - 'export function basketTotal(lines: readonly BasketLine[]): number (src/basket.ts)'
+        - 'export function basketPieces(lines: readonly BasketLine[]): number (src/basket.ts)'
+    instructions: >-
+      Write src/basket.ts with no node: import beyond types. readBasket finds the cookie named basket among the pairs of a Cookie header (split on ";", trimmed) and parses its value as E2; anything else gives []. basketSetCookie writes the D12 line. knownEntries keeps the entries whose id is a product, in order. addPiece, setAmount and removeLine follow D13 and return a new list, never changing the one given. basketLines follows E3, leaves out unknown ids and keeps the cookie order. basketTotal sums sumCzk; basketPieces sums amount. Write src/basket.test.ts on node:test with SEED (id = index + 1, so Sencha is 1, Da Hong Pao 6, Cast-iron teapot 9): "1:2.9:1" reads as 2 entries; "hello", "1:0", "1:2.1:3" and a missing cookie read as []; Sencha added to 10 Sencha stays 10; adding Da Hong Pao changes nothing; set 11 gives 10, set 0 takes the line out; a cookie of 15 Sencha shows amount 10, sum 1890 and "Only 10 in stock"; 2 Da Hong Pao shows 0, sum 0 and "Out of stock"; 2 Sencha and 1 teapot total 1668 and 3 pieces; the Set-Cookie line of the 9 products in stock at 10 each is under 4096 bytes.
+    done_when: >-
+      `npm run test:unit` exits 0, and src/basket.test.ts shows that readBasket("basket=1:2.9:1") gives [{id 1, amount 2}, {id 9, amount 1}], readBasket("basket=hello") gives [], and a cookie of 15 Sencha gives a line with amount 10 and sumCzk 1890.
+    status: done
+  - id: T02
+    title: The store page gets the Basket (n) link and an Add to basket form per product in stock
+    kind: foundational
+    requirements: []
+    depends_on: []
+    parallel_group: foundation
+    paths:
+      - src/page.ts
+      - src/page.test.ts
+    context:
+      - specs/002-basket/contracts/basket-page.md
+      - specs/001-store-catalog/contracts/store-page.md
+      - src/page.ts
+      - src/page.test.ts
+    interfaces:
+      produces:
+        - 'export function escapeHtml(value: string): string (src/page.ts)'
+        - 'export function renderStorePage(products: readonly Product[], basketPieces?: number): string (src/page.ts)'
+        - 'export function formatPrice(priceCzk: number): string (src/page.ts)'
+    instructions: >-
+      In src/page.ts export escapeHtml as it is. renderStorePage takes a second parameter basketPieces, 0 when not given, so the one-argument call of 001 still compiles. Right after the h1 it writes <a href="/basket" data-basket-link>Basket (n)</a> with n = basketPieces. In each article of a product with a stock of 1 or more, after p data-stock, it writes the Add to basket form exactly as the contract shows it, with the hidden id field set to the product id; an article with a stock of 0 has no form. Every other part of the store page stays as 001's contract says. Extend src/page.test.ts: 9 Add to basket forms for the seed, none in the Da Hong Pao article, each with action "/basket/add" and its product id; the link reads "Basket (0)" with no second argument and "Basket (3)" with 3.
+    done_when: >-
+      `npm run test:unit` exits 0, and src/page.test.ts shows that renderStorePage of the seed has 9 forms with action "/basket/add", none in the Da Hong Pao article, and a link to "/basket" that reads "Basket (3)" when basketPieces is 3.
+    status: done
+  - id: T03
+    title: Render the basket page from the basket lines
+    kind: foundational
+    requirements: []
+    depends_on: [T01, T02]
+    paths:
+      - src/basket-page.ts
+      - src/basket-page.test.ts
+    context:
+      - specs/002-basket/contracts/basket-page.md
+      - src/basket.ts
+      - src/page.ts
+    design: [E3]
+    interfaces:
+      consumes:
+        - 'export interface BasketLine { product: Product; amount: number; sumCzk: number; stockNote: string } (src/basket.ts)'
+        - 'export function basketTotal(lines: readonly BasketLine[]): number (src/basket.ts)'
+        - 'export function escapeHtml(value: string): string (src/page.ts)'
+        - 'export function formatPrice(priceCzk: number): string (src/page.ts)'
+      produces:
+        - 'export function renderBasketPage(lines: readonly BasketLine[]): string (src/basket-page.ts)'
+    instructions: >-
+      Write src/basket-page.ts: renderBasketPage returns a whole HTML document like the store page (html lang en, meta charset utf-8, title "Basket - Kettlebird", a short inline style, no script) with the body of the contract, GET /basket: h1 Basket; one article data-line per line, in the order given, with exactly the parts, attributes and order the contract shows (h3, p data-price, the amount form with value the amount, min 0 and max the stock, p data-sum, p data-stock-note only when stockNote is not empty, the Remove form); then p data-total with formatPrice(basketTotal(lines)) and the link to / "Back to the store". With no line: p data-empty "Your basket is empty" and the link to /, no data-total. No button that places an order, no shipping. Escape every product field with escapeHtml. Write src/basket-page.test.ts on node:test with SEED (id = index + 1): 2 Sencha and 1 Cast-iron teapot give 2 articles in that order, "378 CZK", "1290 CZK" and data-total "1668 CZK"; a line with stockNote "Only 10 in stock" shows it, one with "" has no data-stock-note; no line gives "Your basket is empty" and no data-total.
+    done_when: >-
+      `npm run test:unit` exits 0, and src/basket-page.test.ts shows that the lines of 2 Sencha and 1 Cast-iron teapot render 2 articles data-line with the sums "378 CZK" and "1290 CZK" and a p data-total of "1668 CZK", and no line renders "Your basket is empty".
+    status: done
+  - id: T04
+    title: Add to basket, the basket page at /basket and the Basket (n) link, served with the basket cookie
+    kind: story
+    requirements: [REQ-002-001, REQ-002-002, REQ-002-003, REQ-002-004, REQ-002-005, REQ-002-007, REQ-002-008, REQ-002-009, REQ-002-014, REQ-002-016, REQ-002-018, REQ-002-020, REQ-002-021, REQ-002-022, REQ-002-023, REQ-002-025, REQ-002-026, REQ-002-027]
+    depends_on: [T01, T02, T03]
+    paths:
+      - src/server.ts
+      - src/server.test.ts
+    context:
+      - specs/002-basket/contracts/basket-page.md
+      - src/server.ts
+      - src/server.test.ts:1-148
+      - src/basket.ts
+      - src/basket-page.ts:1-15
+    design: [E2, D12, D13, D14]
+    interfaces:
+      consumes:
+        - 'export function readBasket(cookieHeader: string | undefined): BasketEntry[] (src/basket.ts)'
+        - 'export function basketSetCookie(entries: readonly BasketEntry[]): string (src/basket.ts)'
+        - 'export function knownEntries(entries: readonly BasketEntry[], products: readonly Product[]): BasketEntry[] (src/basket.ts)'
+        - 'export function addPiece(entries: readonly BasketEntry[], product: Product): BasketEntry[] (src/basket.ts)'
+        - 'export function basketLines(entries: readonly BasketEntry[], products: readonly Product[]): BasketLine[] (src/basket.ts)'
+        - 'export function basketPieces(lines: readonly BasketLine[]): number (src/basket.ts)'
+        - 'export function renderBasketPage(lines: readonly BasketLine[]): string (src/basket-page.ts)'
+        - 'export function renderStorePage(products: readonly Product[], basketPieces?: number): string (src/page.ts)'
+      produces:
+        - 'POST /basket/add, GET and HEAD /basket; GET / shows Basket (n) from the cookie (src/server.ts)'
+        - 'function readForm(req: IncomingMessage): Promise<URLSearchParams | "too large"> (src/server.ts, not exported)'
+    instructions: >-
+      In src/server.ts, per request, read the products once from options.listProducts() and the entries with readBasket(req.headers.cookie). GET and HEAD /: renderStorePage(products, basketPieces(basketLines(entries, products))). GET and HEAD /basket: 200 text/html; charset=utf-8, renderBasketPage(basketLines(entries, products)), no cookie. POST /basket/add: readForm as D14 says (413 with Connection close when too large), the id as D14 says, then addPiece on knownEntries(entries, products), and answer 303 with Location /basket and the Set-Cookie of basketSetCookie. 400 and 413 set no cookie. Every other method or address keeps the 404 of D14: a POST to /, a GET of /basket/add, any request to /basket/clear. createStoreServer keeps its options, so its caller does not change. In src/server.test.ts take "/basket" out of the 404 list, add "/basket/clear" and GET "/basket/add", and add tests: add Sencha with no cookie gives 303, Location /basket and basket=1:1 with Max-Age=7200, Path=/, HttpOnly and SameSite=Lax; add Da Hong Pao (id 6) to 1:1 gives basket=1:1; add id 999 gives 400 and no Set-Cookie; a 1025-byte body gives 413; GET /basket with basket=1:2.9:1 shows data-total "1668 CZK"; GET / with basket=hello reads "Basket (0)" and with basket=1:1.999:1 "Basket (1)"; GET / and GET /basket set no cookie.
+    done_when: >-
+      `npm run test:unit` exits 0, and src/server.test.ts shows that POST /basket/add with id=1 and no cookie answers 303 to /basket with a Set-Cookie of basket=1:1 that has Max-Age=7200, and GET /basket with the cookie basket=1:2.9:1 answers 200 with a data-total of "1668 CZK".
+    status: done
+  - id: T05
+    title: Change the amount of a line and remove a line, at /basket/set and /basket/remove
+    kind: story
+    requirements: [REQ-002-006, REQ-002-010, REQ-002-011, REQ-002-012, REQ-002-013, REQ-002-015, REQ-002-017, REQ-002-019, REQ-002-024]
+    depends_on: [T04]
+    paths:
+      - src/server.ts
+      - src/server.test.ts
+    context:
+      - specs/002-basket/contracts/basket-page.md
+      - src/server.ts
+      - src/server.test.ts:1-148
+      - src/basket.ts
+    design: [D12, D13, D14]
+    interfaces:
+      consumes:
+        - 'export function setAmount(entries: readonly BasketEntry[], product: Product, amount: number): BasketEntry[] (src/basket.ts)'
+        - 'export function removeLine(entries: readonly BasketEntry[], id: number): BasketEntry[] (src/basket.ts)'
+        - 'export function knownEntries(entries: readonly BasketEntry[], products: readonly Product[]): BasketEntry[] (src/basket.ts)'
+        - 'export function basketSetCookie(entries: readonly BasketEntry[]): string (src/basket.ts)'
+        - 'function readForm(req: IncomingMessage): Promise<URLSearchParams | "too large"> (src/server.ts, not exported)'
+      produces:
+        - 'POST /basket/set and POST /basket/remove (src/server.ts)'
+    instructions: >-
+      In src/server.ts add POST /basket/set (fields id and amount) and POST /basket/remove (field id) next to /basket/add, with the same readForm, 413, 400 and 303 path. set: the id as D14 says, the amount digits only (else 400), then setAmount on knownEntries. remove: the id as D14 says (a product not in the basket is still a valid id), then removeLine on knownEntries. Each answers 303, Location /basket, with basketSetCookie of the new list, so a list left with no line sends basket=; Max-Age=0; Path=/. GET of /basket/set or /basket/remove stays 404. Extend src/server.test.ts: set Sencha to 11 on basket=1:2 gives basket=1:10; set 5 gives 1:5; set 0 on 1:2.9:1 gives 9:1; remove 9 on 1:2.9:1 gives 1:2; remove 1 on 1:1 gives Max-Age=0; set with amount -1 and with "abc" give 400 and no Set-Cookie; add, set 3 and remove of id 1 each give 303 to /basket; setting each of the 9 products in stock to 10, one request after the other, leaves a Set-Cookie line under 4096 bytes.
+    done_when: >-
+      `npm run test:unit` exits 0, and src/server.test.ts shows that POST /basket/set with id=1 and amount=11 on the cookie basket=1:2 answers 303 with basket=1:10, and POST /basket/remove with id=1 on basket=1:1 answers 303 with a Set-Cookie of basket= that has Max-Age=0.
+    status: done
+deferred:
+  - finding: "A streamed body over 1024 bytes is read to its end before the 413 (src/server.ts:50): the 413 comes only after the client stops sending; the connection stays open that long, but the server keeps nothing in memory"
+    why: rare and harmless; nothing is kept in memory, and a store form never sends this
+    by: person
+    severity: P3
+  - finding: "A set request for a product with no line adds a new line (src/server.ts:100): the answer is 303 with basket=1:1.2:3, so set acts like add; the amount is still held to the stock"
+    why: only a forged request does this, and the result is held to the stock
+    by: person
+    severity: P3
+  - finding: "setAmount does not check that the amount is a whole number (src/basket.ts:76): it writes basket=1:NaN, which readBasket reads as an empty basket; the only caller (src/server.ts) checks the value first, so this cannot happen now"
+    why: no caller can pass such a value today
+    by: person
+    severity: P3
