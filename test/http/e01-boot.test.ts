@@ -400,9 +400,15 @@ describe('E01 store settings', () => {
       );
       const missing = store.logs().find((entry) => entry.msg === 'store.settings_missing');
       assert.equal(missing?.level, 'error', round);
+      const fields = Object.values(missing ?? {}).filter((field): field is string => typeof field === 'string');
       assert.ok(
-        Object.values(missing ?? {}).some((field) => typeof field === 'string' && field.includes('npm run cli -- init')),
+        fields.some((field) => field.includes('npm run cli -- init')),
         `${round}: the log tells the operator to run npm run cli -- init`,
+      );
+      // `npm run cli` always runs as development, so production gets its own form.
+      assert.ok(
+        fields.some((field) => field.includes('node --env-file=<settings file> src/cli.ts init --currency')),
+        `${round}: the log also names the production form`,
       );
       assert.ok(!store.logs().some((entry) => entry.msg === 'server.listening'), round);
       assert.equal(await connectionRefused(port), true, `${round}: nothing listens on PORT`);

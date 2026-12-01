@@ -47,8 +47,11 @@ async function main(): Promise<number | undefined> {
 
   // Fails closed until `init` has recorded the store's settings (AD-7).
   if (readStoreSettings(db) === undefined) {
+    // `npm run cli` always runs as development; production names its settings file.
     log.error('store.settings_missing', {
       action: 'run npm run cli -- init --currency <code> --country <code> --locale <tag> --time-zone <zone>',
+      productionAction:
+        'run node --env-file=<settings file> src/cli.ts init --currency <code> --country <code> --locale <tag> --time-zone <zone>',
     });
     db.close();
     return 1;

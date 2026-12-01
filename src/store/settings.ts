@@ -32,17 +32,23 @@ export type StoreSettingsCheck =
 
 type FieldCheck = { ok: true; value: string } | { ok: false; reason: string };
 
+// The letters are checked before upper-casing, which maps some non-ASCII
+// letters to ASCII codes ('ß' → 'SS', 'ﬁ' → 'FI').
 function checkCurrency(raw: string): FieldCheck {
-  const code = raw.trim().toUpperCase();
-  if (!/^[A-Z]{3}$/.test(code) || !Intl.supportedValuesOf('currency').includes(code)) {
+  const trimmed = raw.trim();
+  const code = trimmed.toUpperCase();
+  if (!/^[A-Za-z]{3}$/.test(trimmed) || !Intl.supportedValuesOf('currency').includes(code)) {
     return { ok: false, reason: 'not a current ISO 4217 currency code' };
   }
   return { ok: true, value: code };
 }
 
 function checkCountry(raw: string): FieldCheck {
-  const code = raw.trim().toUpperCase();
-  if (!isCountryCode(code)) return { ok: false, reason: 'not an ISO 3166-1 alpha-2 country code' };
+  const trimmed = raw.trim();
+  const code = trimmed.toUpperCase();
+  if (!/^[A-Za-z]{2}$/.test(trimmed) || !isCountryCode(code)) {
+    return { ok: false, reason: 'not an ISO 3166-1 alpha-2 country code' };
+  }
   return { ok: true, value: code };
 }
 
