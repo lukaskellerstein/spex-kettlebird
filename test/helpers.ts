@@ -1,11 +1,13 @@
 import { spawn } from 'node:child_process';
-import { mkdtempSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { AddressInfo } from 'node:net';
 import type { DatabaseSync } from 'node:sqlite';
 import { FakePayment } from '../src/fake-payment.ts';
+import type { Mailer } from '../src/mail.ts';
+import { OutboxMailer } from '../src/outbox-mailer.ts';
 import { createApp } from '../src/server.ts';
 
 /** A path to a data file that does not exist yet, in a new temp folder. */
@@ -13,17 +15,26 @@ export function freshDataFile(): string {
   return join(mkdtempSync(join(tmpdir(), 'kettlebird-')), 'data', 'kettlebird.sqlite');
 }
 
-/** Serves the app on a free port of 127.0.0.1, with the offline fake payment provider. */
+/** A path to an outbox folder that does not exist yet, in a new temp folder. */
+export function freshOutbox(): string {
+  return join(mkdtempSync(join(tmpdir(), 'kettlebird-')), 'outbox');
+}
+
+/**
+ * Serves the app on a free port of 127.0.0.1, with the offline fake payment provider and
+ * a mailer that writes into a new temp outbox folder.
+ */
 export async function serve(
   db: DatabaseSync,
-  payment = new FakePayment(),
-): Promise<{ url: string; payment: FakePayment; close: () => Promise<void> }> {
-  const server = createApp(db, { payment });
+  { payment = new FakePayment(), outbox = freshOutbox(), mailer }: { payment?: FakePayment; outbox?: string; mailer?: Mailer } = {},
+): Promise<{ url: string; payment: FakePayment; outbox: string; close: () => Promise<void> }> {
+  const server = createApp(db, { payment, mailer: mailer ?? new OutboxMailer(outbox) });
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
   const { port } = server.address() as AddressInfo;
   return {
     url: `http://127.0.0.1:${port}`,
     payment,
+    outbox,
     close: () =>
       new Promise<void>((resolve) => {
         server.close(() => resolve());
@@ -92,10 +103,13 @@ export const goodAddress = {
  * Starts `npm start` (src/main.ts) on a free port, with a clean environment:
  * no real keys reach the app.
  */
-export async function startApp(dataFile: string): Promise<{ url: string; stop: () => void }> {
+export async function startApp(
+  dataFile: string,
+  outbox = freshOutbox(),
+): Promise<{ url: string; stop: () => void }> {
   const child = spawn(process.execPath, ['src/main.ts'], {
     cwd: fileURLToPath(new URL('..', import.meta.url)),
-    env: { PATH: process.env.PATH ?? '', KETTLEBIRD_DATA: dataFile, PORT: '0' },
+    env: { PATH: process.env.PATH ?? '', KETTLEBIRD_DATA: dataFile, KETTLEBIRD_OUTBOX: outbox, PORT: '0' },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   const url = await new Promise<string>((resolve, reject) => {
@@ -109,6 +123,24 @@ export async function startApp(dataFile: string): Promise<{ url: string; stop: (
     child.on('exit', (code) => reject(new Error(`app stopped with code ${code}`)));
   });
   return { url, stop: () => child.kill() };
+}
+
+/** The .eml files in an outbox folder. A folder that does not exist has none. */
+export function outboxMails(dir: string): { file: string; text: string }[] {
+  if (!existsSync(dir)) return [];
+  return readdirSync(dir)
+    .sort()
+    .map((file) => ({ file, text: readFileSync(join(dir, file), 'utf8') }));
+}
+
+/** One header of a mail, with RFC 2047 words decoded. */
+export function mailHeader(eml: string, name: string): string | undefined {
+  const head = eml.split('\r\n\r\n')[0] ?? '';
+  const line = head.split('\r\n').find((l) => l.toLowerCase().startsWith(`${name.toLowerCase()}:`));
+  return line
+    ?.slice(name.length + 1)
+    .trim()
+    .replace(/=\?UTF-8\?B\?([^?]*)\?=/gi, (_, b64: string) => Buffer.from(b64, 'base64').toString('utf8'));
 }
 
 /** Each line of the basket page: product name and amount. */

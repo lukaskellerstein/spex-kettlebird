@@ -81,6 +81,18 @@ export const t = {
   paymentPendingTitle: 'Čekáme na platbu',
   paymentPending: 'Platba ještě není dokončená. Obnovte prosím tuto stránku za chvíli.',
 
+  mail: {
+    subject: (number: string) => `Kettlebird: potvrzení objednávky ${number}`,
+    greeting: 'Dobrý den,',
+    intro: 'děkujeme za vaši objednávku. Platba proběhla v pořádku.',
+    items: 'Zboží:',
+    line: (name: string, quantity: number, price: number) =>
+      `${name}: ${quantity} × ${t.price(price)} = ${t.price(quantity * price)}`,
+    total: 'Celkem zaplaceno',
+    address: 'Doručovací adresa:',
+    closing: 'Zboží vám pošleme co nejdřív.',
+  },
+
   notFoundTitle: 'Stránka nenalezena',
   notFoundText: 'Tuto stránku jsme nenašli.',
   badRequestTitle: 'Chybný požadavek',

@@ -19,12 +19,14 @@ import { BadRequest, cookieOf, readForm, redirect, sendHtml } from './http.ts';
 import { createPendingOrder, endUnpaid, markPaid, readOrder, setPaymentId } from './orders.ts';
 import { paymentPendingPage, thanksPage } from './order-pages.ts';
 import type { PaymentProvider } from './payment.ts';
+import { confirmationMail } from './confirmation-mail.ts';
+import type { Mailer } from './mail.ts';
 import { storePhoto } from './products.ts';
 import { storePage } from './store-page.ts';
 import { t } from './texts.ts';
 
-/** What the app needs from outside: the payment provider. */
-export type AppDeps = { payment: PaymentProvider };
+/** What the app needs from outside: the payment provider and the mailer. */
+export type AppDeps = { payment: PaymentProvider; mailer: Mailer };
 
 function notFound(res: ServerResponse): void {
   sendHtml(res, 404, layout(t.notFoundTitle, `<h2>${esc(t.notFoundTitle)}</h2><p>${esc(t.notFoundText)}</p>`));
@@ -112,6 +114,20 @@ async function checkout(db: DatabaseSync, deps: AppDeps, req: IncomingMessage, r
 }
 
 /**
+ * One confirmation mail, only right after the order became paid (spec 002, A11 and A12).
+ * If the mail cannot be written, the order stays paid: the error goes to the log.
+ */
+async function sendConfirmation(db: DatabaseSync, mailer: Mailer, token: string): Promise<void> {
+  const order = readOrder(db, token);
+  if (!order?.number) return;
+  try {
+    await mailer.send(confirmationMail({ ...order, number: order.number }));
+  } catch (err) {
+    console.error(err);
+  }
+}
+
+/**
  * The provider sends the person back here. The store asks the provider for the result
  * (spec 002, D10). Paid: the order is paid once, and the person sees the thank-you page.
  * Cancelled or failed: back to the basket, which stays.
@@ -124,8 +140,9 @@ async function paymentReturn(db: DatabaseSync, deps: AppDeps, token: string, res
   }
   const status = order.paymentId ? await deps.payment.status(order.paymentId) : 'failed';
   if (status === 'paid') {
-    const { number } = markPaid(db, order.id);
+    const { number, justPaid } = markPaid(db, order.id);
     if (number) {
+      if (justPaid) await sendConfirmation(db, deps.mailer, token);
       sendHtml(res, 200, thanksPage(number));
       return;
     }

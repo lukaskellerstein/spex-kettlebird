@@ -12,6 +12,12 @@ export function dataFile(env: Env = process.env): string {
   return value ? resolve(value) : join(repoRoot, 'data', 'kettlebird.sqlite');
 }
 
+/** The outbox folder, where each mail is written as one .eml file (spec 002, D2). */
+export function outboxDir(env: Env = process.env): string {
+  const value = env.KETTLEBIRD_OUTBOX?.trim();
+  return value ? resolve(value) : join(repoRoot, 'data', 'outbox');
+}
+
 /** The HTTP port. Set PORT to use another one. 0 picks a free port. */
 export function port(env: Env = process.env): number {
   const value = env.PORT?.trim();

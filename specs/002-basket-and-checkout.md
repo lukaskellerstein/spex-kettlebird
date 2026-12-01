@@ -105,6 +105,12 @@ ships only inside Czechia.
   order can become paid. The whole basket empties, also a line added after the payment
   started. A cancelled or failed payment sends the person back to the basket with a
   message.
+- D12 2026-12-01 Mail: `KETTLEBIRD_OUTBOX` is the path of the outbox folder, by default
+  `data/outbox/`. Each file is named by its time and a random part. The mail is plain
+  text in UTF-8. The sender is `Kettlebird <obchod@kettlebird.invalid>` until the owners
+  set their own address in the back office (004). The `.invalid` domain can reach nobody.
+  If the mail file cannot be written, the order stays paid, the person still sees the
+  thank-you page, and the error goes to the log.
 
 ## Changes
 - 2026-12-01 written from IDEA.md and the answers of 2026-12-01 · "Build the whole Kettlebird store described in IDEA.md." · kb-n11
