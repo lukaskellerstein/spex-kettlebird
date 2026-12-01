@@ -191,7 +191,18 @@ export function getImage(db: Db, id: number): { contentType: string; data: Uint8
 
 // ---- Changing products (back office, seed data, tests) ----
 
-export type VariantInput = { sizeGrams: number | null; priceCents: number; stock: number };
+export type VariantInput = {
+  sizeGrams: number | null;
+  priceCents: number;
+  stock: number;
+  /**
+   * The stock that the edit form showed for this size, if any. Orders take and
+   * give back stock while the form is open. So a save adds only the owner's
+   * change (stock - stockShown) to the stock now, and keeps what the orders did.
+   * Without it, the save writes `stock` as it is.
+   */
+  stockShown?: number | null;
+};
 
 export type ProductInput = {
   name: string;
@@ -246,14 +257,22 @@ export function createProduct(db: Db, input: ProductInput, now: string, image?: 
   });
 }
 
-export function updateProduct(db: Db, id: number, input: ProductInput, now: string, image?: ImageInput | null): void {
+/** stockMoved: orders changed the stock while the form was open, so a saved stock is not the typed number. */
+export function updateProduct(
+  db: Db,
+  id: number,
+  input: ProductInput,
+  now: string,
+  image?: ImageInput | null,
+): { stockMoved: boolean } {
   checkInput(input);
-  transaction(db, () => {
+  return transaction(db, () => {
     db.prepare(
       `UPDATE products SET name = ?, kind = ?, description = ?, hidden = ?, updated_at = ? WHERE id = ?`,
     ).run(input.name, input.kind, input.description, input.hidden ? 1 : 0, now, id);
-    saveVariants(db, id, input.variants);
+    const saved = saveVariants(db, id, input.variants);
     if (image) setProductImage(db, id, image, now);
+    return saved;
   });
 }
 
@@ -262,15 +281,20 @@ export function setHidden(db: Db, id: number, hidden: boolean, now: string): voi
 }
 
 /** Make the product's variants match the input: update, add, and remove. */
-function saveVariants(db: Db, productId: number, variants: VariantInput[]): void {
+function saveVariants(db: Db, productId: number, variants: VariantInput[]): { stockMoved: boolean } {
   const existing = db
-    .prepare("SELECT id, size_grams FROM variants WHERE product_id = ?")
-    .all(productId) as { id: number; size_grams: number | null }[];
+    .prepare("SELECT id, size_grams, stock FROM variants WHERE product_id = ?")
+    .all(productId) as { id: number; size_grams: number | null; stock: number }[];
   const keep = new Set<number>();
+  let stockMoved = false;
   for (const v of variants) {
     const match = existing.find((e) => e.size_grams === v.sizeGrams);
     if (match) {
-      db.prepare("UPDATE variants SET price_cents = ?, stock = ? WHERE id = ?").run(v.priceCents, v.stock, match.id);
+      // Example: the form showed 5, and the owner typed 15 because 10 packs arrived.
+      // Meanwhile an order took 2, so the stock is 3 now. Save 3 + 10 = 13, not 15.
+      const stock = v.stockShown == null ? v.stock : Math.max(0, match.stock + v.stock - v.stockShown);
+      if (stock !== v.stock) stockMoved = true;
+      db.prepare("UPDATE variants SET price_cents = ?, stock = ? WHERE id = ?").run(v.priceCents, stock, match.id);
       keep.add(match.id);
     } else {
       db.prepare("INSERT INTO variants (product_id, size_grams, price_cents, stock) VALUES (?, ?, ?, ?)").run(
@@ -285,6 +309,7 @@ function saveVariants(db: Db, productId: number, variants: VariantInput[]): void
   for (const e of existing) {
     if (!keep.has(e.id)) db.prepare("DELETE FROM variants WHERE id = ?").run(e.id);
   }
+  return { stockMoved };
 }
 
 function setProductImage(db: Db, productId: number, image: ImageInput, now: string): void {

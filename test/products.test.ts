@@ -1,9 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { addProduct, loggedIn, makeTestApp, stockOf } from "./helpers.ts";
+import { addProduct, hiddenField, loggedIn, makeTestApp, stockOf, type Client } from "./helpers.ts";
 import { getProduct, listAllProducts } from "../src/catalog.ts";
 import { detectImageType } from "../src/admin/productPages.ts";
 import { getOrderByPaymentRef } from "../src/orders.ts";
+import { expireOrders } from "../src/jobs.ts";
 
 const PNG = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==",
@@ -185,4 +186,115 @@ test("shipping settings change the basket at once", async () => {
   const page = await shopper.page("/basket");
   assert.match(page, /€6\.50/);
   assert.match(page, /€96\.50/, "90 + 6.50: no free shipping any more");
+});
+
+/** A shopper orders and goes to the payment page. The order holds the stock until it expires. */
+async function placeOrder(shopper: Client, variant: number, quantity: number): Promise<void> {
+  await shopper.post("/basket/add", { variant, quantity });
+  const res = await shopper.post("/checkout", { name: "Ada", email: "ada@example.com", addressLine1: "1 Lane", postalCode: "1", city: "X" });
+  assert.equal(res.status, 303);
+}
+
+test("saving a product keeps the stock that orders took or gave back while the form was open", async () => {
+  const t = makeTestApp();
+  const cup = addProduct(t.db, { name: "Cup", priceCents: 1000, stock: 5 });
+  const [variant] = cup.variantIds as [number];
+  const { c, csrf } = await loggedIn(t);
+  const unchanged = (shown: string) =>
+    productForm(csrf, { name: "Cup", kind: "teaware", price_none: "10.00", stock_none: shown, stock_shown_none: shown });
+
+  // The owner opens the form (5). An order holds 2. The owner saves without a change.
+  let page = await c.page(`/admin/products/${cup.id}`);
+  assert.equal(hiddenField(page, "stock_shown_none"), "5");
+  await placeOrder(t.client(), variant, 2);
+  assert.equal(stockOf(t.db, variant), 3);
+  let res = await c.post(`/admin/products/${cup.id}`, unchanged("5"));
+  assert.equal(stockOf(t.db, variant), 3, "the 2 that the order holds are not sold again");
+  assert.equal(res.headers.get("location"), `/admin/products/${cup.id}?msg=stock-moved`);
+  page = await c.page(res.headers.get("location")!);
+  assert.match(page, /Orders changed the stock while this page was open/);
+  assert.equal(hiddenField(page, "stock_none"), "3");
+
+  // The owner opens the form (3). The order expires and gives 2 back. The owner saves without a change.
+  page = await c.page(`/admin/products/${cup.id}`);
+  t.advanceMinutes(60);
+  await expireOrders(t.deps);
+  assert.equal(stockOf(t.db, variant), 5);
+  await c.post(`/admin/products/${cup.id}`, unchanged(hiddenField(page, "stock_shown_none")));
+  assert.equal(stockOf(t.db, variant), 5, "the 2 that came back do not vanish");
+
+  // Nothing changed while the form was open: a plain save.
+  res = await c.post(
+    `/admin/products/${cup.id}`,
+    productForm(csrf, { name: "Cup", kind: "teaware", price_none: "10.00", stock_none: "8", stock_shown_none: "5" }),
+  );
+  assert.equal(stockOf(t.db, variant), 8);
+  assert.equal(res.headers.get("location"), `/admin/products/${cup.id}?msg=saved`);
+});
+
+test("a restock adds to the stock that orders left; a size set to 0 stays at 0", async () => {
+  const t = makeTestApp();
+  const tea = addProduct(t.db, {
+    name: "Assam",
+    kind: "black",
+    variants: [
+      { sizeGrams: 50, priceCents: 400, stock: 5 },
+      { sizeGrams: 100, priceCents: 700, stock: 4 },
+    ],
+  });
+  const [small, big] = tea.variantIds as [number, number];
+  const { c, csrf } = await loggedIn(t);
+  const page = await c.page(`/admin/products/${tea.id}`);
+  const shown = { stock_shown_50: hiddenField(page, "stock_shown_50"), stock_shown_100: hiddenField(page, "stock_shown_100") };
+  assert.deepEqual(shown, { stock_shown_50: "5", stock_shown_100: "4" });
+
+  await placeOrder(t.client(), small, 2);
+  assert.equal(stockOf(t.db, small), 3);
+  // 10 packs of 50 g arrived. The owner saw 5, so the owner types 15.
+  await c.post(
+    `/admin/products/${tea.id}`,
+    productForm(csrf, { name: "Assam", kind: "black", price_50: "4.00", stock_50: "15", price_100: "7.00", stock_100: "4", ...shown }),
+  );
+  assert.equal(stockOf(t.db, small), 13, "3 left after the order, plus 10");
+  assert.equal(stockOf(t.db, big), 4);
+
+  // The owner opens the form (13) and sets 50 g to 0. Meanwhile another order takes 2 (11).
+  const again = await c.page(`/admin/products/${tea.id}`);
+  await placeOrder(t.client(), small, 2);
+  await c.post(
+    `/admin/products/${tea.id}`,
+    productForm(csrf, {
+      name: "Assam",
+      kind: "black",
+      price_50: "4.00",
+      stock_50: "0",
+      price_100: "7.00",
+      stock_100: "4",
+      stock_shown_50: hiddenField(again, "stock_shown_50"),
+      stock_shown_100: hiddenField(again, "stock_shown_100"),
+    }),
+  );
+  assert.equal(stockOf(t.db, small), 0, "never below 0");
+});
+
+test("a form with errors keeps the stock it first showed", async () => {
+  const t = makeTestApp();
+  const cup = addProduct(t.db, { name: "Cup", priceCents: 1000, stock: 5 });
+  const [variant] = cup.variantIds as [number];
+  const { c, csrf } = await loggedIn(t);
+  const bad = await c.post(
+    `/admin/products/${cup.id}`,
+    productForm(csrf, { name: "Cup", kind: "teaware", price_none: "abc", stock_none: "9", stock_shown_none: "5" }),
+  );
+  assert.equal(bad.status, 422);
+  const page = await bad.text();
+  assert.equal(hiddenField(page, "stock_none"), "9");
+  assert.equal(hiddenField(page, "stock_shown_none"), "5", "still the stock from the first open, not the stock now");
+
+  await placeOrder(t.client(), variant, 2);
+  await c.post(
+    `/admin/products/${cup.id}`,
+    productForm(csrf, { name: "Cup", kind: "teaware", price_none: "10", stock_none: "9", stock_shown_none: hiddenField(page, "stock_shown_none") }),
+  );
+  assert.equal(stockOf(t.db, variant), 7, "3 left after the order, plus the owner's 4");
 });

@@ -36,6 +36,12 @@ type FormValues = {
   /** key: grams as text, or "none" for teapots and cups */
   prices: Record<string, string>;
   stocks: Record<string, string>;
+  /**
+   * The stock when the form was first opened, in hidden fields. It stays the same
+   * when the form comes back with errors. The save uses it to apply only the
+   * owner's change, so orders placed while the form is open are not lost.
+   */
+  stocksShown: Record<string, string>;
 };
 
 const SIZE_KEYS = SIZES.map(String);
@@ -48,10 +54,10 @@ function valuesFrom(p: Product): FormValues {
     prices[key] = centsToInput(v.priceCents);
     stocks[key] = String(v.stock);
   }
-  return { name: p.name, kind: p.kind, description: p.description, hidden: p.hidden, prices, stocks };
+  return { name: p.name, kind: p.kind, description: p.description, hidden: p.hidden, prices, stocks, stocksShown: { ...stocks } };
 }
 
-const EMPTY: FormValues = { name: "", kind: "green", description: "", hidden: false, prices: {}, stocks: {} };
+const EMPTY: FormValues = { name: "", kind: "green", description: "", hidden: false, prices: {}, stocks: {}, stocksShown: {} };
 
 /** Check the image by its first bytes. The file name and the browser's type can lie. */
 export function detectImageType(bytes: Uint8Array): string | null {
@@ -80,10 +86,12 @@ async function parseForm(form: FormData): Promise<Parsed> {
     hidden: form.get("hidden") === "1",
     prices: {},
     stocks: {},
+    stocksShown: {},
   };
   for (const key of [...SIZE_KEYS, "none"]) {
     values.prices[key] = formString(form, `price_${key}`);
     values.stocks[key] = formString(form, `stock_${key}`);
+    values.stocksShown[key] = formString(form, `stock_shown_${key}`);
   }
   if (!values.name) errors.push("Give the product a name.");
   if (values.name.length > 100) errors.push("Keep the name under 100 characters.");
@@ -108,7 +116,9 @@ async function parseForm(form: FormData): Promise<Parsed> {
       errors.push(`${label}The stock must be a whole number, 0 or more.`);
       continue;
     }
-    variants.push({ sizeGrams: key === "none" ? null : Number(key), priceCents: price, stock });
+    const shownText = values.stocksShown[key] ?? "";
+    const stockShown = /^\d{1,6}$/.test(shownText) ? Number(shownText) : null;
+    variants.push({ sizeGrams: key === "none" ? null : Number(key), priceCents: price, stock, stockShown });
   }
   if (errors.length === errorsBefore) {
     // Prices and stock were fine one by one. Now check them together.
@@ -143,7 +153,7 @@ function variantFields(v: FormValues): SafeHtml {
       (key) => html`<tr>
       <td>${sizeLabel(Number(key))}</td>
       <td><input type="text" inputmode="decimal" name="price_${key}" value="${v.prices[key] ?? ""}" aria-label="Price for ${key} g" placeholder="8.50"></td>
-      <td><input type="number" min="0" max="${MAX_STOCK}" name="stock_${key}" value="${v.stocks[key] ?? ""}" aria-label="Stock for ${key} g" placeholder="0"></td>
+      <td><input type="number" min="0" max="${MAX_STOCK}" name="stock_${key}" value="${v.stocks[key] ?? ""}" aria-label="Stock for ${key} g" placeholder="0">${shownField(v, key)}</td>
     </tr>`,
     )}</tbody>
   </table>
@@ -154,10 +164,15 @@ function variantFields(v: FormValues): SafeHtml {
     <thead><tr><th>Price</th><th>In stock (pieces)</th></tr></thead>
     <tbody><tr>
       <td><input type="text" inputmode="decimal" name="price_none" value="${v.prices.none ?? ""}" aria-label="Price" placeholder="24.00"></td>
-      <td><input type="number" min="0" max="${MAX_STOCK}" name="stock_none" value="${v.stocks.none ?? ""}" aria-label="Stock" placeholder="0"></td>
+      <td><input type="number" min="0" max="${MAX_STOCK}" name="stock_none" value="${v.stocks.none ?? ""}" aria-label="Stock" placeholder="0">${shownField(v, "none")}</td>
     </tr></tbody>
   </table>
 </fieldset>`;
+}
+
+function shownField(v: FormValues, key: string): SafeHtml | string {
+  const shown = v.stocksShown[key] ?? "";
+  return shown === "" ? "" : html`<input type="hidden" name="stock_shown_${key}" value="${shown}">`;
 }
 
 function productForm(ctx: AdminCtx, opts: { product: Product | null; values: FormValues; errors: string[]; notice?: string | null }, status = 200): Response {
@@ -263,7 +278,13 @@ export function registerProductRoutes(router: AppRouter): void {
     "/admin/products/:id",
     guarded((ctx, p) => {
       const product = loadProduct(p.id, ctx);
-      const notice = ctx.url.searchParams.get("msg") === "saved" ? "Saved." : null;
+      const msg = ctx.url.searchParams.get("msg");
+      const notice =
+        msg === "saved"
+          ? "Saved."
+          : msg === "stock-moved"
+            ? "Saved. Orders changed the stock while this page was open, so the store added your change to the new stock. The numbers below are the stock now."
+            : null;
       return productForm(ctx, { product, values: valuesFrom(product), errors: [], notice });
     }),
   );
@@ -274,9 +295,9 @@ export function registerProductRoutes(router: AppRouter): void {
       const product = loadProduct(p.id, ctx);
       const parsed = await parseForm(form!);
       if (!parsed.input) return productForm(ctx, { product, values: parsed.values, errors: parsed.errors }, 422);
-      updateProduct(ctx.deps.db, product.id, parsed.input, ctx.deps.clock().toISOString(), parsed.image);
+      const { stockMoved } = updateProduct(ctx.deps.db, product.id, parsed.input, ctx.deps.clock().toISOString(), parsed.image);
       ctx.deps.log.info(`Product ${product.id} "${parsed.input.name}" changed by ${ctx.admin.email}`);
-      return redirect(`/admin/products/${product.id}?msg=saved`);
+      return redirect(`/admin/products/${product.id}?msg=${stockMoved ? "stock-moved" : "saved"}`);
     }),
   );
 

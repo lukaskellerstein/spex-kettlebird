@@ -117,6 +117,11 @@ which one.
   stock. Leave a price empty if you do not sell that size. Teapots and cups
   have one price. **Hide** a product that you stopped selling. Old orders
   keep their names and prices.
+  - Stock is what you can still sell. Orders take from it, and an unpaid
+    order gives it back. If that happens while the edit page is open, the
+    store keeps it and adds only your change. Example: the page shows 5,
+    10 packs arrive, you type 15. Meanwhile an order took 2. The store saves
+    13, and tells you that the stock moved.
 - **Shipping**: one price for one parcel, and the order total from which
   shipping is free.
 - **Legal**: the VAT choice and the four legal pages. See below.
