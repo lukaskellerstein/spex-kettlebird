@@ -6,7 +6,9 @@ export type Html = ReturnType<typeof html>;
 
 export const TAGLINE = 'Sypané čaje, konvice a šálky';
 
-export function layout(page: { title: string; header: Html; main: Html }): Html {
+// Every page shows the basket link in its header. It is not inside the
+// <nav> of the group links.
+export function layout(page: { title: string; header: Html; main: Html; basketPieces: number }): Html {
   return html`<!doctype html>
 <html lang="cs">
   <head>
@@ -16,7 +18,9 @@ export function layout(page: { title: string; header: Html; main: Html }): Html 
     <link rel="stylesheet" href="/styles.css">
   </head>
   <body>
-    <header class="site-header">${page.header}</header>
+    <header class="site-header">
+      <a class="basket-link" href="/kosik">Košík (${page.basketPieces})</a>${page.header}
+    </header>
     <main>${page.main}</main>
   </body>
 </html>`;

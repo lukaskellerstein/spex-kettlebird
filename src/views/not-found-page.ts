@@ -2,8 +2,9 @@ import { html } from 'hono/html';
 import { layout, TAGLINE } from './layout.ts';
 import type { Html } from './layout.ts';
 
-export function notFoundPage(): Html {
+export function notFoundPage(basketPieces: number): Html {
   return layout({
+    basketPieces,
     title: 'Stránka nenalezena — Kettlebird',
     header: html`
       <p class="brand"><a href="/">Kettlebird</a></p>

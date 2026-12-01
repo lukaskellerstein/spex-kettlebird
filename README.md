@@ -1,7 +1,8 @@
 # Kettlebird — our online store
 
 This is the Kettlebird store. Today it shows our teas, teapots and cups on one
-page, in Czech, with prices and stock. It runs on this Mac.
+page, in Czech, with prices and stock. Customers can put items in a basket and
+see the total. It runs on this Mac.
 
 All commands below go into the **Terminal** app, in the folder of this
 project.
@@ -119,6 +120,17 @@ Everything that belongs to you is in the folder `data/`:
 
 Never delete `data/`. An update of the store's code never touches it.
 
+## 10. The basket
+
+- Customers can put teas, teapots and cups in a basket, change the amounts,
+  and see the total. The total does not include shipping.
+- A customer can never put more pieces of an item in the basket than you
+  have in stock. Items out of stock cannot go in.
+- The basket lives only in the customer's browser, for 2 hours after their
+  last page. The store keeps no baskets, so there is nothing to back up.
+- The basket never takes stock away. There is no checkout yet, so customers
+  still send their order by email or phone.
+
 ## For developers
 
 - `npm test` runs the type check, the unit tests and the browser tests
@@ -129,3 +141,4 @@ Never delete `data/`. An update of the store's code never touches it.
 - `KETTLEBIRD_DATA_DIR=/some/folder npm start` runs the store on another
   data folder. The tests use this, so they never touch `data/`.
 - Design: [docs/superpowers/specs/2026-12-01-store-catalog-design.md](docs/superpowers/specs/2026-12-01-store-catalog-design.md)
+- Basket design: [docs/superpowers/specs/2026-12-01-basket-design.md](docs/superpowers/specs/2026-12-01-basket-design.md)
