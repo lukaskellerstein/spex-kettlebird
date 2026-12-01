@@ -1,19 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { addProduct, hiddenField, makeTestApp, type Client } from "./helpers.ts";
+import { addProduct, ADMIN_PASSWORD, loggedIn, makeTestApp } from "./helpers.ts";
 import { createUser, hashPassword, setPassword, verifyPassword } from "../src/auth.ts";
 import { getOrder } from "../src/orders.ts";
 
-const PASSWORD = "correct horse battery";
-
-export async function loggedIn(t: ReturnType<typeof makeTestApp>): Promise<{ c: Client; csrf: string }> {
-  createUser(t.db, { email: "Mia@Kettlebird.test", name: "Mia", password: PASSWORD }, new Date());
-  const c = t.client();
-  const res = await c.post("/admin/login", { email: "mia@kettlebird.test", password: PASSWORD });
-  assert.equal(res.status, 303);
-  const page = await c.page("/admin");
-  return { c, csrf: hiddenField(page, "_csrf") };
-}
+const PASSWORD = ADMIN_PASSWORD;
 
 test("passwords are hashed with scrypt and checked", () => {
   const h = hashPassword("tea-for-two-please");

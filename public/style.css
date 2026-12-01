@@ -124,3 +124,5 @@ dl.facts { display: grid; grid-template-columns: max-content 1fr; gap: 0.25rem 1
 dl.facts dt { color: var(--muted); }
 dl.facts dd { margin: 0; }
 pre.address { font: inherit; margin: 0; white-space: pre-wrap; }
+.photo-preview { width: 160px; height: auto; border-radius: 6px; margin-bottom: 0.5rem; }
+[hidden] { display: none !important; }

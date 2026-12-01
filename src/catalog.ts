@@ -1,16 +1,24 @@
 import { transaction, type Db } from "./db.ts";
 
 export type KindId = "green" | "black" | "oolong" | "herbal" | "teaware";
-export type Kind = { id: KindId; name: string };
+/** sized: sold in the SIZES below, each with its own price and stock. Otherwise one price and one stock. */
+export type Kind = { id: KindId; name: string; sized: boolean };
 
 /** The order here is the order on the store page. */
 export const KINDS: readonly Kind[] = [
-  { id: "green", name: "Green tea" },
-  { id: "black", name: "Black tea" },
-  { id: "oolong", name: "Oolong" },
-  { id: "herbal", name: "Herbal" },
-  { id: "teaware", name: "Teapots & cups" },
+  { id: "green", name: "Green tea", sized: true },
+  { id: "black", name: "Black tea", sized: true },
+  { id: "oolong", name: "Oolong", sized: true },
+  { id: "herbal", name: "Herbal", sized: true },
+  { id: "teaware", name: "Teapots & cups", sized: false },
 ];
+
+/** Tea sizes in grams. */
+export const SIZES: readonly number[] = [50, 100, 250];
+
+export function isSizedKind(id: KindId): boolean {
+  return KINDS.find((k) => k.id === id)?.sized ?? false;
+}
 
 export function isKind(value: string): value is KindId {
   return KINDS.some((k) => k.id === value);
@@ -195,7 +203,33 @@ export type ProductInput = {
 
 export type ImageInput = { contentType: string; data: Uint8Array };
 
+/** Teas need sizes from SIZES; teapots and cups need exactly one variant without a size. */
+export function variantProblem(kind: KindId, variants: VariantInput[]): string | null {
+  if (isSizedKind(kind)) {
+    if (variants.length === 0) return "Give a price for at least one size.";
+    const seen = new Set<number>();
+    for (const v of variants) {
+      if (v.sizeGrams === null || !SIZES.includes(v.sizeGrams)) return `Teas come in ${SIZES.map((g) => `${g} g`).join(", ")}.`;
+      if (seen.has(v.sizeGrams)) return "Each size can be there only once.";
+      seen.add(v.sizeGrams);
+    }
+  } else if (variants.length !== 1 || variants[0]!.sizeGrams !== null) {
+    return "Teapots and cups have one price and one stock, without sizes.";
+  }
+  for (const v of variants) {
+    if (!Number.isInteger(v.priceCents) || v.priceCents <= 0) return "Every price must be more than zero.";
+    if (!Number.isInteger(v.stock) || v.stock < 0) return "Stock must be a whole number, 0 or more.";
+  }
+  return null;
+}
+
+function checkInput(input: ProductInput): void {
+  const problem = variantProblem(input.kind, input.variants);
+  if (problem) throw new Error(problem);
+}
+
 export function createProduct(db: Db, input: ProductInput, now: string, image?: ImageInput | null): number {
+  checkInput(input);
   return transaction(db, () => {
     const slug = uniqueSlug(db, slugify(input.name), null);
     const id = Number(
@@ -213,6 +247,7 @@ export function createProduct(db: Db, input: ProductInput, now: string, image?: 
 }
 
 export function updateProduct(db: Db, id: number, input: ProductInput, now: string, image?: ImageInput | null): void {
+  checkInput(input);
   transaction(db, () => {
     db.prepare(
       `UPDATE products SET name = ?, kind = ?, description = ?, hidden = ?, updated_at = ? WHERE id = ?`,

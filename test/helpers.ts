@@ -1,11 +1,12 @@
 import { loadConfig } from "../src/config.ts";
 import { openDb, type Db } from "../src/db.ts";
-import { createProduct, getProduct, type KindId, type VariantInput } from "../src/catalog.ts";
+import { createProduct, getProduct, isSizedKind, type KindId, type VariantInput } from "../src/catalog.ts";
 import { createApp } from "../src/app.ts";
 import { silentLogger } from "../src/log.ts";
 import { memorySender } from "../src/email/transport.ts";
 import { FakeProvider } from "../src/payments/fake.ts";
 import type { Deps } from "../src/context.ts";
+import { createUser } from "../src/auth.ts";
 import type { PaymentProvider } from "../src/payments/types.ts";
 
 export const BASE = "http://shop.test";
@@ -60,7 +61,10 @@ export function addProduct(
       kind: p.kind ?? "teaware",
       description: p.description ?? `About ${p.name}.`,
       hidden: p.hidden ?? false,
-      variants: p.variants ?? [{ sizeGrams: null, priceCents: p.priceCents ?? 1000, stock: p.stock ?? 10 }],
+      // Teas get one 100 g size unless the test says otherwise.
+      variants: p.variants ?? [
+        { sizeGrams: isSizedKind(p.kind ?? "teaware") ? 100 : null, priceCents: p.priceCents ?? 1000, stock: p.stock ?? 10 },
+      ],
     },
     "2026-12-01T09:00:00.000Z",
   );
@@ -129,4 +133,16 @@ export function hiddenField(htmlText: string, name: string): string {
   const m = new RegExp(`name="${name}" value="([^"]*)"`).exec(htmlText);
   if (!m) throw new Error(`No field ${name} in page`);
   return m[1]!;
+}
+
+export const ADMIN_PASSWORD = "correct horse battery";
+
+/** A user who is logged in to the back office, and the CSRF token for forms. */
+export async function loggedIn(t: ReturnType<typeof makeTestApp>): Promise<{ c: Client; csrf: string }> {
+  createUser(t.db, { email: "Mia@Kettlebird.test", name: "Mia", password: ADMIN_PASSWORD }, new Date());
+  const c = t.client();
+  const res = await c.post("/admin/login", { email: "mia@kettlebird.test", password: ADMIN_PASSWORD });
+  if (res.status !== 303) throw new Error(`login failed: ${res.status}`);
+  const page = await c.page("/admin");
+  return { c, csrf: hiddenField(page, "_csrf") };
 }
