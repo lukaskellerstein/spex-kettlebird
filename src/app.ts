@@ -4,17 +4,29 @@ import {
   addToBasket,
   BASKET_COOKIE,
   basketCookie,
+  canCheckOut,
   parseBasket,
   priceBasket,
   removeFromBasket,
   setQuantity,
   type Basket,
+  type PricedBasket,
 } from './basket.ts';
 import { getProduct, groupByKind, listProducts } from './catalog.ts';
 import { paths } from './config.ts';
 import { HttpError, isCrossSite, readCookie, readForm, wholeNumber } from './http.ts';
 import { formatPrice } from './money.ts';
-import { basketPage, catalogPage, messagePage, notFoundPage } from './page.ts';
+import { findOrder, hasErrors, orderTotals, placeOrder, readCustomer } from './orders.ts';
+import {
+  basketPage,
+  catalogPage,
+  checkoutPage,
+  EMPTY_CHECKOUT_FORM,
+  messagePage,
+  notFoundPage,
+  orderPage,
+  type CheckoutForm,
+} from './page.ts';
 import { serveStatic } from './static.ts';
 
 const SECURITY_HEADERS = {
@@ -26,6 +38,12 @@ const SECURITY_HEADERS = {
 
 /** The forms that change the basket. Each one answers with a redirect. */
 const BASKET_FORMS = new Set(['/basket/add', '/basket/set', '/basket/remove']);
+
+/** Name, email and address in UTF-8 can take more than the 2 KB of a basket form. */
+const CHECKOUT_FORM_LIMIT = 8 * 1024;
+
+/** /order/ and the 22 characters of an order token. */
+const ORDER_PAGE = /^\/order\/([A-Za-z0-9_-]{22})$/;
 
 type Options = { publicDir?: string; log?: (message: string) => void };
 
@@ -47,8 +65,17 @@ export function createApp(db: DatabaseSync, options: Options = {}) {
     res.end('Method not allowed\n');
   }
 
+  function redirect(res: ServerResponse, location: string, cookie?: string): void {
+    res.writeHead(303, { Location: location, 'Cache-Control': 'no-store', ...(cookie ? { 'Set-Cookie': cookie } : {}) });
+    res.end();
+  }
+
   function basketOf(req: IncomingMessage): Basket {
     return parseBasket(readCookie(req, BASKET_COOKIE));
+  }
+
+  function pricedBasketOf(req: IncomingMessage): PricedBasket {
+    return priceBasket(basketOf(req), listProducts(db));
   }
 
   /** Runs one basket form, stores the new basket in the cookie, and redirects. */
@@ -72,8 +99,39 @@ export function createApp(db: DatabaseSync, options: Options = {}) {
       }
     }
 
-    res.writeHead(303, { Location: next, 'Set-Cookie': basketCookie(basket), 'Cache-Control': 'no-store' });
-    res.end();
+    redirect(res, next, basketCookie(basket));
+  }
+
+  function sendCheckout(req: IncomingMessage, res: ServerResponse, status: number, basket: PricedBasket, form: CheckoutForm): void {
+    sendHtml(req, res, status, checkoutPage(basket, orderTotals(basket), form, formatPrice));
+  }
+
+  /**
+   * Places the order from the checkout form. A basket that is empty or short
+   * of stock goes back to the basket page, which says what to fix. A form
+   * with mistakes, or a total that changed, comes back with what the visitor
+   * typed. A placed order empties the basket and goes to its own page.
+   */
+  async function checkout(req: IncomingMessage, res: ServerResponse): Promise<void> {
+    if (isCrossSite(req)) throw new HttpError(403, 'This form must come from the store itself.');
+    const form = await readForm(req, CHECKOUT_FORM_LIMIT);
+    const basket = basketOf(req);
+    const priced = priceBasket(basket, listProducts(db));
+    if (!canCheckOut(priced)) return redirect(res, '/basket');
+
+    const seenTotal = wholeNumber(form.get('total'), 0);
+    const { values, errors } = readCustomer(form);
+    const changed = seenTotal !== orderTotals(priced).total;
+    if (changed || hasErrors(errors)) {
+      return sendCheckout(req, res, changed ? 409 : 422, priced, { values, errors, changed });
+    }
+
+    const result = placeOrder(db, basket, values, seenTotal);
+    if (result.ok) return redirect(res, `/order/${result.order.token}`, basketCookie([]));
+    if (result.reason === 'total') {
+      return sendCheckout(req, res, 409, pricedBasketOf(req), { values, errors, changed: true });
+    }
+    redirect(res, '/basket');
   }
 
   async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> {
@@ -87,8 +145,13 @@ export function createApp(db: DatabaseSync, options: Options = {}) {
       return;
     }
 
+    if (pathname === '/checkout' && req.method === 'POST') {
+      await checkout(req, res);
+      return;
+    }
+
     if (req.method !== 'GET' && req.method !== 'HEAD') {
-      methodNotAllowed(res, 'GET, HEAD');
+      methodNotAllowed(res, pathname === '/checkout' ? 'GET, HEAD, POST' : 'GET, HEAD');
       return;
     }
 
@@ -99,7 +162,20 @@ export function createApp(db: DatabaseSync, options: Options = {}) {
       return;
     }
     if (pathname === '/basket') {
-      sendHtml(req, res, 200, basketPage(priceBasket(basketOf(req), listProducts(db)), formatPrice));
+      sendHtml(req, res, 200, basketPage(pricedBasketOf(req), formatPrice));
+      return;
+    }
+    if (pathname === '/checkout') {
+      const basket = pricedBasketOf(req);
+      if (canCheckOut(basket)) sendCheckout(req, res, 200, basket, EMPTY_CHECKOUT_FORM);
+      else redirect(res, '/basket');
+      return;
+    }
+    const orderToken = ORDER_PAGE.exec(pathname)?.[1];
+    if (orderToken) {
+      const order = findOrder(db, orderToken);
+      if (order) sendHtml(req, res, 200, orderPage(order, formatPrice));
+      else sendHtml(req, res, 404, notFoundPage());
       return;
     }
     if (await serveStatic(publicDir, pathname, req, res)) return;

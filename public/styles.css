@@ -413,3 +413,170 @@ button.quiet:focus-visible {
     align-self: center;
   }
 }
+
+/* A link that looks like a button, and a short message at the top of a page */
+
+.button {
+  display: inline-block;
+  padding: 0.55rem 1.4rem;
+  border: 1px solid var(--accent);
+  border-radius: 999px;
+  background: var(--accent);
+  color: #fff;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.button:hover,
+.button:focus-visible {
+  border-color: var(--ink);
+  background: var(--ink);
+}
+
+.notice {
+  margin: 0 0 1rem;
+  padding: 0.75rem 1rem;
+  border: 1px solid #d9b26f;
+  border-left-width: 0.35rem;
+  border-radius: 0.5rem;
+  background: #fff7e6;
+  color: var(--ink);
+}
+
+.next {
+  margin: 1.25rem 0 0;
+  text-align: right;
+}
+
+/* The checkout and order pages */
+
+.checkout,
+.order {
+  max-width: 48rem;
+}
+
+.checkout h1,
+.order h1 {
+  margin: 1rem 0;
+  font-family: Georgia, "Times New Roman", serif;
+  font-weight: normal;
+  font-size: 2rem;
+}
+
+.checkout h2,
+.order h2 {
+  margin: 1.5rem 0 0.75rem;
+  font-size: 1.2rem;
+}
+
+.summary {
+  margin: 0;
+  padding: 0;
+  border-top: 1px solid var(--line);
+  list-style: none;
+}
+
+.summary li,
+.sums div {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.5rem 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.summary .sum,
+.sums dd {
+  margin: 0;
+  white-space: nowrap;
+}
+
+.sums {
+  margin: 0;
+}
+
+.sums dt {
+  color: var(--muted);
+}
+
+.sums .grand {
+  border-bottom: none;
+  font-size: 1.25rem;
+  font-weight: 600;
+}
+
+.sums .grand dt {
+  color: var(--ink);
+}
+
+.change {
+  margin: 0.25rem 0 0;
+}
+
+.form-note {
+  margin: 0 0 1rem;
+  color: var(--muted);
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  margin: 0 0 1rem;
+}
+
+.field label,
+.field .label {
+  font-weight: 600;
+}
+
+.field .hint {
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.field input {
+  width: 100%;
+  max-width: 28rem;
+  padding: 0.55rem 0.65rem;
+  border: 1px solid #c9bfb2;
+  border-radius: 0.4rem;
+  background: var(--card);
+  font: inherit;
+}
+
+.field input:focus-visible {
+  border-color: var(--accent);
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.field.has-error input {
+  border-color: #a4402b;
+}
+
+.field-error {
+  color: #a4402b;
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+.address-form button {
+  margin-top: 0.5rem;
+  padding: 0.65rem 1.6rem;
+  font-size: 1.05rem;
+}
+
+.order-number {
+  font-size: 1.15rem;
+}
+
+.order address {
+  font-style: normal;
+  line-height: 1.6;
+}
+
+.order .email {
+  margin: 0.5rem 0 0;
+  color: var(--muted);
+}

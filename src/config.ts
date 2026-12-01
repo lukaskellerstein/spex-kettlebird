@@ -15,6 +15,16 @@ export const store = {
   locale: 'cs-CZ',
 } as const;
 
+/**
+ * What shipping costs: one flat charge for each order, whatever is in it.
+ * 99 Kč is a placeholder until the owners settle the amount (bead kb-cqj.1).
+ * Change it here only; the basket, the checkout and new orders all read it.
+ * An order that is already saved keeps the charge it had.
+ */
+export const shipping = {
+  flatCents: 9900,
+} as const;
+
 export const paths = {
   root,
   public: path.join(root, 'public'),

@@ -104,6 +104,19 @@ export function removeFromBasket(basket: Basket, productId: number): Basket {
 }
 
 /**
+ * True when a line is out of stock now, or asks for more than we have. The
+ * checkout does not take such a basket: the visitor fixes it first.
+ */
+export function isShortOfStock(basket: PricedBasket): boolean {
+  return basket.lines.some((line) => line.available < line.quantity);
+}
+
+/** A basket that can go to the checkout: not empty, and nothing short of stock. */
+export function canCheckOut(basket: PricedBasket): boolean {
+  return basket.lines.length > 0 && !isShortOfStock(basket);
+}
+
+/**
  * Puts today's prices and stock on the basket. A product that is no longer in
  * the store drops out. A product that is out of stock stays, so the visitor
  * sees it, but the total does not count it.

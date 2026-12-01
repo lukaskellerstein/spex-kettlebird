@@ -1,11 +1,20 @@
-import type { PricedBasket, PricedLine } from './basket.ts';
+import { isShortOfStock, type PricedBasket, type PricedLine } from './basket.ts';
 import { isInStock, type Group, type Product } from './catalog.ts';
-import { store } from './config.ts';
+import { shipping, store } from './config.ts';
 import { html, type SafeHtml } from './html.ts';
+import {
+  CUSTOMER_FIELDS,
+  hasErrors,
+  type Customer,
+  type CustomerErrors,
+  type CustomerField,
+  type Order,
+  type OrderTotals,
+} from './orders.ts';
 
 type Format = (hundredths: number) => string;
 
-function layout(title: string, body: SafeHtml): string {
+function layout(title: string, body: SafeHtml, head: SafeHtml | '' = ''): string {
   return html`<!doctype html>
 <html lang="en">
 <head>
@@ -14,6 +23,7 @@ function layout(title: string, body: SafeHtml): string {
 <title>${title}</title>
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/styles.css">
+${head}
 </head>
 <body>
 ${body}
@@ -128,25 +138,171 @@ function basketLine(line: PricedLine, formatPrice: Format): SafeHtml {
   </li>`;
 }
 
+/** The store name at the top of the basket, checkout and order pages. */
+function smallHeader(): SafeHtml {
+  return html`<header class="site-header small">
+  <p class="brand"><a href="/">${store.name}</a></p>
+</header>`;
+}
+
+/** What the checkout says when it sends a basket back, and what the basket page says before. */
+export const SHORT_OF_STOCK =
+  'We cannot take this order yet. Some items are out of stock now, or we have fewer than you want. ' +
+  'Change or remove the marked items, then check out.';
+
 export function basketPage(basket: PricedBasket, formatPrice: Format): string {
+  const short = isShortOfStock(basket);
   const content = basket.lines.length
-    ? html`<ul class="lines">
+    ? html`${short ? html`<p class="notice" role="alert">${SHORT_OF_STOCK}</p>` : ''}
+  <ul class="lines">
     ${basket.lines.map((line) => basketLine(line, formatPrice))}
   </ul>
   <p class="total">Total <strong>${formatPrice(basket.total)}</strong></p>
-  <p class="total-note">Shipping is not in this total.</p>`
+  <p class="total-note">Shipping is not in this total. It is ${formatPrice(shipping.flatCents)} for the whole order.</p>
+  ${short ? '' : html`<p class="next"><a class="button" href="/checkout">Check out</a></p>`}`
     : html`<p class="empty">Your basket is empty.</p>`;
 
   return layout(
     `Your basket — ${store.name}`,
-    html`<header class="site-header small">
-  <p class="brand"><a href="/">${store.name}</a></p>
-</header>
+    html`${smallHeader()}
 <main class="basket">
   <h1>Your basket</h1>
   ${content}
   <p class="back"><a href="/">Back to the store</a></p>
 </main>`,
+  );
+}
+
+const regionNames = new Intl.DisplayNames(['en'], { type: 'region' });
+
+/** "CZ" → "Czechia". */
+function countryName(code: string): string {
+  return regionNames.of(code) ?? code;
+}
+
+type SummaryLine = { name: string; quantity: number; lineTotal: number };
+
+/** The items of an order, then the items total, shipping and the total. */
+function orderSummary(lines: readonly SummaryLine[], totals: OrderTotals, formatPrice: Format): SafeHtml {
+  return html`<ul class="summary">
+    ${lines.map(
+      (line) => html`<li><span class="what">${line.quantity} × ${line.name}</span> <span class="sum">${formatPrice(line.lineTotal)}</span></li>`,
+    )}
+  </ul>
+  <dl class="sums">
+    <div><dt>Items</dt><dd>${formatPrice(totals.items)}</dd></div>
+    <div><dt>Shipping</dt><dd>${formatPrice(totals.shipping)}</dd></div>
+    <div class="grand"><dt>Total</dt><dd>${formatPrice(totals.total)}</dd></div>
+  </dl>`;
+}
+
+type FieldLook = { label: string; type: 'text' | 'email'; autocomplete: string; inputmode?: string; hint?: string };
+
+const FIELD_LOOKS: Record<CustomerField, FieldLook> = {
+  name: { label: 'Your name', type: 'text', autocomplete: 'name' },
+  email: { label: 'Email', type: 'email', autocomplete: 'email' },
+  street: { label: 'Street and house number', type: 'text', autocomplete: 'address-line1' },
+  city: { label: 'Town or city', type: 'text', autocomplete: 'address-level2' },
+  postalCode: {
+    label: 'Postal code',
+    type: 'text',
+    autocomplete: 'postal-code',
+    inputmode: 'numeric',
+    hint: '5 digits, for example 110 00',
+  },
+};
+
+function formField(field: CustomerField, maxLength: number, value: string, error: string | undefined): SafeHtml {
+  const look = FIELD_LOOKS[field];
+  const id = `field-${field}`;
+  const describedBy = [look.hint ? `${id}-hint` : '', error ? `${id}-error` : ''].filter(Boolean).join(' ');
+  return html`<div class="field${error ? ' has-error' : ''}">
+      <label for="${id}">${look.label}</label>
+      ${look.hint ? html`<span class="hint" id="${id}-hint">${look.hint}</span>` : ''}
+      <input id="${id}" name="${field}" type="${look.type}" value="${value}" maxlength="${maxLength}" autocomplete="${look.autocomplete}"${look.inputmode ? html` inputmode="${look.inputmode}"` : ''} required${describedBy ? html` aria-describedby="${describedBy}"` : ''}${error ? html` aria-invalid="true"` : ''}>
+      ${error ? html`<span class="field-error" id="${id}-error">${error}</span>` : ''}
+    </div>`;
+}
+
+export type CheckoutForm = {
+  values: Customer;
+  errors: CustomerErrors;
+  /** True when the total is not the one the visitor saw: the basket or a price changed. */
+  changed?: boolean;
+};
+
+export const EMPTY_CHECKOUT_FORM: CheckoutForm = {
+  values: { name: '', email: '', street: '', city: '', postalCode: '' },
+  errors: {},
+};
+
+/** The checkout: what is in the order, what it costs, and where we send it. */
+export function checkoutPage(basket: PricedBasket, totals: OrderTotals, form: CheckoutForm, formatPrice: Format): string {
+  const country = countryName(store.country);
+  const lines = basket.lines.map((line) => ({ name: line.product.name, quantity: line.available, lineTotal: line.lineTotal }));
+  const notices = [
+    form.changed
+      ? 'Your basket or our prices changed since you opened this page. Please check the order again, then place it.'
+      : '',
+    hasErrors(form.errors) ? 'Please check the marked fields.' : '',
+  ].filter(Boolean);
+
+  return layout(
+    `Check out — ${store.name}`,
+    html`${smallHeader()}
+<main class="checkout">
+  <h1>Check out</h1>
+  ${notices.map((notice) => html`<p class="notice" role="alert">${notice}</p>`)}
+  <section class="order-summary" aria-labelledby="summary-title">
+    <h2 id="summary-title">Your order</h2>
+    ${orderSummary(lines, totals, formatPrice)}
+    <p class="change"><a href="/basket">Change the basket</a></p>
+  </section>
+  <form class="address-form" method="post" action="/checkout" aria-labelledby="address-title">
+    <h2 id="address-title">Where do we send it?</h2>
+    <p class="form-note">You do not need an account. We ship only inside ${country}.</p>
+    ${CUSTOMER_FIELDS.map(({ field, maxLength }) => formField(field, maxLength, form.values[field], form.errors[field]))}
+    <div class="field">
+      <span class="label">Country</span>
+      <span class="fixed">${country}</span>
+    </div>
+    <input type="hidden" name="total" value="${totals.total}">
+    <button type="submit">Place order</button>
+  </form>
+</main>`,
+  );
+}
+
+/** The page the visitor sees after the order. Its address holds the order token. */
+export function orderPage(order: Order, formatPrice: Format): string {
+  const { customer } = order;
+  const lines = order.lines.map((line) => ({
+    name: line.name,
+    quantity: line.quantity,
+    lineTotal: line.priceCents * line.quantity,
+  }));
+  const totals = { items: order.itemsCents, shipping: order.shippingCents, total: order.totalCents };
+
+  return layout(
+    `Order ${order.id} — ${store.name}`,
+    html`${smallHeader()}
+<main class="order">
+  <h1>Thank you for your order</h1>
+  <p class="order-number">Order number <strong>${order.id}</strong></p>
+  <p>We have your order. Keep the link to this page if you want to see the order again.</p>
+  <section aria-labelledby="items-title">
+    <h2 id="items-title">What you ordered</h2>
+    ${orderSummary(lines, totals, formatPrice)}
+  </section>
+  <section aria-labelledby="send-to-title">
+    <h2 id="send-to-title">We send it to</h2>
+    <address>${customer.name}<br>${customer.street}<br>${customer.postalCode} ${customer.city}<br>${countryName(order.country)}</address>
+    <p class="email">Email: ${customer.email}</p>
+  </section>
+  <p class="back"><a href="/">Back to the store</a></p>
+</main>`,
+    // The link is the only key to this page, so search engines must not keep it.
+    html`<meta name="robots" content="noindex">`,
   );
 }
 

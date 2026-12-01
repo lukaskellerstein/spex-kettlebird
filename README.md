@@ -12,6 +12,24 @@ The 2 hours are on purpose. EU rules let a basket cookie skip the cookie
 consent step only if it lasts no more than a couple of hours. The store has no
 consent step. Do not make it longer before the store has one.
 
+At the checkout, the visitor gives a name, an email, and an address in
+Czechia. They make no account. The store saves the order with its items, the
+shipping and the total, takes the items off the stock, and empties the basket.
+The visitor then sees the order on its own page. Only that page's link opens
+it.
+
+If an item in the basket is out of stock now, or we have fewer than the
+visitor wants, the checkout does not take the order. The visitor goes back to
+the basket, which says what to change.
+
+Shipping is one charge for each order, whatever is in it: 99 Kč for now. That
+amount is a placeholder until you settle it. Your developer changes it in one
+place, and orders that are already saved keep their charge.
+
+Not ready yet: payment, the confirmation email, and a page where you see the
+orders. The orders are in the data file, but you cannot see them in the store.
+Do not open the store to customers before these are done.
+
 The store is one small program and one data file. Nothing else needs to run.
 
 ## What you need
@@ -93,6 +111,17 @@ npm run check      # type check, unit tests, browser tests
 - `src/basket.ts` is the basket. It lives in a cookie with product ids and
   amounts only; prices and stock always come from the database. The forms
   post to `/basket/add`, `/basket/set` and `/basket/remove`.
+- `src/orders.ts` is the checkout. `readCustomer` checks the form (Czech
+  postal code, email form only). `placeOrder` prices the basket again and, in
+  one transaction, saves `orders` and `order_lines` and takes the stock. It
+  saves nothing if a line is short of stock, or if the total is not the one
+  the visitor saw (the form sends it back as `total`). An order line keeps the
+  name and the price of its day.
+- `GET /checkout` shows the form, and `POST /checkout` places the order. A
+  basket that is empty or short of stock goes back to `/basket`. A placed
+  order goes to `/order/<token>`: 16 random bytes, so nobody can guess the
+  page of another order. No new cookie.
+- The shipping charge is `shipping.flatCents` in `src/config.ts`.
 - `seed/catalog.json` is the sample catalog for a new data file. The photos
   are in `public/photos/`.
 - Prices are in Czech koruna, stored as whole haléř: 18900 is 189 Kč. The

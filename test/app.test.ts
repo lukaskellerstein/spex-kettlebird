@@ -4,7 +4,11 @@ import type { AddressInfo } from 'node:net';
 import type { DatabaseSync } from 'node:sqlite';
 import { after, describe, test } from 'node:test';
 import { createApp } from '../src/app.ts';
+import { getProduct } from '../src/catalog.ts';
+import { shipping } from '../src/config.ts';
 import { formatPrice } from '../src/money.ts';
+import { findOrder } from '../src/orders.ts';
+import { SHORT_OF_STOCK } from '../src/page.ts';
 import { item, memoryStore } from './helpers.ts';
 
 const servers: http.Server[] = [];
@@ -255,5 +259,218 @@ describe('the basket', () => {
       assert.equal(res.status, 405, path);
       assert.equal(res.headers.get('allow'), 'POST');
     }
+  });
+});
+
+describe('the checkout', () => {
+  // Ids follow the order of the items: Sencha is 1, Cup is 2, Dragon Well is 3.
+  const shop = () =>
+    memoryStore([
+      item({ name: 'Sencha', priceCents: 18900, stock: 5 }),
+      item({ kind: 'teaware', name: 'Cup', priceCents: 22000, stock: 3, photo: 'cup.svg' }),
+      item({ name: 'Dragon Well', priceCents: 29000, stock: 0 }),
+    ]);
+
+  const customer = {
+    name: 'Jana Nováková',
+    email: 'jana@example.cz',
+    street: 'Korunní 12',
+    city: 'Praha',
+    postalCode: '120 00',
+  };
+
+  // 2 Sencha and 1 Cup, with shipping.
+  const BASKET = 'basket=1:2|2:1';
+  const TOTAL = 2 * 18900 + 22000 + shipping.flatCents;
+
+  function postCheckout(base: string, fields: Record<string, string>, headers: Record<string, string> = {}) {
+    return fetch(base + '/checkout', {
+      method: 'POST',
+      body: new URLSearchParams(fields),
+      headers: { cookie: BASKET, ...headers },
+      redirect: 'manual',
+    });
+  }
+
+  const ordersIn = (db: DatabaseSync) => (db.prepare('SELECT count(*) AS n FROM orders').get() as { n: number }).n;
+
+  test('the basket page has a Check out button, and says what shipping costs', async () => {
+    const base = await start(shop());
+    const page = await (await fetch(base + '/basket', { headers: { cookie: BASKET } })).text();
+    assert.match(page, /<a class="button" href="\/checkout">Check out<\/a>/);
+    assert.ok(page.includes(`It is ${formatPrice(shipping.flatCents)} for the whole order.`));
+    assert.ok(!page.includes(SHORT_OF_STOCK));
+  });
+
+  test('a basket that is short of stock has no Check out button, and says what to fix', async () => {
+    const base = await start(shop());
+    for (const cookie of ['basket=1:1|3:1', 'basket=2:9']) {
+      const page = await (await fetch(base + '/basket', { headers: { cookie } })).text();
+      assert.ok(page.includes(SHORT_OF_STOCK), cookie);
+      assert.ok(!page.includes('href="/checkout"'), cookie);
+    }
+  });
+
+  test('the checkout shows the items, the shipping, the total and the form', async () => {
+    const base = await start(shop());
+    const res = await fetch(base + '/checkout', { headers: { cookie: BASKET } });
+    assert.equal(res.status, 200);
+    assert.equal(res.headers.get('cache-control'), 'no-store');
+    const page = await res.text();
+    for (const text of [
+      '2 × Sencha',
+      '1 × Cup',
+      formatPrice(2 * 18900 + 22000),
+      formatPrice(shipping.flatCents),
+      formatPrice(TOTAL),
+      'We ship only inside Czechia.',
+      `<input type="hidden" name="total" value="${TOTAL}">`,
+      'autocomplete="postal-code"',
+      'type="email"',
+    ]) {
+      assert.ok(page.includes(text), `page has no "${text}"`);
+    }
+    for (const field of Object.keys(customer)) assert.ok(page.includes(`name="${field}"`), field);
+  });
+
+  test('an empty basket, or one short of stock, goes back to the basket', async () => {
+    const base = await start(shop());
+    for (const cookie of ['', 'basket=99:1', 'basket=1:1|3:1', 'basket=2:9']) {
+      const res = await fetch(base + '/checkout', { headers: { cookie }, redirect: 'manual' });
+      assert.equal(res.status, 303, cookie);
+      assert.equal(res.headers.get('location'), '/basket');
+    }
+  });
+
+  test('placing an order saves it, takes the stock, empties the basket, and shows the order', async () => {
+    const db = shop();
+    const base = await start(db);
+    const res = await postCheckout(base, { ...customer, postalCode: '12000', total: String(TOTAL) });
+    assert.equal(res.status, 303);
+    assert.match(res.headers.get('set-cookie') ?? '', /^basket=; Path=\/; Max-Age=0;/);
+    const location = res.headers.get('location') ?? '';
+    assert.match(location, /^\/order\/[A-Za-z0-9_-]{22}$/);
+
+    const order = findOrder(db, location.slice('/order/'.length));
+    assert.equal(order?.totalCents, TOTAL);
+    assert.deepEqual(order?.customer, customer);
+    assert.equal(getProduct(db, 1)?.stock, 3);
+    assert.equal(getProduct(db, 2)?.stock, 2);
+
+    const shown = await fetch(base + location);
+    assert.equal(shown.status, 200);
+    assert.equal(shown.headers.get('cache-control'), 'no-store');
+    const page = await shown.text();
+    for (const text of [
+      'Thank you for your order',
+      'Order number <strong>1</strong>',
+      '2 × Sencha',
+      formatPrice(TOTAL),
+      'Jana Nováková<br>Korunní 12<br>120 00 Praha<br>Czechia',
+      'jana@example.cz',
+      '<meta name="robots" content="noindex">',
+    ]) {
+      assert.ok(page.includes(text), `page has no "${text}"`);
+    }
+  });
+
+  test('a form with mistakes comes back with messages, and keeps what the visitor typed', async () => {
+    const db = shop();
+    const base = await start(db);
+    const res = await postCheckout(base, {
+      ...customer,
+      name: '<b>Jana</b>',
+      email: 'jana@',
+      postalCode: '811 01',
+      city: '',
+      total: String(TOTAL),
+    });
+    assert.equal(res.status, 422);
+    assert.equal(res.headers.get('set-cookie'), null);
+    const page = await res.text();
+    assert.match(page, /Please check the marked fields\./);
+    assert.match(page, /does not look like an email address/);
+    assert.match(page, /We ship only inside Czechia\. A Czech postal code has 5 digits/);
+    assert.match(page, /Please give the town or city\./);
+    assert.match(page, /id="field-email"[^>]*aria-describedby="field-email-error"[^>]*aria-invalid="true"/);
+    assert.ok(page.includes('value="&lt;b&gt;Jana&lt;/b&gt;"'));
+    assert.ok(page.includes('value="811 01"'));
+    assert.equal(ordersIn(db), 0);
+  });
+
+  test('a total that changed since the visitor saw it comes back with the new total', async () => {
+    const db = shop();
+    const base = await start(db);
+    db.prepare('UPDATE products SET price_cents = 19900 WHERE id = 1').run();
+    const res = await postCheckout(base, { ...customer, total: String(TOTAL) });
+    assert.equal(res.status, 409);
+    const page = await res.text();
+    assert.match(page, /Your basket or our prices changed/);
+    assert.ok(page.includes(`value="${TOTAL + 2 * 1000}"`));
+    assert.ok(page.includes('value="Jana Nováková"'));
+    assert.equal(ordersIn(db), 0);
+  });
+
+  test('a basket that went short of stock goes back to the basket, and nothing is saved', async () => {
+    const db = shop();
+    const base = await start(db);
+    db.prepare('UPDATE products SET stock = 1 WHERE id = 1').run();
+    const res = await postCheckout(base, { ...customer, total: String(TOTAL) });
+    assert.equal(res.status, 303);
+    assert.equal(res.headers.get('location'), '/basket');
+    assert.equal(res.headers.get('set-cookie'), null);
+    assert.equal(ordersIn(db), 0);
+
+    const empty = await postCheckout(base, { ...customer, total: String(TOTAL) }, { cookie: '' });
+    assert.equal(empty.headers.get('location'), '/basket');
+  });
+
+  test('refuses a checkout form from another web site', async () => {
+    const db = shop();
+    const base = await start(db);
+    const foreign: Record<string, string>[] = [{ 'sec-fetch-site': 'cross-site' }, { origin: 'https://evil.example' }];
+    for (const headers of foreign) {
+      const res = await postCheckout(base, { ...customer, total: String(TOTAL) }, headers);
+      assert.equal(res.status, 403, JSON.stringify(headers));
+      assert.equal(res.headers.get('set-cookie'), null);
+    }
+    assert.equal(ordersIn(db), 0);
+  });
+
+  test('refuses a broken checkout form', async () => {
+    const base = await start(shop());
+    for (const [fields, status] of [
+      [{ ...customer }, 400],
+      [{ ...customer, total: 'abc' }, 400],
+      [{ ...customer, total: String(TOTAL), street: 'x'.repeat(9000) }, 413],
+    ] as const) {
+      const res = await postCheckout(base, fields);
+      assert.equal(res.status, status);
+      assert.match(await res.text(), /That did not work/);
+    }
+  });
+
+  test('an order page that does not exist is not found', async () => {
+    const base = await start(shop());
+    for (const path of ['/order/' + 'A'.repeat(22), '/order/1', '/order/']) {
+      const res = await fetch(base + path);
+      assert.equal(res.status, 404, path);
+    }
+  });
+
+  test('escapes what the visitor typed on the order page', async () => {
+    const db = shop();
+    const base = await start(db);
+    const res = await postCheckout(base, { ...customer, name: '<img src=x onerror=alert(1)>', total: String(TOTAL) });
+    const page = await (await fetch(base + (res.headers.get('location') ?? ''))).text();
+    assert.ok(!page.includes('<img src=x'));
+    assert.ok(page.includes('&lt;img src=x onerror=alert(1)&gt;'));
+  });
+
+  test('the checkout takes GET, HEAD and POST only', async () => {
+    const base = await start(shop());
+    const res = await fetch(base + '/checkout', { method: 'PUT' });
+    assert.equal(res.status, 405);
+    assert.equal(res.headers.get('allow'), 'GET, HEAD, POST');
   });
 });

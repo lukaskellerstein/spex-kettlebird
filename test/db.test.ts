@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import { KINDS } from '../src/catalog.ts';
-import { openDatabase, prepareDatabase, SCHEMA_VERSION, schemaVersion } from '../src/db.ts';
+import { MIGRATIONS, openDatabase, prepareDatabase, SCHEMA_VERSION, schemaVersion } from '../src/db.ts';
 import { insertProducts } from '../src/seed.ts';
 import { item, memoryStore } from './helpers.ts';
 
@@ -25,6 +25,25 @@ describe('prepareDatabase', () => {
     assert.equal(schemaVersion(db), 0);
     const tables = db.prepare("SELECT name FROM sqlite_schema WHERE type = 'table'").all();
     assert.deepEqual(tables, []);
+  });
+
+  test('a file from before the checkout gets the order tables, and keeps its products', () => {
+    const db = openDatabase(':memory:');
+    db.exec(MIGRATIONS[0] ?? '');
+    db.exec('PRAGMA user_version = 1');
+    insertProducts(db, [item({ name: 'Sencha', stock: 7 })]);
+
+    let calls = 0;
+    assert.equal(prepareDatabase(db, () => calls++), false);
+    assert.equal(calls, 0, 'the sample catalog went into a file that was not new');
+    assert.equal(schemaVersion(db), SCHEMA_VERSION);
+    const products = db.prepare('SELECT name, stock FROM products').all().map((row) => ({ ...row }));
+    assert.deepEqual(products, [{ name: 'Sencha', stock: 7 }]);
+    const tables = db.prepare("SELECT name FROM sqlite_schema WHERE type = 'table' ORDER BY name").all();
+    assert.deepEqual(
+      tables.map((row) => row.name),
+      ['order_lines', 'orders', 'products'],
+    );
   });
 
   test('refuses a file from a newer version of the app', () => {
