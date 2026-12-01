@@ -40,6 +40,9 @@ it with sample teas, teapots and cups, run this once:
 npm run seed
 ```
 
+The sample teas have a price only for 100 g. Set the prices of 50 g and 250 g in the back
+office when you want to sell them.
+
 This works only on an empty data file. If the store already has products, the command
 stops and changes nothing.
 
@@ -71,9 +74,17 @@ The header of the back office has four links: Zboží, Objednávky, Nastavení a
 
 **Zboží (products).**
 
-- See every product, the hidden ones too, with its kind, price and stock.
+- See every product, the hidden ones too, with its kind, price and stock. A tea shows the
+  price and stock of each size.
 - Add a product: name, kind, short text, price, stock and a photo. Change any of them
   later. The store shows the change at once.
+- **Sizes.** Each tea is sold in 50 g, 100 g and 250 g. Each size has its own price and its
+  own stock: fill them in under "Čaje" in the form. Leave the price of a size empty, and the
+  store does not show that size. A tea with no price for any size does not show at all.
+  Teapots and cups have one price and one stock: fill them in under "Konvice a šálky". The
+  kind that you pick decides which of the two groups is saved.
+- When you update a store from before sizes, the old price and stock of each tea become its
+  100 g size. Nothing else changes, and old orders look the same.
 - Photos: JPEG, PNG or WebP, up to 5 MB. If you pick no new file, the old photo stays.
 - Hide ("Skrýt") a product that you stopped selling. It leaves the store page, and nobody
   can put it in a basket or pay for it. "Zobrazit" puts it back. There is no delete: old
@@ -147,8 +158,8 @@ ships only inside Czechia, with one shipping charge for each order (see Nastaven
 - **The basket lives in one browser.** Another phone or computer, a private window, or
   cleared cookies start with an empty basket. The customer has no account, so the store
   cannot find their basket anywhere else.
-- **Stock goes down when an order is paid.** A cancelled payment changes nothing, and the
-  basket stays.
+- **Stock goes down when an order is paid**, for each size of a tea on its own. A cancelled
+  payment changes nothing, and the basket stays.
 
 ## The data file
 
