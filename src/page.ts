@@ -11,7 +11,7 @@ export function formatPrice(priceCzk: number): string {
 }
 
 // HTML-escapes & < > " and ' so a value is safe in text and in an attribute (D7).
-function escapeHtml(value: string): string {
+export function escapeHtml(value: string): string {
   return value
     .replace(/&/g, "&amp;")
     .replace(/</g, "&lt;")
@@ -32,6 +32,16 @@ article p { margin: 0.25rem 0; }
 p[data-price] { font-weight: bold; }
 `;
 
+// The Add to basket form of a product in stock (002 contracts/basket-page.md).
+function renderAddForm(product: Product): string {
+  return [
+    `<form method="post" action="/basket/add">`,
+    `<input type="hidden" name="id" value="${escapeHtml(String(product.id))}">`,
+    `<button>Add to basket</button>`,
+    `</form>`,
+  ].join("\n");
+}
+
 function renderProduct(product: Product): string {
   const name = escapeHtml(product.name);
   const stock = product.stock >= 1 ? "In stock" : "Out of stock";
@@ -42,6 +52,7 @@ function renderProduct(product: Product): string {
     `<p data-text>${escapeHtml(product.text)}</p>`,
     `<p data-price>${escapeHtml(formatPrice(product.priceCzk))}</p>`,
     `<p data-stock>${stock}</p>`,
+    ...(product.stock >= 1 ? [renderAddForm(product)] : []),
     `</article>`,
   ].join("\n");
 }
@@ -62,8 +73,9 @@ function renderGroup(group: Group, products: readonly Product[]): string {
 }
 
 // The whole store page: one section per group in GROUPS order, all 5 even when one is
-// empty, and in each one article per product of that group, A to Z by name.
-export function renderStorePage(products: readonly Product[]): string {
+// empty, and in each one article per product of that group, A to Z by name. Right after
+// the h1 the Basket (n) link, n the pieces in the basket (0 when not given).
+export function renderStorePage(products: readonly Product[], basketPieces: number = 0): string {
   return [
     `<!DOCTYPE html>`,
     `<html lang="en">`,
@@ -75,6 +87,7 @@ export function renderStorePage(products: readonly Product[]): string {
     `</head>`,
     `<body>`,
     `<h1>Kettlebird</h1>`,
+    `<a href="/basket" data-basket-link>Basket (${basketPieces})</a>`,
     ...GROUPS.map((group) => renderGroup(group, products)),
     `</body>`,
     `</html>`,

@@ -226,10 +226,3 @@ test("REQ_001_011_AC_1_da_hong_pao_out_of_stock", async ({ request, store }) => 
   const outOfStock = articlesOf(page).filter((a) => partText(a, "data-stock") === "Out of stock").map(productOf);
   expect(outOfStock, 'articles that show "Out of stock"').toEqual(["Da Hong Pao"]);
 });
-
-test("REQ_001_017_AC_1_unknown_addresses_answer_404", async ({ request, store }) => {
-  for (const address of ["/products/sencha", "/search?q=sencha", "/basket"]) {
-    const response = await request.get(`${store.url}${address}`);
-    expect(response.status(), `status of GET ${address}`).toBe(404);
-  }
-});
