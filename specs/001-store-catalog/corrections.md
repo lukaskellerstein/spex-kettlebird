@@ -23,3 +23,27 @@ Was: tests/acceptance/support/store.ts:14 uses __dirname; T01 set "type": "modul
 Changed: the acceptance test helpers written again for ESM (TS01-TS06 TS08-TS22 TS26 TS27 files)
 Why: the gate output and the developer's trace name the line; certain
 State: closed: every test is green
+
+## C4 · review, round 1 · finding F1, P2
+Found: src/main.ts:103: A Ctrl+C during the first seed leaves a data file with no products table
+Changed: T06 new (review 001-1/F1) · TS28 planned
+Pick: fix (you)
+State: closed: the script stamped the changed plan
+
+## C5 · review, round 1 · finding F2, P3
+Found: src/datafile.ts:270: A first seed that throws leaves an empty data file that is never seeded
+Pick: defer (you)
+Why: a disk error on the very first start is rare; the full fix (seed when user_version is 0, not when no file exists) changes D3 "a file at DATA_FILE is used as it is", which is a design decision for a later spec
+State: closed: the close reads it for the later specs
+
+## C6 · review, round 1 · finding F3, P3
+Found: src/page.ts:189: The photo file name is HTML-escaped but not URL-encoded in the img src
+Pick: defer (you)
+Why: all 10 seed names are kebab-case .svg, and the photo route takes only ^[a-z0-9-]+\.svg$; names become free text only when 007 lets the owners add products, so 007 encodes them
+State: closed: the close reads it for the later specs
+
+## C7 · review, round 1 · finding F4, P3
+Found: src/main.ts:38: A busy port 65535 suggests PORT=65536
+Pick: defer (you)
+Why: nobody starts the store on port 65535 in normal use, and the message still names the port in use, as REQ-001-018 asks
+State: closed: the close reads it for the later specs

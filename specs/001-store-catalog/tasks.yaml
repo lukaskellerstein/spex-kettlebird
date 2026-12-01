@@ -247,3 +247,40 @@ tasks:
     done_when: >-
       With another program listening on port 3108, `PORT=3108 npm start` exits with code 1 within 5 seconds and prints 3108, and a store stopped with SIGINT leaves the folder of its DATA_FILE holding only that one file.
     status: done
+  - id: T06
+    title: A Ctrl+C during the first seed leaves a data file with no products table
+    kind: fix
+    severity: P2
+    review: 001-1/F1
+    source: "review round 1 F1 (P2, src/main.ts:103): A Ctrl+C during the first seed leaves a data file with no products table. When on a first start with a new DATA_FILE, Ctrl+C or SIGTERM arrives while openDataFile seeds in the listen callback. Effect: with no signal listener yet, node dies before COMMIT; the file stays, later starts skip the seed because the file exists, and GET / fails until someone deletes the file by hand"
+    requirements:
+      - REQ-001-014
+      - REQ-001-016
+    depends_on: [T05]
+    paths:
+      - src/main.ts
+      - src/main.test.ts
+    context:
+      - specs/001-store-catalog/contracts/start.md
+      - src/main.ts
+      - src/main.test.ts
+      - src/datafile.ts
+    design: [D3, D5]
+    instructions: >-
+      In start() of src/main.ts, right after readSettings and before the port check of D5, add the SIGINT and SIGTERM handlers, once, for one stop() that closes only what is open: the server once it exists (close and closeAllConnections), the data file once openDataFile has returned (close()); then it prints "Kettlebird stopped" and sets process.exitCode = 0, as stop() does now (no process.exit, so the stdout line is not lost). Take the handlers out of the listening callback. After a stop, start() goes no further: no createStoreServer or listen after the port check, no openDataFile in the listening callback. openDataFile is synchronous and makes the file before it seeds, so a signal during the first seed runs stop() after COMMIT, and the stopped store is one seeded data file. In src/main.test.ts add a test with its startMain, newFolder, freePort and pageOf helpers: a new DATA_FILE, an existsSync poll on setImmediate that sends SIGINT the moment the file exists; the child exits with code 0 within 5 s, the folder holds only the data file, and a copy of it as the DATA_FILE of a second start shows 10 articles on GET /.
+    done_when: >-
+      On a new DATA_FILE, a SIGINT sent the moment the data file exists makes `node src/main.ts` exit with code 0 within 5 seconds, and the folder of DATA_FILE then holds only that file, whose copy as the DATA_FILE of a second start shows the 10 seed products on GET /.
+    status: todo
+deferred:
+  - finding: 'A first seed that throws leaves an empty data file that is never seeded (src/datafile.ts:270): the next start sees the file, skips the seed, and every request fails with "no such table: products"; the ROLLBACK at line 263 can also throw "no transaction is active" and hide the real error'
+    why: a disk error on the very first start is rare; the full fix (seed when user_version is 0, not when no file exists) changes D3 "a file at DATA_FILE is used as it is", which is a design decision for a later spec
+    by: person
+    severity: P3
+  - finding: "The photo file name is HTML-escaped but not URL-encoded in the img src (src/page.ts:189): the browser asks for a cut or wrong path and shows a broken image"
+    why: all 10 seed names are kebab-case .svg, and the photo route takes only ^[a-z0-9-]+\.svg$; names become free text only when 007 lets the owners add products, so 007 encodes them
+    by: person
+    severity: P3
+  - finding: "A busy port 65535 suggests PORT=65536 (src/main.ts:38): the message suggests PORT=65536, which readSettings rejects"
+    why: nobody starts the store on port 65535 in normal use, and the message still names the port in use, as REQ-001-018 asks
+    by: person
+    severity: P3

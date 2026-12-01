@@ -411,3 +411,21 @@ tests:
       - the run on port 3108 exits with code 1, 5000 ms or less after its start, and its stdout and stderr together hold 3108
       - the store stopped with SIGINT exits within 5 s
       - 'folder A holds exactly 1 entry: kettlebird.db'
+
+  - id: TS28
+    covers: [T06]
+    kind: script
+    name: TASK_001_06_sigint_during_first_seed_exits_0_with_one_seeded_file
+    file: tests/acceptance/start.spec.ts
+    steps:
+      - 'make a new empty temp folder A (no A/kettlebird.db yet); in the store folder, run `node src/main.ts` (the command of `npm start`, so the exit code is the store''s own) as a child in its own process group, with PORT set to a free port and DATA_FILE=A/kettlebird.db; collect its stdout and stderr'
+      - 'poll existsSync(A/kettlebird.db) on every setImmediate turn, with no sleep between polls; the moment it returns true, send SIGINT to the process group of the child and note the time'
+      - wait for the exit of the child, at most 5 s after the SIGINT (SIGKILL to the group after that), and note its exit code and its signal
+      - list every entry of folder A, dot files included
+      - 'copy A/kettlebird.db to a new empty temp folder B as B/kettlebird.db; in the store folder, run `node src/main.ts` with a new free port and DATA_FILE=B/kettlebird.db; poll GET http://localhost:<port>/ every 100 ms until it answers 200, at most 5 s; read, for each article data-product, its section data-group, its p data-price and its p data-stock; stop it with SIGINT to its process group'
+      - do all of the steps above 5 times, each time with new temp folders A and B, so the SIGINT lands at a different moment of the first start
+    expect:
+      - 'in each of the 5 runs, the first start exits with code 0 and no signal (not ended by SIGINT, not SIGKILLed), 5000 ms or less after the SIGINT'
+      - 'in each run, folder A holds exactly 1 entry: kettlebird.db (no -journal, -wal or -shm file, nothing else)'
+      - in each run, the start on the copy B/kettlebird.db answers GET / with status 200, and the page holds exactly 10 article data-product elements, each of the 10 seed names once
+      - 'in each run, the rows of that page (group, name, price, stock) are exactly: Green Gunpowder "149 CZK" "In stock"; Green Sencha "189 CZK" "In stock"; Black Assam "159 CZK" "In stock"; Black Darjeeling "249 CZK" "In stock"; Oolong Da Hong Pao "349 CZK" "Out of stock"; Oolong Tieguanyin "229 CZK" "In stock"; Herbal Chamomile "119 CZK" "In stock"; Herbal Peppermint "109 CZK" "In stock"; Teapots and cups Cast-iron teapot "1290 CZK" "In stock"; Teapots and cups Porcelain cup "199 CZK" "In stock"'
