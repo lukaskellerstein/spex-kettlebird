@@ -33,3 +33,9 @@ export function productId(db: Database, slug: string): number {
 export function setStock(db: Database, slug: string, stock: number): void {
   db.prepare('UPDATE products SET stock = ? WHERE slug = ?').run(stock, slug);
 }
+
+/** The stock of a product now. */
+export function stockOf(db: Database, slug: string): number {
+  const row = db.prepare('SELECT stock FROM products WHERE slug = ?').get(slug) as { stock: number };
+  return row.stock;
+}

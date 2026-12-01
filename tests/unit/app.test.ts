@@ -5,7 +5,8 @@ import { after, before, describe, test } from 'node:test';
 import { createApp } from '../../src/app.ts';
 import { PATHS } from '../../src/config.ts';
 import type { Database } from '../../src/db.ts';
-import { productId, setStock, testDatabase } from './helpers.ts';
+import { isToken, newToken } from '../../src/checkout.ts';
+import { productId, setStock, stockOf, testDatabase } from './helpers.ts';
 
 /** Starts the app on a free port, for the tests in one describe block. */
 function serve(makeDb: () => Database) {
@@ -354,6 +355,216 @@ describe('a basket whose stock changed', () => {
     const body = await (await app.get('/', { headers: { cookie } })).text();
     assert.match(card(body, 'sencha'), /but it is out of stock now/);
     assert.doesNotMatch(card(body, 'sencha'), /<form/);
+  });
+});
+
+describe('the checkout', () => {
+  const app = serve(() => testDatabase());
+  const id = (slug: string) => productId(app.db, slug);
+  const cookieOf = (res: Response) => res.headers.get('set-cookie') ?? '';
+  const basket = (value: string) => ({ cookie: `basket=${value}` });
+  const orderCount = () => (app.db.prepare('SELECT count(*) AS n FROM orders').get() as { n: number }).n;
+  const address = {
+    name: 'Jana Nováková',
+    email: 'jana.novakova@example.cz',
+    street: 'Lipová 12',
+    city: 'Praha 2',
+    postalCode: '12000',
+  };
+
+  /** Opens the checkout page with this basket, and reads the hidden fields of its form. */
+  async function openCheckout(value: string) {
+    const res = await app.get('/checkout', { headers: basket(value) });
+    assert.equal(res.status, 200);
+    const body = await res.text();
+    const key = /name="key" value="([^"]+)"/.exec(body)?.[1] ?? '';
+    const total = /name="total" value="(\d+)"/.exec(body)?.[1] ?? '';
+    return { body, key, total };
+  }
+
+  test('the basket page has the way to the checkout, and says what shipping costs', async () => {
+    const body = await (await app.get('/basket', { headers: basket(`${id('sencha')}:1`) })).text();
+    assert.match(body, /<a class="button" href="\/checkout">Go to checkout<\/a>/);
+    assert.match(body, /Shipping inside Czechia: 99\sKč for the whole order\./);
+  });
+
+  test('an empty basket goes back to the basket page', async () => {
+    const res = await app.get('/checkout', { redirect: 'manual' });
+    assert.equal(res.status, 303);
+    assert.equal(res.headers.get('location'), '/basket');
+  });
+
+  test('shows the lines, the shipping, the total, and the form', async () => {
+    const { body, key, total } = await openCheckout(`${id('sencha')}:2|${id('rooibos')}:1`);
+    assert.match(body, /<title>Checkout · Kettlebird<\/title>/);
+    assert.match(body, /2 ×<\/span> Sencha<\/span>\s*<span>378\sKč<\/span>/);
+    // 2 × 189 + 139 = 517 Kč, and 99 Kč shipping.
+    assert.match(body, /<dd data-items>517\sKč<\/dd>/);
+    assert.match(body, /<dd data-shipping>99\sKč<\/dd>/);
+    assert.match(body, /<dd data-total>616\sKč<\/dd>/);
+    assert.match(body, /data-checkout-total>616\sKč</);
+    assert.equal(total, '61600');
+    assert.ok(isToken(key));
+    for (const [name, autocomplete] of [
+      ['name', 'name'],
+      ['email', 'email'],
+      ['street', 'address-line1'],
+      ['city', 'address-level2'],
+      ['postalCode', 'postal-code'],
+    ]) {
+      assert.match(body, new RegExp(`name="${name}" type="\\w+" value=""\\s+autocomplete="${autocomplete}"`));
+    }
+    assert.match(body, /Country: <strong>Czechia<\/strong>\. We ship only inside Czechia\./);
+    assert.doesNotMatch(body, /name="country"/);
+  });
+
+  test('each visit gets a new form key', async () => {
+    const value = `${id('sencha')}:1`;
+    assert.notEqual((await openCheckout(value)).key, (await openCheckout(value)).key);
+  });
+
+  test('places the order, empties the basket, and shows the order page', async () => {
+    const value = `${id('dragon-well')}:2|${id('porcelain-cup')}:1`;
+    const { key, total } = await openCheckout(value);
+    const res = await app.post('/checkout', { ...address, key, total }, basket(value));
+    assert.equal(res.status, 303);
+    const location = res.headers.get('location') ?? '';
+    assert.match(location, /^\/orders\/[\w-]{22}$/);
+    assert.equal(cookieOf(res), 'basket=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax');
+
+    const page = await app.get(location);
+    assert.equal(page.status, 200);
+    assert.equal(page.headers.get('cache-control'), 'no-store');
+    const body = await page.text();
+    const order = app.db.prepare('SELECT id, total_cents FROM orders WHERE form_key = ?').get(key) as {
+      id: number;
+      total_cents: number;
+    };
+    // 2 × 289 + 290 = 868 Kč, and 99 Kč shipping.
+    assert.equal(order.total_cents, 96700);
+    assert.match(body, /Thank you for your order/);
+    assert.match(body, new RegExp(`Your order number is <strong data-order-number>${order.id}</strong>`));
+    assert.match(body, /2 ×<\/span> Dragon Well/);
+    assert.match(body, /<dd data-total>967\sKč<\/dd>/);
+    assert.match(body, /Jana Nováková<br>\s*Lipová 12<br>\s*120 00 Praha 2<br>\s*Czechia/);
+    assert.match(body, /Email: jana\.novakova@example\.cz/);
+    assert.equal(stockOf(app.db, 'dragon-well'), 12 - 2);
+  });
+
+  test('a second click on the button shows the same order, and saves no second one', async () => {
+    const value = `${id('milk-oolong')}:1`;
+    const { key, total } = await openCheckout(value);
+    const before = orderCount();
+    const first = await app.post('/checkout', { ...address, key, total }, basket(value));
+    const second = await app.post('/checkout', { ...address, key, total }, basket(value));
+    assert.equal(second.status, 303);
+    assert.equal(second.headers.get('location'), first.headers.get('location'));
+    assert.equal(orderCount(), before + 1);
+    assert.equal(stockOf(app.db, 'milk-oolong'), 20 - 1);
+  });
+
+  test('a wrong field shows the form again, with a message, and saves nothing', async () => {
+    const value = `${id('sencha')}:1`;
+    const { key, total } = await openCheckout(value);
+    const before = orderCount();
+    const res = await app.post(
+      '/checkout',
+      { ...address, name: '<b>Jana</b>', email: 'jana@', postalCode: '811 01', key, total },
+      basket(value),
+    );
+    assert.equal(res.status, 422);
+    assert.equal(cookieOf(res), '');
+    const body = await res.text();
+    assert.match(body, /Please check the fields marked below\./);
+    assert.match(body, /This is not an email address\./);
+    assert.match(body, /We ship only inside Czechia\. A Czech postal code starts with 1 to 7\./);
+    assert.match(body, /id="field-email" name="email" type="email" value="jana@"/);
+    assert.match(body, /aria-describedby="field-email-error" aria-invalid="true"/);
+    // What the visitor wrote comes back, escaped, and the same form key with it.
+    assert.match(body, /value="&lt;b&gt;Jana&lt;\/b&gt;"/);
+    assert.match(body, new RegExp(`name="key" value="${key}"`));
+    assert.equal(orderCount(), before);
+  });
+
+  test('a line above the stock of now sends the visitor back to the basket, with a message', async () => {
+    setStock(app.db, 'chamomile', 1);
+    const value = `${id('chamomile')}:2`;
+    const res = await app.get('/checkout', { headers: basket(value), redirect: 'manual' });
+    assert.equal(res.status, 303);
+    assert.equal(res.headers.get('location'), '/basket?refused=stock');
+
+    const body = await (await app.get('/basket?refused=stock', { headers: basket(value) })).text();
+    assert.match(body, /We cannot take the order yet\./);
+    assert.match(body, /We have only 1\./);
+    assert.match(body, /To check out, remove what is out of stock/);
+    assert.doesNotMatch(body, /href="\/checkout"/);
+  });
+
+  test('the stock changes while the visitor writes the address: back to the basket', async () => {
+    const value = `${id('tie-guan-yin')}:2`;
+    const { key, total } = await openCheckout(value);
+    setStock(app.db, 'tie-guan-yin', 0);
+    const before = orderCount();
+    const res = await app.post('/checkout', { ...address, key, total }, basket(value));
+    assert.equal(res.status, 303);
+    assert.equal(res.headers.get('location'), '/basket?refused=stock');
+    assert.equal(cookieOf(res), '');
+    assert.equal(orderCount(), before);
+  });
+
+  test('the price changes while the visitor writes the address: the new total, and no order', async () => {
+    const value = `${id('glass-teapot')}:1`;
+    const { key, total } = await openCheckout(value);
+    app.db.prepare("UPDATE products SET price_cents = 80000 WHERE slug = 'glass-teapot'").run();
+    const before = orderCount();
+    const res = await app.post('/checkout', { ...address, key, total }, basket(value));
+    assert.equal(res.status, 409);
+    const body = await res.text();
+    assert.match(body, /The total changed while you were on this page\./);
+    // 800 + 99 = 899 Kč, and the form holds the new total and the address.
+    assert.match(body, /<dd data-total>899\sKč<\/dd>/);
+    assert.match(body, /name="total" value="89900"/);
+    assert.match(body, /value="Lipová 12"/);
+    assert.equal(orderCount(), before);
+  });
+
+  test('an empty basket at the post goes back to the basket page', async () => {
+    const { key, total } = await openCheckout(`${id('sencha')}:1`);
+    const res = await app.post('/checkout', { ...address, key, total });
+    assert.equal(res.status, 303);
+    assert.equal(res.headers.get('location'), '/basket');
+  });
+
+  test('refuses an order from another site', async () => {
+    const value = `${id('sencha')}:1`;
+    const { key, total } = await openCheckout(value);
+    const before = orderCount();
+    const res = await app.post(
+      '/checkout',
+      { ...address, key, total },
+      { ...basket(value), 'sec-fetch-site': 'cross-site' },
+    );
+    assert.equal(res.status, 403);
+    assert.equal(orderCount(), before);
+  });
+
+  test('refuses a form with no key or no total', async () => {
+    const value = basket(`${id('sencha')}:1`);
+    assert.equal((await app.post('/checkout', { ...address, total: '100' }, value)).status, 400);
+    assert.equal((await app.post('/checkout', { ...address, key: 'short', total: '100' }, value)).status, 400);
+    assert.equal((await app.post('/checkout', { ...address, key: newToken() }, value)).status, 400);
+  });
+
+  test('an unknown order page is not found', async () => {
+    for (const path of [`/orders/${newToken()}`, '/orders/1', '/orders/', '/orders/a/b']) {
+      assert.equal((await app.get(path)).status, 404, path);
+    }
+  });
+
+  test('the checkout takes GET and POST only', async () => {
+    const res = await app.get('/checkout', { method: 'PUT' });
+    assert.equal(res.status, 405);
+    assert.equal(res.headers.get('allow'), 'GET, HEAD, POST');
   });
 });
 

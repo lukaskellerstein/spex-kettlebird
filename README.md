@@ -5,7 +5,20 @@ has a photo, a short text, a price, and shows if we have it in stock.
 
 Visitors put teas, teapots and cups in a basket. In the basket they change the
 amount, take a product out, and see the total. A product that is out of stock
-cannot go in. There is no checkout yet.
+cannot go in.
+
+At the checkout, a visitor gives a name, an email and an address in Czechia,
+and makes no account. The store saves the order, with its products, the
+shipping charge and the total, and takes the products from the stock. The
+visitor then sees a page with the order number. There is no payment yet, and
+no confirmation email.
+
+## Shipping charge
+
+Every order pays one flat shipping charge, for the whole order. It is in
+`src/config.ts`, as `shippingCents`, in haléře: `9900` is `99 Kč`. To change
+it, change that number, and start the store again. Orders that are already
+saved keep the charge they had.
 
 The store is one small program and one data file. It runs on this computer.
 
@@ -26,7 +39,8 @@ The first start makes the data file and fills it with sample teas.
 ## Your data
 
 Everything the store knows is in one file: `data/kettlebird.db`. The teas,
-their texts, prices, stock, and photos are all in it.
+their texts, prices, stock, and photos are all in it. So are the orders, with
+the names, addresses and emails of your customers.
 
 **Back it up.** While the store runs, or when it is stopped, type:
 
@@ -41,7 +55,7 @@ Copy that file to a safe place, for example a USB stick or a cloud folder.
 `data/kettlebird.db`, over the old one. Start the store.
 
 **Start again with the sample teas.** Stop the store. Delete
-`data/kettlebird.db`. Start the store.
+`data/kettlebird.db`. Start the store. This also deletes every order.
 
 ## If something goes wrong
 
@@ -59,7 +73,8 @@ Copy that file to a safe place, for example a USB stick or a cloud folder.
   in the browser.
 - **Settings:** environment variables `PORT` (default `3000`), `HOST` (default
   `127.0.0.1`), and `KETTLEBIRD_DB` (default `data/kettlebird.db`, or
-  `:memory:`). The store name and the currency are in `src/config.ts`.
+  `:memory:`). The store name, the currency and the shipping charge are in
+  `src/config.ts`.
 - **Country and currency:** the store sells only inside Czechia, in Czech
   crowns (CZK). Prices are whole numbers in haléře: `18900` is `189 Kč`.
 - **Schema changes:** add `migrations/NNNN-name.sql` with the next number. The
@@ -76,6 +91,21 @@ Copy that file to a safe place, for example a USB stick or a cloud folder.
   out of stock stays, but counts 0. The forms post to `/basket/add`,
   `/basket/update` and `/basket/remove`, and the store refuses a post from
   another site (`Sec-Fetch-Site`, `Origin`).
+- **The checkout** is `src/checkout.ts`, with `GET /checkout` and
+  `POST /checkout`. The address is a street with a house number, a town, and a
+  Czech postal code (5 digits, first digit 1 to 7). The country is fixed. The
+  email check is only its form. A basket with a line that is out of stock now,
+  or above the stock of now, goes back to `/basket?refused=stock`.
+  `placeOrder` checks the stock again, saves the order and takes the stock in
+  one transaction, so the last teapot goes to one order only. It also refuses
+  a total that is not the one the visitor saw (a price changed in between).
+  The form has a random `key`, so a second click gives the same order, not a
+  second one. The order page is `/orders/<token>`: a random 22-character link,
+  so nobody reads another customer's address from an order number. The orders
+  are in the tables `orders` and `order_lines`. A line keeps the product name
+  and price of the time of the order. A saved order takes its products from
+  the stock before any payment (decided 2026-12-01), so the payment (004) must
+  put the stock back for an order that is never paid.
 
 ```sh
 npm install        # dev tools only: TypeScript, Playwright
@@ -88,7 +118,7 @@ npm run verify     # all three
 
 | Folder | What is in it |
 |:--|:--|
-| `src/` | The store: `server.ts` starts it, `app.ts` answers requests, `basket.ts` is the basket, `views/` makes the HTML. |
+| `src/` | The store: `server.ts` starts it, `app.ts` answers requests, `basket.ts` is the basket, `checkout.ts` is the checkout and the orders, `views/` makes the HTML. |
 | `migrations/` | The database schema, one SQL file for each change. |
 | `seed/` | The sample products and their photos. |
 | `public/` | The stylesheet and the icon. |

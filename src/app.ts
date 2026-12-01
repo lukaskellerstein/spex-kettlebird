@@ -13,10 +13,21 @@ import {
   type Basket,
 } from './basket.ts';
 import { getPhoto, listCatalog } from './catalog.ts';
+import {
+  canCheckout,
+  EMPTY_DETAILS,
+  findOrder,
+  isToken,
+  newToken,
+  orderTokenForKey,
+  placeOrder,
+  readDetails,
+} from './checkout.ts';
 import type { Database } from './db.ts';
 import { HttpError, isFromThisSite, readCookie, readForm } from './http.ts';
 import { basketPage } from './views/basket.ts';
 import { catalogPage } from './views/catalog.ts';
+import { checkoutPage, orderPage } from './views/checkout.ts';
 import { errorPage, notFoundPage, refusedPage } from './views/layout.ts';
 
 export type AppOptions = { db: Database; publicDir: string };
@@ -56,6 +67,9 @@ const BASKET_ACTIONS = new Map<string, BasketAction>([
   ['/basket/remove', 'remove'],
 ]);
 
+/** Where the checkout sends a visitor whose basket is short of stock. */
+const BASKET_STOCK_REFUSED = '/basket?refused=stock';
+
 /** The store's HTTP handler. */
 export function createApp({ db, publicDir }: AppOptions): Handler {
   return (req, res) => {
@@ -72,7 +86,7 @@ export function createApp({ db, publicDir }: AppOptions): Handler {
   };
 
   async function route(req: IncomingMessage, res: ServerResponse): Promise<void> {
-    const { pathname } = new URL(req.url ?? '/', 'http://localhost');
+    const { pathname, searchParams } = new URL(req.url ?? '/', 'http://localhost');
 
     const action = BASKET_ACTIONS.get(pathname);
     if (action) {
@@ -80,14 +94,26 @@ export function createApp({ db, publicDir }: AppOptions): Handler {
       return changeBasket(req, res, action);
     }
 
-    if (req.method !== 'GET' && req.method !== 'HEAD') return methodNotAllowed(res, 'GET, HEAD');
+    if (pathname === '/checkout' && req.method === 'POST') return checkout(req, res);
+    if (req.method !== 'GET' && req.method !== 'HEAD') {
+      return methodNotAllowed(res, pathname === '/checkout' ? 'GET, HEAD, POST' : 'GET, HEAD');
+    }
 
-    // These two pages show the visitor's own basket, so no cache keeps them.
+    // These pages show the visitor's own basket or order, so no cache keeps them.
     if (pathname === '/') {
       return sendHtml(res, 200, catalogPage(listCatalog(db), priceBasket(db, readBasket(req))));
     }
     if (pathname === '/basket') {
-      return sendHtml(res, 200, basketPage(priceBasket(db, readBasket(req))));
+      const stockRefused = searchParams.get('refused') === 'stock';
+      return sendHtml(res, 200, basketPage(priceBasket(db, readBasket(req)), { stockRefused }));
+    }
+    if (pathname === '/checkout') return showCheckout(req, res);
+
+    const orderToken = /^\/orders\/([^/]+)$/.exec(pathname)?.[1];
+    if (orderToken !== undefined) {
+      const order = isToken(orderToken) ? findOrder(db, orderToken) : undefined;
+      if (!order) return sendHtml(res, 404, notFoundPage());
+      return sendHtml(res, 200, orderPage(order, priceBasket(db, readBasket(req)).count));
     }
 
     const photo = /^\/photos\/(\d+)$/.exec(pathname);
@@ -130,8 +156,49 @@ export function createApp({ db, publicDir }: AppOptions): Handler {
     if (value !== (readCookie(req, BASKET_COOKIE) ?? '')) {
       res.setHeader('Set-Cookie', basketCookie(value));
     }
-    res.writeHead(303, { ...SECURITY_HEADERS, Location: back, 'Cache-Control': 'no-store' });
-    res.end();
+    redirect(res, back);
+  }
+
+  /** The checkout form, with an empty address. A basket that cannot be ordered goes back. */
+  function showCheckout(req: IncomingMessage, res: ServerResponse): void {
+    const basket = priceBasket(db, readBasket(req));
+    if (basket.lines.length === 0) return redirect(res, '/basket');
+    if (!canCheckout(basket)) return redirect(res, BASKET_STOCK_REFUSED);
+    sendHtml(res, 200, checkoutPage({ basket, details: EMPTY_DETAILS, errors: {}, formKey: newToken() }));
+  }
+
+  /** Places the order, empties the basket, and sends the visitor to the order page. */
+  async function checkout(req: IncomingMessage, res: ServerResponse): Promise<void> {
+    // Another site must not place an order with a visitor's basket.
+    if (!isFromThisSite(req)) throw new HttpError(403, 'The form comes from another site.');
+    const form = await readForm(req);
+    const formKey = form.get('key') ?? '';
+    const seenTotalCents = wholeNumber(form.get('total'));
+    if (!isToken(formKey) || seenTotalCents === undefined) {
+      throw new HttpError(400, 'The checkout form has no key or no total.');
+    }
+
+    // A second click on the button: show the order that the first click placed.
+    const placed = orderTokenForKey(db, formKey);
+    if (placed) return redirect(res, `/orders/${placed}`, basketCookie(''));
+
+    const basket = readBasket(req);
+    const priced = priceBasket(db, basket);
+    if (priced.lines.length === 0) return redirect(res, '/basket');
+    if (!canCheckout(priced)) return redirect(res, BASKET_STOCK_REFUSED);
+
+    const { details, errors } = readDetails(form);
+    if (Object.keys(errors).length > 0) {
+      return sendHtml(res, 422, checkoutPage({ basket: priced, details, errors, formKey }));
+    }
+
+    // placeOrder checks the basket again, in the same transaction as the save.
+    const result = placeOrder(db, basket, details, { formKey, seenTotalCents });
+    if (result.ok) return redirect(res, `/orders/${result.token}`, basketCookie(''));
+    if (result.reason === 'empty') return redirect(res, '/basket');
+    if (result.reason === 'stock') return redirect(res, BASKET_STOCK_REFUSED);
+    // The price or the shipping changed after the visitor saw the total.
+    sendHtml(res, 409, checkoutPage({ basket: result.basket, details, errors: {}, formKey, totalChanged: true }));
   }
 
   function sendPhoto(res: ServerResponse, id: number): void {
@@ -177,6 +244,13 @@ function basketCookie(value: string): string {
 /** A whole number from a form field, such as "3". Anything else is undefined. */
 function wholeNumber(value: string | null): number | undefined {
   return value !== null && /^\d{1,9}$/.test(value.trim()) ? Number(value.trim()) : undefined;
+}
+
+/** Sends the visitor to another page, after a form (303 See Other). */
+function redirect(res: ServerResponse, location: string, cookie?: string): void {
+  if (cookie) res.setHeader('Set-Cookie', cookie);
+  res.writeHead(303, { ...SECURITY_HEADERS, Location: location, 'Cache-Control': 'no-store' });
+  res.end();
 }
 
 function methodNotAllowed(res: ServerResponse, allow: string): void {

@@ -16,9 +16,14 @@ export const SHOP = {
   tagline: 'Loose-leaf tea, teapots and cups',
   // The store sells and ships only inside Czechia (decided 2026-12-01).
   country: 'CZ',
+  countryName: 'Czechia',
   currency: 'CZK',
   // Prices are written the Czech way: 1 490 Kč.
   locale: 'cs-CZ',
+  // Shipping: one flat charge for each order, in haléře. Change it here, and
+  // restart the store. A saved order keeps the charge it was placed with.
+  // 99 Kč for now (decided 2026-12-01).
+  shippingCents: 9900,
 } as const;
 
 export type Config = {

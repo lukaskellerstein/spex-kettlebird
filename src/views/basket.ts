@@ -1,4 +1,5 @@
 import { MAX_QUANTITY, type BasketLine, type PricedBasket } from '../basket.ts';
+import { canCheckout } from '../checkout.ts';
 import { SHOP } from '../config.ts';
 import { formatPrice } from '../money.ts';
 import { html } from './html.ts';
@@ -6,8 +7,12 @@ import { layout } from './layout.ts';
 
 const price = (cents: number) => formatPrice(cents, SHOP.currency, SHOP.locale);
 
-/** What is in the visitor's basket: each line, its amount and sum, and the total. */
-export function basketPage(basket: PricedBasket): string {
+/**
+ * What is in the visitor's basket: each line, its amount and sum, the total,
+ * and the way to the checkout. stockRefused: the checkout sent the visitor
+ * back, because a line is out of stock now, or above the stock of now.
+ */
+export function basketPage(basket: PricedBasket, { stockRefused = false } = {}): string {
   const options = { basketCount: basket.count, onBasketPage: true };
   if (basket.lines.length === 0) {
     return layout(
@@ -20,10 +25,14 @@ export function basketPage(basket: PricedBasket): string {
     );
   }
 
+  const ready = canCheckout(basket);
   return layout(
     'Your basket',
     html`<section class="basket">
         <h1>Your basket</h1>
+        ${stockRefused && !ready
+          ? html`<p class="notice" data-notice>We cannot take the order yet. Some things in your basket are out of stock now, or we have fewer than you asked for.</p>`
+          : null}
         <ul class="basket-lines">
           ${basket.lines.map(basketLine)}
         </ul>
@@ -31,6 +40,12 @@ export function basketPage(basket: PricedBasket): string {
           <span>Total, without shipping</span>
           <strong class="price" data-total>${price(basket.totalCents)}</strong>
         </p>
+        ${ready
+          ? html`<div class="basket-next">
+          <p class="basket-shipping">Shipping inside ${SHOP.countryName}: ${price(SHOP.shippingCents)} for the whole order.</p>
+          <a class="button" href="/checkout">Go to checkout</a>
+        </div>`
+          : html`<p class="basket-next basket-note" data-checkout-blocked>To check out, remove what is out of stock, and update the amounts marked in red.</p>`}
         <p><a href="/">Back to our teas</a></p>
       </section>`,
     options,

@@ -2,7 +2,8 @@ import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures.ts';
 
 // The basket, as a visitor uses it. Each test has its own browser, so its own
-// basket. The store runs with the seed products, and no test changes the stock.
+// basket. The store runs with the seed products. Only checkout.spec.ts changes
+// the stock, and only of Milk Oolong and porcelain cups.
 
 const card = (page: Page, name: string) =>
   page.locator('[data-product]').filter({ has: page.getByRole('heading', { name, exact: true }) });
