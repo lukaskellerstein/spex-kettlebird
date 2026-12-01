@@ -1,6 +1,6 @@
 feature: "002"
 approvals:
-  tasks: 166fb49421fe5e93
+  tasks: d5ec55766c3a2ba4
   spec: 02f015c9a7a4b3ed
   requirements: c94a523df9471ce1
 approach: >-
@@ -95,7 +95,7 @@ tasks:
       Write src/basket.ts with no node: import beyond types. readBasket finds the cookie named basket among the pairs of a Cookie header (split on ";", trimmed) and parses its value as E2; anything else gives []. basketSetCookie writes the D12 line. knownEntries keeps the entries whose id is a product, in order. addPiece, setAmount and removeLine follow D13 and return a new list, never changing the one given. basketLines follows E3, leaves out unknown ids and keeps the cookie order. basketTotal sums sumCzk; basketPieces sums amount. Write src/basket.test.ts on node:test with SEED (id = index + 1, so Sencha is 1, Da Hong Pao 6, Cast-iron teapot 9): "1:2.9:1" reads as 2 entries; "hello", "1:0", "1:2.1:3" and a missing cookie read as []; Sencha added to 10 Sencha stays 10; adding Da Hong Pao changes nothing; set 11 gives 10, set 0 takes the line out; a cookie of 15 Sencha shows amount 10, sum 1890 and "Only 10 in stock"; 2 Da Hong Pao shows 0, sum 0 and "Out of stock"; 2 Sencha and 1 teapot total 1668 and 3 pieces; the Set-Cookie line of the 9 products in stock at 10 each is under 4096 bytes.
     done_when: >-
       `npm run test:unit` exits 0, and src/basket.test.ts shows that readBasket("basket=1:2.9:1") gives [{id 1, amount 2}, {id 9, amount 1}], readBasket("basket=hello") gives [], and a cookie of 15 Sencha gives a line with amount 10 and sumCzk 1890.
-    status: todo
+    status: done
   - id: T02
     title: The store page gets the Basket (n) link and an Add to basket form per product in stock
     kind: foundational
@@ -119,7 +119,7 @@ tasks:
       In src/page.ts export escapeHtml as it is. renderStorePage takes a second parameter basketPieces, 0 when not given, so the one-argument call of 001 still compiles. Right after the h1 it writes <a href="/basket" data-basket-link>Basket (n)</a> with n = basketPieces. In each article of a product with a stock of 1 or more, after p data-stock, it writes the Add to basket form exactly as the contract shows it, with the hidden id field set to the product id; an article with a stock of 0 has no form. Every other part of the store page stays as 001's contract says. Extend src/page.test.ts: 9 Add to basket forms for the seed, none in the Da Hong Pao article, each with action "/basket/add" and its product id; the link reads "Basket (0)" with no second argument and "Basket (3)" with 3.
     done_when: >-
       `npm run test:unit` exits 0, and src/page.test.ts shows that renderStorePage of the seed has 9 forms with action "/basket/add", none in the Da Hong Pao article, and a link to "/basket" that reads "Basket (3)" when basketPieces is 3.
-    status: todo
+    status: done
   - id: T03
     title: Render the basket page from the basket lines
     kind: foundational
@@ -145,11 +145,11 @@ tasks:
       Write src/basket-page.ts: renderBasketPage returns a whole HTML document like the store page (html lang en, meta charset utf-8, title "Basket - Kettlebird", a short inline style, no script) with the body of the contract, GET /basket: h1 Basket; one article data-line per line, in the order given, with exactly the parts, attributes and order the contract shows (h3, p data-price, the amount form with value the amount, min 0 and max the stock, p data-sum, p data-stock-note only when stockNote is not empty, the Remove form); then p data-total with formatPrice(basketTotal(lines)) and the link to / "Back to the store". With no line: p data-empty "Your basket is empty" and the link to /, no data-total. No button that places an order, no shipping. Escape every product field with escapeHtml. Write src/basket-page.test.ts on node:test with SEED (id = index + 1): 2 Sencha and 1 Cast-iron teapot give 2 articles in that order, "378 CZK", "1290 CZK" and data-total "1668 CZK"; a line with stockNote "Only 10 in stock" shows it, one with "" has no data-stock-note; no line gives "Your basket is empty" and no data-total.
     done_when: >-
       `npm run test:unit` exits 0, and src/basket-page.test.ts shows that the lines of 2 Sencha and 1 Cast-iron teapot render 2 articles data-line with the sums "378 CZK" and "1290 CZK" and a p data-total of "1668 CZK", and no line renders "Your basket is empty".
-    status: todo
+    status: done
   - id: T04
     title: Add to basket, the basket page at /basket and the Basket (n) link, served with the basket cookie
     kind: story
-    requirements: [REQ-002-001, REQ-002-002, REQ-002-003, REQ-002-004, REQ-002-005, REQ-002-007, REQ-002-008, REQ-002-009, REQ-002-013, REQ-002-014, REQ-002-016, REQ-002-018, REQ-002-020, REQ-002-021, REQ-002-022, REQ-002-023, REQ-002-025, REQ-002-026, REQ-002-027]
+    requirements: [REQ-002-001, REQ-002-002, REQ-002-003, REQ-002-004, REQ-002-005, REQ-002-007, REQ-002-008, REQ-002-009, REQ-002-014, REQ-002-016, REQ-002-018, REQ-002-020, REQ-002-021, REQ-002-022, REQ-002-023, REQ-002-025, REQ-002-026, REQ-002-027]
     depends_on: [T01, T02, T03]
     paths:
       - src/server.ts
