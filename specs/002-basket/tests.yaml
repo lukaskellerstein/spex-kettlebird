@@ -1,0 +1,496 @@
+# The proof plan of 002-basket, written by the test analyst from the claims and contracts/basket-page.md.
+# Script tests are HTTP only (Playwright `request` fixture, node:child_process, node:net, node:fs, node:sqlite):
+# never the page, context or browser fixture (.claude/rules/browser-tests.md). The HTML the store sends is what a
+# visitor sees: a press of a button is the POST its form sends (application/x-www-form-urlencoded, maxRedirects 0).
+# "Start the store": `npm start` in the store folder as a child in its own process group, PORT a free port,
+# DATA_FILE kettlebird.db in a new empty temp folder; poll GET / every 100 ms until it answers 200, at most 5 s.
+# Stop it with SIGINT to that group (SIGKILL after 5 s). "The ids": read once after the start with DatabaseSync of
+# node:sqlite, `SELECT id, name FROM products` on DATA_FILE, so a test never guesses an id.
+# "Basket cookie X": the request sends the header `Cookie: basket=X`, X built from the ids (as <id>:<amount> joined by ".").
+# "Read a line": in GET /basket, the `<article data-line="<name>">`: its h3 text, p data-price, the value of
+#   input name="amount", p data-sum, p data-stock-note (or none). The total: the text of p data-total.
+# Seed: Sencha 189, Cast-iron teapot 1290, Assam 159, Da Hong Pao 349 (stock 0); every other stock is 10.
+feature: "002"
+approvals:
+  tests: 2c62da8425e6de30
+tests:
+  # ---- adding to the basket ----------------------------------------------------------------------------
+  - id: TS01
+    covers: [REQ-002-001/AC-1]
+    kind: script
+    name: REQ_002_001_AC_1_add_sencha_gives_one_line
+    file: tests/acceptance/basket.spec.ts
+    steps:
+      - start the store; read the ids
+      - in a new request context that keeps the cookies it is sent and has none yet, send POST /basket/add with the body id=<id of Sencha>, maxRedirects 0
+      - in the same context, send GET /basket and read every article data-line
+    expect:
+      - the add answers 303
+      - 'the basket page holds exactly 1 article data-line, data-line "Sencha"'
+      - 'that line: h3 "Sencha", p data-price "189 CZK", amount value "1", p data-sum "189 CZK"'
+
+  - id: TS02
+    covers: [REQ-002-001/AC-2]
+    kind: script
+    name: REQ_002_001_AC_2_two_sencha_one_teapot_two_lines
+    file: tests/acceptance/basket.spec.ts
+    steps:
+      - start the store; read the ids
+      - in a new request context that keeps cookies and has none yet, send POST /basket/add with id=<id of Sencha> twice, then with id=<id of Cast-iron teapot> once, each with maxRedirects 0
+      - in the same context, send GET /basket and read every article data-line, in the order of the HTML
+    expect:
+      - each of the 3 adds answers 303
+      - 'the data-line values, in order, are exactly ["Sencha", "Cast-iron teapot"]'
+      - 'Sencha: amount "2", p data-sum "378 CZK"'
+      - 'Cast-iron teapot: amount "1", p data-sum "1290 CZK"'
+
+  - id: TS03
+    covers: [REQ-002-002/AC-1]
+    kind: script
+    name: REQ_002_002_AC_1_one_add_button_per_product_in_stock
+    file: tests/acceptance/basket.spec.ts
+    steps:
+      - start the store; read the ids
+      - send GET / with no cookie; for each article data-product, read its forms with action "/basket/add", their hidden input name="id" value and their button text
+    expect:
+      - each of the 9 articles other than Da Hong Pao, Cast-iron teapot and Porcelain cup among them, holds exactly 1 form method post action "/basket/add" with 1 button whose text is "Add to basket"
+      - the hidden id of each such form equals the id of the product of its article
+      - the article "Da Hong Pao" holds no form with action "/basket/add" and no "Add to basket" text
+      - the page holds exactly 9 forms with action "/basket/add"
+
+  - id: TS04
+    covers: [REQ-002-003/AC-1]
+    kind: script
+    name: REQ_002_003_AC_1_add_out_of_stock_leaves_basket
+    file: tests/acceptance/basket.spec.ts
+    steps:
+      - start the store; read the ids
+      - send POST /basket/add with id=<id of Da Hong Pao>, the basket cookie <id of Sencha>:1, maxRedirects 0; read its status, Location and Set-Cookie
+      - send GET /basket with the basket cookie that answer set (its value before the first ";")
+    expect:
+      - the answer is 303 with the Location "/basket"
+      - 'the basket cookie it sets has the value "<id of Sencha>:1"'
+      - 'the basket page holds exactly 1 article data-line, "Sencha", with amount "1", and no data-line "Da Hong Pao"'
+
+  # ---- the basket page ----------------------------------------------------------------------------------
+  - id: TS05
+    covers: [REQ-002-004/AC-1]
+    kind: script
+    name: REQ_002_004_AC_1_each_line_name_price_amount_sum
+    file: tests/acceptance/basket.spec.ts
+    steps:
+      - start the store; read the ids
+      - send GET /basket with the basket cookie <id of Sencha>:2.<id of Cast-iron teapot>:1; read both lines
+    expect:
+      - 'Sencha: h3 "Sencha", p data-price "189 CZK", amount "2", p data-sum "378 CZK"'
+      - 'Cast-iron teapot: h3 "Cast-iron teapot", p data-price "1290 CZK", amount "1", p data-sum "1290 CZK"'
+      - each line holds exactly 1 h3, 1 p data-price, 1 input name="amount" and 1 p data-sum
+
+  - id: TS06
+    covers: [REQ-002-005/AC-1]
+    kind: script
+    name: REQ_002_005_AC_1_total_1668_no_shipping
+    file: tests/acceptance/basket.spec.ts
+    steps:
+      - start the store; read the ids
+      - send GET /basket with the basket cookie <id of Sencha>:2.<id of Cast-iron teapot>:1; read the p data-total and the text of the whole body
+    expect:
+      - 'the page holds exactly 1 p data-total, whose text is "1668 CZK"'
+      - the body text holds neither "shipping" nor "Shipping" nor "delivery" nor "Delivery"
+
+  - id: TS07
+    covers: [REQ-002-006/AC-1]
+    kind: script
+    name: REQ_002_006_AC_1_set_eleven_gives_stock_ten
+    file: tests/acceptance/basket.spec.ts
+    steps:
+      - start the store; read the ids
+      - send POST /basket/set with id=<id of Sencha>&amount=11, the basket cookie <id of Sencha>:2, maxRedirects 0
+      - send GET /basket with the basket cookie that answer set; read the Sencha line
+    expect:
+      - the set answers 303
+      - 'Sencha: amount "10", p data-sum "1890 CZK"'
+
+  - id: TS08
+    covers: [REQ-002-006/AC-2]
+    kind: script
+    name: REQ_002_006_AC_2_add_at_stock_stays_ten
+    file: tests/acceptance/basket.spec.ts
+    steps:
+      - start the store; read the ids
+      - send POST /basket/add with id=<id of Sencha>, the basket cookie <id of Sencha>:10, maxRedirects 0
+      - send GET /basket with the basket cookie that answer set; read the Sencha line
+    expect:
+      - the add answers 303, and the basket cookie it sets has the value "<id of Sencha>:10"
+      - 'Sencha: amount "10"'
+
+  - id: TS09
+    covers: [REQ-002-007/AC-1]
+    kind: script
+    name: REQ_002_007_AC_1_only_ten_in_stock_note
+    file: tests/acceptance/basket.spec.ts
+    steps:
+      - start the store; read the ids
+      - send GET /basket with the basket cookie <id of Sencha>:10.<id of Assam>:2; read both lines
+    expect:
+      - 'the Sencha line holds exactly 1 p data-stock-note, text "Only 10 in stock"'
+      - the Assam line holds no p data-stock-note, and its text holds neither "in stock" nor "Out of stock"
+
+  - id: TS10
+    covers: [REQ-002-008/AC-1]
+    kind: script
+    name: REQ_002_008_AC_1_cookie_fifteen_shows_stock_ten
+    file: tests/acceptance/basket.spec.ts
+    steps:
+      - start the store; read the ids
+      - send GET /basket with the basket cookie <id of Sencha>:15; read the Sencha line
+    expect:
+      - 'Sencha: amount "10", p data-sum "1890 CZK", p data-stock-note "Only 10 in stock"'
+
+  - id: TS11
+    covers: [REQ-002-009/AC-1]
+    kind: script
+    name: REQ_002_009_AC_1_out_of_stock_line_zero_sum
+    file: tests/acceptance/basket.spec.ts
+    steps:
+      - start the store; read the ids
+      - send GET /basket with the basket cookie <id of Da Hong Pao>:2.<id of Sencha>:1; read both lines and the total
+    expect:
+      - 'Da Hong Pao: p data-stock-note "Out of stock", amount "0", p data-sum "0 CZK"'
+      - 'the p data-total reads "189 CZK"'
+
+  # ---- changing and removing ----------------------------------------------------------------------------
+  - id: TS12
+    covers: [REQ-002-010/AC-1]
+    kind: script
+    name: REQ_002_010_AC_1_set_five_kept
+    file: tests/acceptance/basket.spec.ts
+    steps:
+      - start the store; read the ids
+      - send POST /basket/set with id=<id of Sencha>&amount=5, the basket cookie <id of Sencha>:2, maxRedirects 0
+      - send GET /basket with the basket cookie that answer set; read the Sencha line
+    expect:
+      - the set answers 303
+      - 'Sencha: amount "5", p data-sum "945 CZK"'
+
+  - id: TS13
+    covers: [REQ-002-011/AC-1]
+    kind: script
+    name: REQ_002_011_AC_1_set_zero_takes_line_out
+    file: tests/acceptance/basket.spec.ts
+    steps:
+      - start the store; read the ids
+      - send POST /basket/set with id=<id of Sencha>&amount=0, the basket cookie <id of Sencha>:2.<id of Cast-iron teapot>:1, maxRedirects 0
+      - send GET /basket with the basket cookie that answer set; read every line and the total
+    expect:
+      - the set answers 303
+      - 'the page holds exactly 1 article data-line, "Cast-iron teapot"'
+      - 'the p data-total reads "1290 CZK"'
+
+  - id: TS14
+    covers: [REQ-002-012/AC-1]
+    kind: script
+    name: REQ_002_012_AC_1_remove_teapot_line
+    file: tests/acceptance/basket.spec.ts
+    steps:
+      - start the store; read the ids
+      - send GET /basket with the basket cookie <id of Sencha>:2.<id of Cast-iron teapot>:1; in the Cast-iron teapot line, read the form whose button text is "Remove", its action and its hidden id
+      - send POST to that action with id=<that hidden id> and the same cookie, maxRedirects 0
+      - send GET /basket with the basket cookie that answer set; read every line and the total
+    expect:
+      - 'the Remove form has the action "/basket/remove" and the hidden id of Cast-iron teapot'
+      - the remove answers 303
+      - 'the page holds exactly 1 article data-line, "Sencha", and the p data-total reads "378 CZK"'
+
+  - id: TS15
+    covers: [REQ-002-013/AC-1]
+    kind: script
+    name: REQ_002_013_AC_1_no_cookie_empty_basket
+    file: tests/acceptance/basket.spec.ts
+    steps:
+      - start the store
+      - send GET /basket with no cookie
+    expect:
+      - the status is 200
+      - 'the page holds the text "Your basket is empty" and an a element with href "/"'
+      - the page holds no article data-line and no p data-total
+
+  - id: TS16
+    covers: [REQ-002-013/AC-2]
+    kind: script
+    name: REQ_002_013_AC_2_remove_last_line_empty
+    file: tests/acceptance/basket.spec.ts
+    steps:
+      - start the store; read the ids
+      - in a new request context that keeps cookies, send POST /basket/add with id=<id of Sencha>, then POST /basket/remove with id=<id of Sencha>, each with maxRedirects 0
+      - in the same context, send GET /basket
+    expect:
+      - both answers are 303
+      - 'the page holds the text "Your basket is empty" and no article data-line'
+
+  # ---- the store page link ------------------------------------------------------------------------------
+  - id: TS17
+    covers: [REQ-002-014/AC-1]
+    kind: script
+    name: REQ_002_014_AC_1_basket_zero_link_and_catalog_kept
+    file: tests/acceptance/basket.spec.ts
+    steps:
+      - start the store
+      - send GET / with no cookie; read each a element with href "/basket", and each section data-group with its article data-product values, in order
+    expect:
+      - 'the page holds exactly 1 a href "/basket", whose text, trimmed, is "Basket (0)"'
+      - 'the data-group values, in order, are ["Green", "Black", "Oolong", "Herbal", "Teapots and cups"], each with 2 articles: Gunpowder, Sencha · Assam, Darjeeling · Da Hong Pao, Tieguanyin · Chamomile, Peppermint · Cast-iron teapot, Porcelain cup'
+
+  - id: TS18
+    covers: [REQ-002-014/AC-2]
+    kind: script
+    name: REQ_002_014_AC_2_basket_three_link
+    file: tests/acceptance/basket.spec.ts
+    steps:
+      - start the store; read the ids
+      - send GET / with the basket cookie <id of Sencha>:2.<id of Cast-iron teapot>:1
+    expect:
+      - 'the a href "/basket" reads "Basket (3)"'
+
+  # ---- the answers and the cookie -----------------------------------------------------------------------
+  - id: TS19
+    covers: [REQ-002-015/AC-1]
+    kind: script
+    name: REQ_002_015_AC_1_add_set_remove_answer_303_to_basket
+    file: tests/acceptance/basket.spec.ts
+    steps:
+      - start the store; read the ids
+      - with no cookie and maxRedirects 0, send POST /basket/add with id=<id of Sencha>, POST /basket/set with id=<id of Sencha>&amount=3, and POST /basket/remove with id=<id of Sencha>
+    expect:
+      - 'each of the 3 answers has status 303 and the header Location exactly "/basket"'
+
+  - id: TS20
+    covers: [REQ-002-016/AC-1]
+    kind: script
+    name: REQ_002_016_AC_1_cookie_attributes_max_age_7200
+    file: tests/acceptance/basket.spec.ts
+    steps:
+      - start the store; read the ids
+      - with no cookie and maxRedirects 0, send POST /basket/add with id=<id of Sencha>; read every set-cookie header of the answer (headersArray)
+      - split the basket one on ";" and trim each part
+    expect:
+      - 'exactly 1 Set-Cookie, whose first part is "basket=<id of Sencha>:1"'
+      - 'its other parts hold "Max-Age=7200", "Path=/", "HttpOnly" and "SameSite=Lax" (attribute names case-insensitive), and Max-Age is 7200 s'
+
+  - id: TS21
+    covers: [REQ-002-017/AC-1]
+    kind: script
+    name: REQ_002_017_AC_1_last_line_out_clears_cookie
+    file: tests/acceptance/basket.spec.ts
+    steps:
+      - start the store; read the ids
+      - send POST /basket/remove with id=<id of Sencha>, the basket cookie <id of Sencha>:1, maxRedirects 0; read its set-cookie headers and split the basket one on ";"
+    expect:
+      - the answer is 303
+      - 'exactly 1 Set-Cookie, named "basket", with the parts "Max-Age=0" and "Path=/"'
+
+  - id: TS22
+    covers: [REQ-002-018/AC-1]
+    kind: script
+    name: REQ_002_018_AC_1_no_cookie_but_basket
+    file: tests/acceptance/basket.spec.ts
+    steps:
+      - start the store; read the ids
+      - in a new request context that keeps cookies and has none, send GET /, then POST /basket/add with id=<id of Sencha> and maxRedirects 0, then GET /basket; read every set-cookie header of each answer (headersArray)
+    expect:
+      - GET / has no set-cookie header
+      - 'the add has exactly 1 set-cookie header, and the name before its "=" is "basket"'
+      - GET /basket has no set-cookie header
+
+  - id: TS23
+    covers: [REQ-002-019/AC-1]
+    kind: script
+    name: REQ_002_019_AC_1_full_basket_cookie_under_4096_bytes
+    file: tests/acceptance/basket.spec.ts
+    steps:
+      - start the store; read the ids
+      - in a new request context that keeps cookies, send POST /basket/set with id=<id>&amount=10 for each of the 9 products other than Da Hong Pao, one after the other, each with maxRedirects 0
+      - 'take the set-cookie header of the last answer and count the bytes (UTF-8) of the whole line "Set-Cookie: <its value>"'
+    expect:
+      - each of the 9 answers is 303
+      - the last answer sets the cookie "basket", holding 9 pairs <id>:10
+      - the line is under 4096 bytes
+
+  - id: TS24
+    covers: [REQ-002-020/AC-1]
+    kind: script
+    name: REQ_002_020_AC_1_basket_survives_restart
+    file: tests/acceptance/basket.spec.ts
+    steps:
+      - start the store; read the ids
+      - in a new request context that keeps cookies, send POST /basket/add with id=<id of Sencha> twice and with id=<id of Cast-iron teapot> once, each with maxRedirects 0; read the value of the basket cookie the last answer set
+      - send SIGINT to the process group of the store and wait until it exits, at most 5 s
+      - start the store again with the same DATA_FILE and a new free port
+      - send GET /basket on the new port with the basket cookie read above; read both lines and the total
+    expect:
+      - 'Sencha amount "2", Cast-iron teapot amount "1"'
+      - 'the p data-total reads "1668 CZK"'
+
+  - id: TS25
+    covers: [REQ-002-021/AC-1]
+    kind: script
+    name: REQ_002_021_AC_1_price_of_now_after_change
+    file: tests/acceptance/basket.spec.ts
+    steps:
+      - start the store; read the ids
+      - send GET /basket with the basket cookie <id of Sencha>:2; read the Sencha line
+      - send SIGINT to the process group of the store and wait until it exits, at most 5 s
+      - open DATA_FILE with DatabaseSync of node:sqlite, run `UPDATE products SET price_czk = 199 WHERE name = 'Sencha'`, and close it
+      - start the store again with the same DATA_FILE and a new free port; send GET /basket with the same cookie; read the Sencha line
+    expect:
+      - 'before: p data-price "189 CZK", p data-sum "378 CZK"'
+      - the UPDATE changes exactly 1 row
+      - 'after: p data-price "199 CZK", p data-sum "398 CZK"'
+
+  - id: TS26
+    covers: [REQ-002-022/AC-1]
+    kind: script
+    name: REQ_002_022_AC_1_unknown_id_left_out
+    file: tests/acceptance/basket.spec.ts
+    steps:
+      - start the store; read the ids, and check no product has the id 999
+      - send GET /basket and GET / with the basket cookie <id of Sencha>:1.999:1
+    expect:
+      - 'the basket page holds exactly 1 article data-line, "Sencha"'
+      - 'the a href "/basket" of the store page reads "Basket (1)"'
+
+  - id: TS27
+    covers: [REQ-002-023/AC-1]
+    kind: script
+    name: REQ_002_023_AC_1_unreadable_cookie_is_empty
+    file: tests/acceptance/basket.spec.ts
+    steps:
+      - start the store
+      - 'send GET /basket and GET / with the header `Cookie: basket=hello`'
+    expect:
+      - both answer 200
+      - 'the basket page holds "Your basket is empty" and no article data-line'
+      - 'the a href "/basket" of the store page reads "Basket (0)"'
+
+  - id: TS28
+    covers: [REQ-002-024/AC-1]
+    kind: script
+    name: REQ_002_024_AC_1_bad_id_or_amount_400
+    file: tests/acceptance/basket.spec.ts
+    steps:
+      - start the store; read the ids, and check no product has the id 999
+      - with the basket cookie <id of Sencha>:1 and maxRedirects 0, send POST /basket/add with id=999, POST /basket/set with id=<id of Sencha>&amount=-1, and POST /basket/set with id=<id of Sencha>&amount=abc
+      - send GET /basket with the same cookie; read the Sencha line
+    expect:
+      - 'each of the 3 answers has status 400, a body with an a element whose href is "/", and no set-cookie header'
+      - 'the basket page holds exactly 1 article data-line, "Sencha", with amount "1"'
+
+  - id: TS29
+    covers: [REQ-002-025/AC-1]
+    kind: script
+    name: REQ_002_025_AC_1_body_over_1024_bytes_413
+    file: tests/acceptance/basket.spec.ts
+    steps:
+      - start the store; read the ids
+      - build the body "id=<id of Sencha>&pad=" followed by "x" until it is exactly 1025 bytes
+      - send POST /basket/add with that body, Content-Type application/x-www-form-urlencoded, the basket cookie <id of Sencha>:1, maxRedirects 0
+      - send GET /basket with the same cookie; read the Sencha line
+    expect:
+      - the body sent is 1025 bytes, over 1024 bytes
+      - the answer has status 413 and no set-cookie header
+      - 'the basket page holds exactly 1 article data-line, "Sencha", with amount "1"'
+
+  - id: TS30
+    covers: [REQ-002-026/AC-1]
+    kind: script
+    name: REQ_002_026_AC_1_basket_page_200_html
+    file: tests/acceptance/basket.spec.ts
+    steps:
+      - start the store
+      - with no cookie, send GET /basket
+    expect:
+      - the status is 200
+      - 'the Content-Type header is "text/html; charset=utf-8"'
+
+  - id: TS31
+    covers: [REQ-002-027/AC-1]
+    kind: script
+    name: REQ_002_027_AC_1_unknown_address_or_method_404
+    file: tests/acceptance/basket.spec.ts
+    steps:
+      - start the store
+      - with no cookie and maxRedirects 0, send GET /products/sencha, GET /search?q=sencha, GET /basket/clear, POST / with the body id=1, and GET /basket/add
+    expect:
+      - each of the 5 answers has status 404
+
+  # ---- the tasks: each done_when as commands ------------------------------------------------------------
+  - id: TS32
+    covers: [T01]
+    kind: script
+    driver: shell
+    steps:
+      - npm run test:unit
+      - node --test src/basket.test.ts
+      - |-
+        node --input-type=module -e 'import assert from "node:assert/strict"; import { readBasket, basketLines, basketSetCookie } from "./src/basket.ts"; import { SEED } from "./src/catalog.ts"; const P = SEED.map((p, i) => ({ ...p, id: i + 1 })); assert.equal(P[0].name, "Sencha"); assert.equal(P[8].name, "Cast-iron teapot"); assert.deepEqual(readBasket("basket=1:2.9:1"), [{ id: 1, amount: 2 }, { id: 9, amount: 1 }]); assert.deepEqual(readBasket("basket=hello"), []); assert.deepEqual(readBasket(undefined), []); const l = basketLines(readBasket("basket=1:15"), P); assert.equal(l.length, 1); assert.equal(l[0].amount, 10); assert.equal(l[0].sumCzk, 1890); assert.equal(l[0].stockNote, "Only 10 in stock"); assert.equal(basketSetCookie([{ id: 1, amount: 1 }]), "basket=1:1; Max-Age=7200; Path=/; HttpOnly; SameSite=Lax"); assert.equal(basketSetCookie([]), "basket=; Max-Age=0; Path=/");'
+    expect:
+      - every command exits 0
+      - readBasket("basket=1:2.9:1") gives [{id 1, amount 2}, {id 9, amount 1}]; "basket=hello" and no header give []
+      - a cookie of 15 Sencha gives 1 line with amount 10, sumCzk 1890 and stockNote "Only 10 in stock"
+      - 'basketSetCookie writes "basket=1:1; Max-Age=7200; Path=/; HttpOnly; SameSite=Lax", and "basket=; Max-Age=0; Path=/" for no line'
+
+  - id: TS33
+    covers: [T02]
+    kind: script
+    driver: shell
+    steps:
+      - npm run test:unit
+      - node --test src/page.test.ts
+      - |-
+        node --input-type=module -e 'import assert from "node:assert/strict"; import { renderStorePage } from "./src/page.ts"; import { SEED } from "./src/catalog.ts"; const P = SEED.map((p, i) => ({ ...p, id: i + 1 })); const html = renderStorePage(P, 3); assert.equal(html.split(`action="/basket/add"`).length - 1, 9); const arts = html.split("<article").slice(1); const dhp = arts.find((a) => a.includes(`data-product="Da Hong Pao"`)); assert.ok(dhp); assert.ok(!dhp.split("</article>")[0].includes("/basket/add")); assert.ok(html.includes(`<a href="/basket" data-basket-link>Basket (3)</a>`)); assert.ok(renderStorePage(P).includes("Basket (0)"));'
+    expect:
+      - every command exits 0
+      - renderStorePage of the seed with 3 pieces holds 9 forms with action "/basket/add", none in the Da Hong Pao article
+      - 'it holds <a href="/basket" data-basket-link>Basket (3)</a>, and with no second argument "Basket (0)"'
+
+  - id: TS34
+    covers: [T03]
+    kind: script
+    driver: shell
+    steps:
+      - npm run test:unit
+      - node --test src/basket-page.test.ts
+      - |-
+        node --input-type=module -e 'import assert from "node:assert/strict"; import { renderBasketPage } from "./src/basket-page.ts"; import { readBasket, basketLines } from "./src/basket.ts"; import { SEED } from "./src/catalog.ts"; const P = SEED.map((p, i) => ({ ...p, id: i + 1 })); const html = renderBasketPage(basketLines(readBasket("basket=1:2.9:1"), P)); assert.equal(html.split("<article data-line=").length - 1, 2); assert.ok(html.indexOf(`data-line="Sencha"`) < html.indexOf(`data-line="Cast-iron teapot"`)); assert.ok(html.includes("<p data-sum>378 CZK</p>")); assert.ok(html.includes("<p data-sum>1290 CZK</p>")); assert.ok(html.includes("<p data-total>1668 CZK</p>")); assert.ok(!html.includes("Your basket is empty")); const empty = renderBasketPage([]); assert.ok(empty.includes("Your basket is empty")); assert.ok(!empty.includes("data-total"));'
+    expect:
+      - every command exits 0
+      - 2 Sencha and 1 Cast-iron teapot render 2 article data-line, Sencha first, with p data-sum "378 CZK" and "1290 CZK" and p data-total "1668 CZK", and no "Your basket is empty"
+      - no line renders "Your basket is empty" and no data-total
+
+  - id: TS35
+    covers: [T04]
+    kind: script
+    driver: shell
+    steps:
+      - npm run test:unit
+      - node --test src/server.test.ts
+      - |-
+        node --input-type=module -e 'import assert from "node:assert/strict"; import { createStoreServer } from "./src/server.ts"; import { SEED } from "./src/catalog.ts"; const P = SEED.map((p, i) => ({ ...p, id: i + 1 })); const server = createStoreServer({ listProducts: () => P, photosDir: "public/photos" }); await new Promise((r) => server.listen(0, r)); const base = "http://localhost:" + server.address().port; try { const add = await fetch(base + "/basket/add", { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" }, body: "id=1", redirect: "manual" }); assert.equal(add.status, 303); assert.equal(add.headers.get("location"), "/basket"); const c = add.headers.getSetCookie(); assert.equal(c.length, 1); assert.ok(c[0].startsWith("basket=1:1;"), c[0]); assert.ok(c[0].includes("Max-Age=7200"), c[0]); const page = await fetch(base + "/basket", { headers: { cookie: "basket=1:2.9:1" } }); assert.equal(page.status, 200); assert.ok((await page.text()).includes("<p data-total>1668 CZK</p>")); } finally { server.closeAllConnections(); server.close(); }'
+    expect:
+      - every command exits 0
+      - POST /basket/add with id=1 and no cookie answers 303, Location /basket, with 1 Set-Cookie that starts "basket=1:1;" and holds Max-Age=7200
+      - 'GET /basket with the cookie basket=1:2.9:1 answers 200 with <p data-total>1668 CZK</p>'
+
+  - id: TS36
+    covers: [T05]
+    kind: script
+    driver: shell
+    steps:
+      - npm run test:unit
+      - node --test src/server.test.ts
+      - |-
+        node --input-type=module -e 'import assert from "node:assert/strict"; import { createStoreServer } from "./src/server.ts"; import { SEED } from "./src/catalog.ts"; const P = SEED.map((p, i) => ({ ...p, id: i + 1 })); const server = createStoreServer({ listProducts: () => P, photosDir: "public/photos" }); await new Promise((r) => server.listen(0, r)); const base = "http://localhost:" + server.address().port; const post = (path, body, cookie) => fetch(base + path, { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded", cookie }, body, redirect: "manual" }); try { const set = await post("/basket/set", "id=1&amount=11", "basket=1:2"); assert.equal(set.status, 303); assert.ok(set.headers.getSetCookie()[0].startsWith("basket=1:10;"), set.headers.getSetCookie()[0]); const rm = await post("/basket/remove", "id=1", "basket=1:1"); assert.equal(rm.status, 303); const c = rm.headers.getSetCookie(); assert.equal(c.length, 1); assert.ok(c[0].startsWith("basket=;"), c[0]); assert.ok(c[0].includes("Max-Age=0"), c[0]); } finally { server.closeAllConnections(); server.close(); }'
+    expect:
+      - every command exits 0
+      - POST /basket/set with id=1&amount=11 on basket=1:2 answers 303 with a Set-Cookie that starts "basket=1:10;"
+      - POST /basket/remove with id=1 on basket=1:1 answers 303 with 1 Set-Cookie that starts "basket=;" and holds Max-Age=0
