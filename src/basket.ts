@@ -15,6 +15,14 @@ export function isBasketId(value: string | undefined): value is string {
   return value !== undefined && BASKET_ID.test(value);
 }
 
+/** 400 days, the most that Chrome keeps a cookie (spec 002, D14). */
+export const BASKET_COOKIE_SECONDS = 400 * 24 * 60 * 60;
+
+/** The Set-Cookie value for a basket. Each visit to a store page sends it again. */
+export function basketCookie(basketId: string): string {
+  return `${BASKET_COOKIE}=${basketId}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${BASKET_COOKIE_SECONDS}`;
+}
+
 /** Schema step 2: the lines of each visitor's basket. */
 export function createBasketTable(db: DatabaseSync): void {
   db.exec(`

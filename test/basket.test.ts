@@ -300,7 +300,9 @@ test('the basket cookie is HttpOnly and holds only a random id', async (ctx) => 
   assert.ok(attributes.includes('Path=/'));
 
   const again = await visitor.post('/basket/add', { product: String(sencha) });
-  assert.deepEqual(again.headers.getSetCookie(), [], 'a known basket keeps its cookie');
+  const kept = again.headers.getSetCookie();
+  assert.equal(kept.length, 1);
+  assert.equal(kept[0]!.split(';')[0], pair, 'a known basket keeps its id');
 
   // A cookie that is not a basket id gets a new basket.
   const forged = new Visitor(app.url);

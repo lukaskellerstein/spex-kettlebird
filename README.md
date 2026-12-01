@@ -65,6 +65,14 @@ password. Wait 15 minutes, then try again.
 People put teas in a basket and order at the checkout. They need no account. The store
 ships only inside Czechia, with one shipping charge of 99 Kč for each order.
 
+- **The basket stays until the order is paid.** It stays in the same browser: the next
+  day, after the browser closes, and after you restart the store. Each visit gives it 400
+  more days, so it ends only after 400 days with no visit. A sold-out or hidden product
+  leaves the basket, and the basket says which one.
+- **The basket lives in one browser.** Another phone or computer, a private window, or
+  cleared cookies start with an empty basket. The customer has no account, so the store
+  cannot find their basket anywhere else.
+
 - **Payment is a test, for now.** The checkout opens a test payment page with two
   buttons: pay or cancel. No real money moves, and the store needs no payment account. A
   real payment provider comes later.

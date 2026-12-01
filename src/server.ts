@@ -3,6 +3,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import {
   addToBasket,
   BASKET_COOKIE,
+  basketCookie,
   isBasketId,
   newBasketId,
   readBasket,
@@ -53,8 +54,6 @@ function sendPhoto(db: DatabaseSync, id: number, res: ServerResponse): void {
 
 const PRODUCT_ID = /^\d{1,15}$/;
 const AMOUNT = /^\d{1,6}$/;
-/** The basket cookie lasts 30 days (spec 002, Decisions). */
-const BASKET_COOKIE_SECONDS = 30 * 24 * 60 * 60;
 
 /** The visitor's basket. A visitor with no basket cookie has an empty one. */
 function basketOf(db: DatabaseSync, req: IncomingMessage) {
@@ -166,10 +165,8 @@ async function changeBasket(db: DatabaseSync, req: IncomingMessage, action: Bask
   const form = await readForm(req);
   const known = cookieOf(req, BASKET_COOKIE);
   const basketId = isBasketId(known) ? known : newBasketId();
-  const headers =
-    basketId === known || action === 'remove'
-      ? {}
-      : { 'Set-Cookie': `${BASKET_COOKIE}=${basketId}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${BASKET_COOKIE_SECONDS}` };
+  // A known basket got its cookie in handle() already.
+  const headers = basketId === known || action === 'remove' ? {} : { 'Set-Cookie': basketCookie(basketId) };
 
   const product = form.get('product') ?? '';
   const amount = form.get('quantity') ?? '';
@@ -199,6 +196,10 @@ const BASKET_ACTIONS: Record<string, BasketAction> = {
 async function handle(db: DatabaseSync, deps: AppDeps, req: IncomingMessage, res: ServerResponse) {
   const url = new URL(req.url ?? '/', 'http://localhost');
   if (await handleAdmin(db, req, res, url)) return;
+  // Each visit to a store page renews the basket cookie, so a basket ends only after 400
+  // days with no visit (spec 002, D14). Photos do not count as a visit.
+  const known = cookieOf(req, BASKET_COOKIE);
+  if (isBasketId(known) && !/^\/photos(\/|$)/.test(url.pathname)) res.setHeader('Set-Cookie', basketCookie(known));
   const read = req.method === 'GET' || req.method === 'HEAD';
   if (read && url.pathname === '/') {
     sendHtml(res, 200, storePage(db));

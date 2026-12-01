@@ -174,3 +174,92 @@ test('only a paid order, the visitor, or a product that sells out or is hidden t
   await jana.get((await jana.post(lastPay, { action: 'pay' })).headers.get('location') ?? '');
   assert.deepEqual(linesOf(db, basket), []);
 });
+
+// Each visit renews the basket cookie for 400 days (spec 002, A16 and D14).
+const FOUR_HUNDRED_DAYS = 400 * 24 * 60 * 60;
+const renewed = (id: string) => `${BASKET_COOKIE}=${id}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${FOUR_HUNDRED_DAYS}`;
+const basketCookies = (res: Response) => res.headers.getSetCookie().filter((c) => c.startsWith(`${BASKET_COOKIE}=`));
+
+test('a new basket cookie lasts 400 days', async (ctx) => {
+  const db = openDb(':memory:');
+  const sencha = addProduct(db, item({}));
+  const app = await serve(db);
+  ctx.after(app.close);
+  assert.equal(FOUR_HUNDRED_DAYS, 34_560_000);
+
+  const visitor = new Visitor(app.url);
+  const res = await visitor.post('/basket/add', { product: String(sencha) });
+  assert.deepEqual(basketCookies(res), [renewed(visitor.jar.get(BASKET_COOKIE)!)]);
+});
+
+test('every store page renews the basket cookie for 400 days, with the same id', async (ctx) => {
+  const db = openDb(':memory:');
+  const sencha = addProduct(db, item({}));
+  const app = await serve(db);
+  ctx.after(app.close);
+  const visitor = new Visitor(app.url);
+  await visitor.post('/basket/add', { product: String(sencha) });
+  const id = visitor.jar.get(BASKET_COOKIE)!;
+
+  const visits: [string, () => Promise<Response>][] = [
+    ['GET /', () => visitor.get('/')],
+    ['HEAD /', () => fetch(`${app.url}/`, { method: 'HEAD', headers: { Cookie: visitor.cookie } })],
+    ['GET /basket', () => visitor.get('/basket')],
+    ['GET /checkout', () => visitor.get('/checkout')],
+    ['POST /checkout', () => visitor.post('/checkout', { ...goodAddress, email: 'no' })],
+    ['GET /terms', () => visitor.get('/terms')],
+    ['GET /privacy', () => visitor.get('/privacy')],
+    ['POST /basket/add', () => visitor.post('/basket/add', { product: String(sencha) })],
+    ['POST /basket/update', () => visitor.post('/basket/update', { product: String(sencha), quantity: '1' })],
+    ['GET /payment/return/…', () => visitor.get('/payment/return/AAAAAAAAAAAAAAAAAAAAAA')],
+    ['GET a page that does not exist', () => visitor.get('/no-such-page')],
+    ['POST /basket/remove', () => visitor.post('/basket/remove', { product: String(sencha) })],
+    ['GET / with an empty basket', () => visitor.get('/')],
+  ];
+  for (const [name, visit] of visits) {
+    const res = await visit();
+    await res.arrayBuffer();
+    assert.deepEqual(basketCookies(res), [renewed(id)], name);
+  }
+});
+
+test('the back office and the photos do not touch the basket cookie', async (ctx) => {
+  const db = openDb(':memory:');
+  const photo = { bytes: new TextEncoder().encode('<svg xmlns="http://www.w3.org/2000/svg"/>'), type: 'image/svg+xml' };
+  const sencha = addProduct(db, { ...item({}), photo });
+  const app = await serve(db);
+  ctx.after(app.close);
+  const visitor = new Visitor(app.url);
+  await visitor.post('/basket/add', { product: String(sencha) });
+
+  for (const path of ['/admin', '/admin/sign-in', `/admin/products/${sencha}`, `/photos/${sencha}`, '/photos/999']) {
+    const res = await visitor.get(path);
+    await res.arrayBuffer();
+    assert.deepEqual(basketCookies(res), [], path);
+  }
+});
+
+test('a visitor with no basket cookie, or a cookie that is not a basket id, gets no cookie', async (ctx) => {
+  const db = openDb(':memory:');
+  const sencha = addProduct(db, item({}));
+  const app = await serve(db);
+  ctx.after(app.close);
+
+  for (const cookie of ['', `${BASKET_COOKIE}=../../etc`, `${BASKET_COOKIE}=`]) {
+    const visitor = new Visitor(app.url);
+    visitor.cookie = cookie;
+    const visits: [string, () => Promise<Response>][] = [
+      ['GET /', () => visitor.get('/')],
+      ['GET /basket', () => visitor.get('/basket')],
+      ['GET /checkout', () => visitor.get('/checkout')],
+      ['GET /terms', () => visitor.get('/terms')],
+      ['GET a page that does not exist', () => visitor.get('/no-such-page')],
+      ['POST /basket/remove', () => visitor.post('/basket/remove', { product: String(sencha) })],
+    ];
+    for (const [name, visit] of visits) {
+      const res = await visit();
+      await res.arrayBuffer();
+      assert.deepEqual(basketCookies(res), [], `${name} with cookie "${cookie}"`);
+    }
+  }
+});

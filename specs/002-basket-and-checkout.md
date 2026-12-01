@@ -138,6 +138,9 @@ ships only inside Czechia.
   consent and no cookie banner. The owners name it in their privacy text (004).
 - D17 2026-12-01 kb-54d (remove old baskets) stays deferred. It now counts 400 days from
   the last visit. kb-fzy (Secure on HTTPS) stays deferred.
+- D18 2026-12-01 "A store page" for D14 is every answer of the app outside `/admin` and
+  `/photos`: also the basket forms, the payment return, the fake payment page and a "not
+  found" page. Only a valid basket id is renewed. A visitor with no basket gets no cookie.
 
 ## Changes
 - 2026-12-01 written from IDEA.md and the answers of 2026-12-01 · "Build the whole Kettlebird store described in IDEA.md." · kb-n11
