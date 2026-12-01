@@ -1,0 +1,86 @@
+# 002 Basket and checkout
+
+Epic: kb-n11
+
+## Why
+People put teas in a basket and pay online. They do not need an account. They give a
+name, an address and an email, and they get an email that confirms the order. Kettlebird
+ships only inside Czechia.
+
+## What
+- A basket for each visitor, with no account.
+- A checkout: name, address, email, the items, a flat shipping charge, and the total.
+- Payment goes through one payment interface. The only provider now is a fake in test
+  mode that runs offline.
+- After a paid payment, the order is saved, stock goes down, and the basket empties. A
+  confirmation mail is written as a file into a local outbox folder.
+- A terms page and a privacy page. Checkout needs a tick that accepts the terms.
+
+## Not this
+- A real payment provider or a real payment account: a later spec, after the owners pick
+  one (answer 2).
+- A real mail server: the mail goes only into the outbox folder (answer 2).
+- Customer accounts: IDEA.md says people do not need one.
+- Shipping outside Czechia.
+- Seeing orders, and changing the shipping charge and the terms text: 004.
+- Sizes: 005.
+
+## Acceptance
+- A1 A visitor adds a product from the store page to the basket, changes the amount, and
+  removes it. The basket stays for that visitor from page to page, with no account.
+- A2 The basket never holds more of a product than its stock. A sold-out or hidden product
+  cannot go into the basket.
+- A3 Basket and checkout show each line, the subtotal, the shipping charge, and the total.
+  Shipping is one flat charge for each order. It is a setting with the start value 99 Kč.
+- A4 Checkout asks for name, street and number, city, postal code (5 digits) and email. It
+  has no country field and says that Kettlebird ships only inside Czechia. A missing or
+  wrong field shows a message next to it and keeps what the person typed.
+- A5 Checkout needs the tick "Souhlasím s obchodními podmínkami", with links to the terms
+  page and the privacy page. With no tick, the payment does not start.
+- A6 Payment goes through one interface. The fake provider runs offline in test mode and
+  makes no network call. Its page lets the person pay or cancel.
+- A7 Just before the payment starts, the store checks the stock again. If an item is sold
+  out or hidden now, the payment does not start, and the person sees which item.
+- A8 When the payment succeeds, the order is saved as paid with an order number. Stock
+  goes down by the ordered amounts and never below 0. The basket empties. The person sees
+  a thank-you page with the order number.
+- A9 An order keeps a copy of each product name and price, so a later change to a product
+  does not change the order.
+- A10 When the payment is cancelled or fails, no order is paid, stock does not change, and
+  the basket stays.
+- A11 After a paid payment, one confirmation mail goes through one mail interface. The
+  local mailer writes it as one `.eml` file into the outbox folder. The mail has the order
+  number, the items, the shipping charge, the total, and the address.
+- A12 If the same payment result comes twice, there is still one paid order and one mail.
+- A13 The terms page and the privacy page show the text from the settings. Until the
+  owners write it, each page says that the text is still missing.
+- A14 Tests and runs use no real payment account, no real mail server, and no network.
+
+## Your words
+> 2: Online payment: no real provider and no real account. Use a fake payment provider in test mode that runs offline, behind one interface, so a real one can replace it later. Order email: no real mail server. Write each email as a file into a local outbox folder.
+
+> 3.2: Country: Czechia.
+
+> 3.3: Shipping: one flat charge of 99 CZK per order.
+
+- IDEA.md lines 11–13, from "People put teas": basket, pay online, no account, name,
+  address, email, confirmation email, ship only inside the country.
+- IDEA.md lines 25–26: "We do not know how online payment works, or what to charge for
+  shipping."
+
+## Decisions
+- D1 2026-12-01 Payment: a fake provider in test mode that runs offline, behind one
+  interface, so a real one can replace it later (answer 2).
+- D2 2026-12-01 Mail: each mail is one `.eml` file in the outbox folder, `data/outbox/` by
+  default. Any mail app opens an `.eml` file (answer 2).
+- D3 2026-12-01 Shipping: one flat charge of 99 Kč for each order (answer 3.3). It is a
+  setting, so the back office can change it (004).
+- D4 2026-12-01 Country: Czechia only (answer 3.2). Checkout has no country field.
+- D5 2026-12-01 Stock goes down only when the payment succeeds. The store checks the stock
+  again just before the payment starts.
+- D6 2026-12-01 Law: the owners write the text of the terms and the privacy page (004).
+  The app ships no legal text. Checkout needs a tick that accepts the terms.
+- D7 2026-12-01 The basket lives in the data file, under a random id in a cookie.
+
+## Changes
+- 2026-12-01 written from IDEA.md and the answers of 2026-12-01 · "Build the whole Kettlebird store described in IDEA.md." · kb-n11
