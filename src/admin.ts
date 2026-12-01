@@ -11,6 +11,7 @@ import {
   uploadTooLargePage,
 } from './admin-pages.ts';
 import { orderListPage, orderPage } from './admin-order-pages.ts';
+import { sendBackup } from './backup.ts';
 import { cookieOf, readAnyForm, readForm, redirect, sendHtml, type Upload } from './http.ts';
 import {
   endSession,
@@ -214,6 +215,10 @@ export async function handleAdmin(db: DatabaseSync, req: IncomingMessage, res: S
     }
     if (url.pathname === '/admin/orders') {
       sendHtml(res, 200, orderListPage(paidOrders(db), session));
+      return true;
+    }
+    if (url.pathname === '/admin/backup') {
+      await sendBackup(db, res);
       return true;
     }
     if (url.pathname === '/admin/settings') {

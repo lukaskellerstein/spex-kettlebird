@@ -60,6 +60,10 @@ so they must be able to run the store and back it up on their own.
   `obchod@kettlebird.cz`, and the mail shows it as `Kettlebird <obchod@kettlebird.cz>`. The
   start value stays `obchod@kettlebird.invalid` (002, D12). Each of the two texts has at
   most 100 000 characters. The shipping charge has at most 6 digits. (kb-6xa)
+- D7 2026-12-01 Backup: "Záloha" is a link in the back office header. The file is named
+  `kettlebird-YYYY-MM-DD-HHMM.sqlite`, in Prague time, so two backups of one day keep apart.
+  SQLite writes the copy into a hidden temp folder beside the data file. The store removes
+  that folder before it sends the copy. (kb-abh)
 
 ## Changes
 - 2026-12-01 written from IDEA.md and the answers of 2026-12-01 · "Build the whole Kettlebird store described in IDEA.md." · kb-12c

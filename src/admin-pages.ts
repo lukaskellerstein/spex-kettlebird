@@ -19,7 +19,7 @@ export function csrfField(token: string): string {
 /** A back office page: the header has the sign-out button. */
 export function adminPage(title: string, body: string, session: Session): string {
   const a = t.admin;
-  const links = `<a href="/admin">${esc(a.products)}</a> <a href="/admin/orders">${esc(a.orders)}</a> <a href="/admin/settings">${esc(a.settings)}</a>`;
+  const links = `<a href="/admin">${esc(a.products)}</a> <a href="/admin/orders">${esc(a.orders)}</a> <a href="/admin/settings">${esc(a.settings)}</a> <a href="/admin/backup">${esc(a.backup)}</a>`;
   const header = `<header><div><a href="/admin"><h1>${esc(t.storeName)}</h1></a><p>${esc(a.title)}</p></div><nav>${links} <span>${esc(a.signedInAs(session.email))}</span><form method="post" action="/admin/sign-out">${csrfField(session.csrf)}<button>${esc(a.signOut)}</button></form></nav></header>`;
   return layout(`${title} · ${a.title}`, body, header);
 }

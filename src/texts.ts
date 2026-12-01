@@ -192,6 +192,7 @@ export const t = {
     orderState: (state: string) => `Stav: ${state}`,
     backToOrders: 'Zpět na objednávky',
     settings: 'Nastavení',
+    backup: 'Záloha',
     settingsSaved: 'Nastavení je uložené. Obchod ho používá hned.',
     shippingLabel: 'Doprava v Kč za jednu objednávku (celé koruny, 0 nebo více)',
     termsLabel: 'Obchodní podmínky',

@@ -6,9 +6,12 @@ import { join } from 'node:path';
 import type { AddressInfo } from 'node:net';
 import type { DatabaseSync } from 'node:sqlite';
 import { setAccount } from '../src/accounts.ts';
+import type { BasketLine } from '../src/basket.ts';
 import { FakePayment } from '../src/fake-payment.ts';
 import type { Mailer } from '../src/mail.ts';
+import { createPendingOrder, markPaid } from '../src/orders.ts';
 import { OutboxMailer } from '../src/outbox-mailer.ts';
+import { addProduct } from '../src/products.ts';
 import { createApp } from '../src/server.ts';
 
 /** A path to a data file that does not exist yet, in a new temp folder. */
@@ -146,6 +149,52 @@ export const goodAddress = {
   email: 'jana@example.cz',
   terms: 'yes',
 };
+
+export type OrderInput = {
+  name?: string;
+  email?: string;
+  /** When the order was paid. */
+  at?: string;
+  items?: { name: string; price: number; quantity: number }[];
+  shipping?: number;
+};
+
+/**
+ * Saves an order as checkout does, and leaves it pending. Each line gets its own product
+ * in the store. Returns the order id.
+ */
+export function pendingOrder(db: DatabaseSync, o: OrderInput = {}): number {
+  const items = o.items ?? [{ name: 'Sencha', price: 320, quantity: 2 }];
+  const lines: BasketLine[] = items.map((i) => ({
+    ...i,
+    productId: addProduct(db, { name: i.name, kind: 'green', description: '', price: i.price, stock: 100 }),
+    stock: 100,
+    lineTotal: i.price * i.quantity,
+  }));
+  const subtotal = lines.reduce((sum, l) => sum + l.lineTotal, 0);
+  const shipping = o.shipping ?? 99;
+  const { id } = createPendingOrder(db, {
+    basketId: 'b'.repeat(22),
+    address: {
+      name: o.name ?? goodAddress.name,
+      street: goodAddress.street,
+      city: goodAddress.city,
+      postalCode: goodAddress.postal_code,
+      email: o.email ?? goodAddress.email,
+    },
+    lines,
+    totals: { subtotal, shipping, total: subtotal + shipping },
+    provider: 'fake',
+  });
+  return id;
+}
+
+/** A paid order. Returns its number, for example "2026-0001". */
+export function paidOrder(db: DatabaseSync, o: OrderInput = {}): string {
+  const id = pendingOrder(db, o);
+  const { number } = markPaid(db, id, new Date(o.at ?? '2026-03-05T13:04:00Z'));
+  return number!;
+}
 
 /**
  * Starts `npm start` (src/main.ts) on a free port, with a clean environment:

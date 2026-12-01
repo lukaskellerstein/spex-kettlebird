@@ -1,57 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { DatabaseSync } from 'node:sqlite';
-import type { BasketLine } from '../src/basket.ts';
 import { openDb } from '../src/db.ts';
-import { createPendingOrder, endUnpaid, markPaid } from '../src/orders.ts';
-import { addProduct } from '../src/products.ts';
+import { endUnpaid } from '../src/orders.ts';
 import { t } from '../src/texts.ts';
-import { csrfOf, goodAddress, owner, serve, Visitor } from './helpers.ts';
-
-type OrderInput = {
-  name?: string;
-  email?: string;
-  at?: string;
-  items?: { name: string; price: number; quantity: number }[];
-  shipping?: number;
-};
-
-/**
- * Saves an order as checkout does, and leaves it pending. Each line gets its own product
- * in the store. Returns the order id.
- */
-function pendingOrder(db: DatabaseSync, o: OrderInput = {}): number {
-  const items = o.items ?? [{ name: 'Sencha', price: 320, quantity: 2 }];
-  const lines: BasketLine[] = items.map((i) => ({
-    ...i,
-    productId: addProduct(db, { name: i.name, kind: 'green', description: '', price: i.price, stock: 100 }),
-    stock: 100,
-    lineTotal: i.price * i.quantity,
-  }));
-  const subtotal = lines.reduce((sum, l) => sum + l.lineTotal, 0);
-  const shipping = o.shipping ?? 99;
-  const { id } = createPendingOrder(db, {
-    basketId: 'b'.repeat(22),
-    address: {
-      name: o.name ?? goodAddress.name,
-      street: goodAddress.street,
-      city: goodAddress.city,
-      postalCode: goodAddress.postal_code,
-      email: o.email ?? goodAddress.email,
-    },
-    lines,
-    totals: { subtotal, shipping, total: subtotal + shipping },
-    provider: 'fake',
-  });
-  return id;
-}
-
-/** A paid order. Returns its number, for example "2026-0001". */
-function paidOrder(db: DatabaseSync, o: OrderInput = {}): string {
-  const id = pendingOrder(db, o);
-  const { number } = markPaid(db, id, new Date(o.at ?? '2026-03-05T13:04:00Z'));
-  return number!;
-}
+import { csrfOf, goodAddress, owner, paidOrder, pendingOrder, serve, Visitor } from './helpers.ts';
 
 /** The text of the cells of each table row with this class. */
 function rowsOf(html: string, cls: string): string[][] {
