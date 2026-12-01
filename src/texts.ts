@@ -66,6 +66,13 @@ export const t = {
   },
   checkoutFormHasErrors: 'Ve formuláři je chyba. Opravte prosím označená pole.',
   checkoutSubmit: 'Pokračovat k platbě',
+  checkoutStockChanged: 'Než jsme spustili platbu, změnil se stav skladu. Platba nezačala. Zkontrolujte prosím košík a pokračujte znovu.',
+
+  fakePayTitle: 'Testovací platba',
+  fakePayText: 'Toto je zkušební platební brána. Žádné skutečné peníze se neplatí.',
+  fakePayAmount: 'Částka:',
+  fakePay: 'Zaplatit',
+  fakeCancel: 'Zrušit platbu',
 
   notFoundTitle: 'Stránka nenalezena',
   notFoundText: 'Tuto stránku jsme nenašli.',

@@ -15,19 +15,15 @@ import { CHECKOUT_FIELDS, readCheckout } from './checkout.ts';
 import { checkoutPage } from './checkout-page.ts';
 import { shippingCharge } from './settings.ts';
 import { esc, layout } from './html.ts';
-import { BadRequest, cookieOf, readForm, redirect } from './http.ts';
+import { BadRequest, cookieOf, readForm, redirect, sendHtml } from './http.ts';
+import { createPendingOrder, endUnpaid, setPaymentId } from './orders.ts';
+import type { PaymentProvider } from './payment.ts';
 import { storePhoto } from './products.ts';
 import { storePage } from './store-page.ts';
 import { t } from './texts.ts';
 
-export function sendHtml(res: ServerResponse, status: number, html: string): void {
-  res.writeHead(status, {
-    'Content-Type': 'text/html; charset=utf-8',
-    'Content-Length': Buffer.byteLength(html),
-    'X-Content-Type-Options': 'nosniff',
-  });
-  res.end(html);
-}
+/** What the app needs from outside: the payment provider. */
+export type AppDeps = { payment: PaymentProvider };
 
 function notFound(res: ServerResponse): void {
   sendHtml(res, 404, layout(t.notFoundTitle, `<h2>${esc(t.notFoundTitle)}</h2><p>${esc(t.notFoundText)}</p>`));
@@ -68,12 +64,18 @@ function sendBasket(db: DatabaseSync, req: IncomingMessage, url: URL, res: Serve
   sendHtml(res, 200, basketPage(lines, fixes, totals, isBasketNotice(notice) ? notice : undefined));
 }
 
-/** GET shows the form. POST checks it. An empty basket goes back to the basket page. */
-async function checkout(db: DatabaseSync, req: IncomingMessage, res: ServerResponse): Promise<void> {
+/**
+ * GET shows the form. POST checks it and starts the payment. An empty basket goes back to
+ * the basket page.
+ */
+async function checkout(db: DatabaseSync, deps: AppDeps, req: IncomingMessage, res: ServerResponse) {
   const form = req.method === 'POST' ? await readForm(req) : undefined;
-  const { lines, fixes, totals } = basketOf(db, req);
-  if (lines.length === 0) {
-    redirect(res, '/basket');
+  // For a POST, reading the basket is the stock check just before the payment starts (spec
+  // 002, A7). From here to createPendingOrder nothing waits, so no other request comes between.
+  const { id, lines, fixes, totals } = basketOf(db, req);
+  if (!isBasketId(id) || lines.length === 0) {
+    if (fixes.length > 0) sendHtml(res, form ? 409 : 200, basketPage(lines, fixes, totals));
+    else redirect(res, '/basket');
     return;
   }
   if (!form) {
@@ -81,9 +83,31 @@ async function checkout(db: DatabaseSync, req: IncomingMessage, res: ServerRespo
     return;
   }
   const typed = Object.fromEntries(CHECKOUT_FIELDS.map(({ input }) => [input, form.get(input) ?? '']));
-  const { errors } = readCheckout(form);
-  const status = Object.keys(errors).length > 0 ? 422 : 200;
-  sendHtml(res, status, checkoutPage(lines, fixes, totals, typed, errors));
+  const { values, errors } = readCheckout(form);
+  if (fixes.length > 0) {
+    sendHtml(res, 409, checkoutPage(lines, fixes, totals, typed, errors, t.checkoutStockChanged));
+    return;
+  }
+  if (Object.keys(errors).length > 0) {
+    sendHtml(res, 422, checkoutPage(lines, fixes, totals, typed, errors));
+    return;
+  }
+
+  const payment = deps.payment;
+  const order = createPendingOrder(db, { basketId: id, address: values, lines, totals, provider: payment.name });
+  let started: { id: string; payUrl: string };
+  try {
+    started = await payment.start({
+      amount: totals.total,
+      reference: order.token,
+      returnUrl: `/payment/return/${order.token}`,
+    });
+  } catch (err) {
+    endUnpaid(db, order.id, 'failed');
+    throw err;
+  }
+  setPaymentId(db, order.id, started.id);
+  redirect(res, started.payUrl);
 }
 
 type BasketAction = 'add' | 'update' | 'remove';
@@ -123,7 +147,7 @@ const BASKET_ACTIONS: Record<string, BasketAction> = {
   '/basket/remove': 'remove',
 };
 
-async function handle(db: DatabaseSync, req: IncomingMessage, res: ServerResponse): Promise<void> {
+async function handle(db: DatabaseSync, deps: AppDeps, req: IncomingMessage, res: ServerResponse) {
   const url = new URL(req.url ?? '/', 'http://localhost');
   const read = req.method === 'GET' || req.method === 'HEAD';
   if (read && url.pathname === '/') {
@@ -140,7 +164,7 @@ async function handle(db: DatabaseSync, req: IncomingMessage, res: ServerRespons
     return;
   }
   if ((read || req.method === 'POST') && url.pathname === '/checkout') {
-    await checkout(db, req, res);
+    await checkout(db, deps, req, res);
     return;
   }
   const action = BASKET_ACTIONS[url.pathname];
@@ -148,12 +172,13 @@ async function handle(db: DatabaseSync, req: IncomingMessage, res: ServerRespons
     await changeBasket(db, req, action, res);
     return;
   }
+  if (deps.payment.pages && (await deps.payment.pages(req, res, url))) return;
   notFound(res);
 }
 
-export function createApp(db: DatabaseSync): Server {
+export function createApp(db: DatabaseSync, deps: AppDeps): Server {
   return createServer((req, res) => {
-    handle(db, req, res).catch((err: unknown) => {
+    handle(db, deps, req, res).catch((err: unknown) => {
       if (err instanceof BadRequest) {
         sendHtml(res, 400, layout(t.badRequestTitle, `<h2>${esc(t.badRequestTitle)}</h2><p>${esc(t.badRequestText)}</p>`));
         return;

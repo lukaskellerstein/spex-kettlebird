@@ -26,9 +26,11 @@ export function checkoutPage(
   totals: Totals,
   typed: Typed = {},
   errors: CheckoutErrors = {},
+  notice?: string,
 ): string {
   const hasErrors = Object.keys(errors).length > 0;
   const body = `<h2>${esc(t.checkoutTitle)}</h2>
+${notice ? `<p class="notice">${esc(notice)}</p>` : ''}
 ${basketNotes(fixes)}
 ${basketTable(lines, totals, false)}
 <p><a href="/basket">${esc(t.basketTitle)}</a></p>

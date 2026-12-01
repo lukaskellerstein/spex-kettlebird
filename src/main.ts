@@ -2,12 +2,14 @@
 import type { AddressInfo } from 'node:net';
 import { dataFile, port } from './config.ts';
 import { openDb } from './db.ts';
+import { FakePayment } from './fake-payment.ts';
 import { createApp } from './server.ts';
 import { t } from './texts.ts';
 
 const file = dataFile();
 const db = openDb(file);
-const server = createApp(db);
+// The only payment provider for now: an offline fake in test mode (spec 002, D1).
+const server = createApp(db, { payment: new FakePayment() });
 
 server.listen(port(), () => {
   const { port: actual } = server.address() as AddressInfo;

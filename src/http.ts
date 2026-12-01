@@ -1,5 +1,14 @@
 import type { IncomingMessage, OutgoingHttpHeaders, ServerResponse } from 'node:http';
 
+export function sendHtml(res: ServerResponse, status: number, html: string): void {
+  res.writeHead(status, {
+    'Content-Type': 'text/html; charset=utf-8',
+    'Content-Length': Buffer.byteLength(html),
+    'X-Content-Type-Options': 'nosniff',
+  });
+  res.end(html);
+}
+
 /** A request the app cannot read: the answer is 400. */
 export class BadRequest extends Error {}
 

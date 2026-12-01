@@ -91,6 +91,15 @@ ships only inside Czechia.
   keeps it as "110 00". The street must have a house number (a digit). Each field holds
   200 characters at most. The email needs one "@" and a dot after it. A wrong form comes
   back with status 422.
+- D10 2026-12-01 Payment flow: a good checkout saves the order as "pending", with the
+  address and a copy of each line. Then it starts the payment for the total and sends the
+  person to the provider's page. The provider sends the person back to
+  `/payment/return/<order token>`, and the store asks the provider for the result. The
+  store never takes the result from the browser. The fake provider's page is
+  `/fake-pay/<id>`, in the app. It keeps its payments in memory, so a restart forgets a
+  payment that is not finished: that order stays pending, and the basket stays. If the
+  stock changed just before the payment starts, the checkout page comes back with status
+  409 and names the items.
 
 ## Changes
 - 2026-12-01 written from IDEA.md and the answers of 2026-12-01 · "Build the whole Kettlebird store described in IDEA.md." · kb-n11

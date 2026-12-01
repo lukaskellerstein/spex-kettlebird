@@ -1,8 +1,11 @@
+import { spawn } from 'node:child_process';
 import { mkdtempSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { AddressInfo } from 'node:net';
 import type { DatabaseSync } from 'node:sqlite';
+import { FakePayment } from '../src/fake-payment.ts';
 import { createApp } from '../src/server.ts';
 
 /** A path to a data file that does not exist yet, in a new temp folder. */
@@ -10,13 +13,17 @@ export function freshDataFile(): string {
   return join(mkdtempSync(join(tmpdir(), 'kettlebird-')), 'data', 'kettlebird.sqlite');
 }
 
-/** Serves the app on a free port of 127.0.0.1. */
-export async function serve(db: DatabaseSync): Promise<{ url: string; close: () => Promise<void> }> {
-  const server = createApp(db);
+/** Serves the app on a free port of 127.0.0.1, with the offline fake payment provider. */
+export async function serve(
+  db: DatabaseSync,
+  payment = new FakePayment(),
+): Promise<{ url: string; payment: FakePayment; close: () => Promise<void> }> {
+  const server = createApp(db, { payment });
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
   const { port } = server.address() as AddressInfo;
   return {
     url: `http://127.0.0.1:${port}`,
+    payment,
     close: () =>
       new Promise<void>((resolve) => {
         server.close(() => resolve());
@@ -70,6 +77,38 @@ export class Visitor {
     }
     return res;
   }
+}
+
+/** A checkout form with no mistakes. */
+export const goodAddress = {
+  name: 'Jana Nováková',
+  street: 'Dlouhá 12',
+  city: 'Praha',
+  postal_code: '110 00',
+  email: 'jana@example.cz',
+};
+
+/**
+ * Starts `npm start` (src/main.ts) on a free port, with a clean environment:
+ * no real keys reach the app.
+ */
+export async function startApp(dataFile: string): Promise<{ url: string; stop: () => void }> {
+  const child = spawn(process.execPath, ['src/main.ts'], {
+    cwd: fileURLToPath(new URL('..', import.meta.url)),
+    env: { PATH: process.env.PATH ?? '', KETTLEBIRD_DATA: dataFile, PORT: '0' },
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  const url = await new Promise<string>((resolve, reject) => {
+    let out = '';
+    child.stdout.on('data', (chunk) => {
+      out += chunk;
+      const found = out.match(/http:\/\/\S+/);
+      if (found) resolve(found[0].replace(/\/$/, ''));
+    });
+    child.stderr.on('data', (chunk) => process.stderr.write(chunk));
+    child.on('exit', (code) => reject(new Error(`app stopped with code ${code}`)));
+  });
+  return { url, stop: () => child.kill() };
 }
 
 /** Each line of the basket page: product name and amount. */
