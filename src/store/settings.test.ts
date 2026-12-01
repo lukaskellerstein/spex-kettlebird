@@ -9,9 +9,14 @@ import { checkStoreSettings, countryCodeCount, isCountryCode, readStoreSettings,
 
 const valid: StoreSettings = { currency: 'EUR', homeCountry: 'DE', locale: 'de-DE', timeZone: 'Europe/Berlin' };
 
-function migratedDb(): Db {
+// A fresh file never takes a backup, so one would be a bug.
+async function migratedDb(): Promise<Db> {
   const db = openDatabase(':memory:');
-  migrate(db, { clock: systemClock, log: createLog({ clock: systemClock, write: () => {} }) });
+  await migrate(db, {
+    clock: systemClock,
+    log: createLog({ clock: systemClock, write: () => {} }),
+    takeBackup: () => Promise.reject(new Error('a fresh file takes no backup')),
+  });
   return db;
 }
 
@@ -106,12 +111,12 @@ describe('checkStoreSettings', () => {
 });
 
 describe('store settings row', () => {
-  test('story 1.2 AC 1: a migrated store has no settings', () => {
-    assert.equal(readStoreSettings(migratedDb()), undefined);
+  test('story 1.2 AC 1: a migrated store has no settings', async () => {
+    assert.equal(readStoreSettings(await migratedDb()), undefined);
   });
 
-  test('story 1.2 AC 2: saved settings read back, and saving again replaces them', () => {
-    const db = migratedDb();
+  test('story 1.2 AC 2: saved settings read back, and saving again replaces them', async () => {
+    const db = await migratedDb();
     saveStoreSettings(db, valid);
     assert.deepEqual(readStoreSettings(db), valid);
     const yen: StoreSettings = { currency: 'JPY', homeCountry: 'JP', locale: 'ja-JP', timeZone: 'Asia/Tokyo' };
@@ -120,8 +125,8 @@ describe('store settings row', () => {
     assert.deepEqual({ ...db.prepare('SELECT COUNT(*) AS n FROM store_settings').get() }, { n: 1 });
   });
 
-  test('store: the table refuses a second row and lower-case codes', () => {
-    const db = migratedDb();
+  test('store: the table refuses a second row and lower-case codes', async () => {
+    const db = await migratedDb();
     saveStoreSettings(db, valid);
     assert.throws(
       () => db.prepare("INSERT INTO store_settings VALUES (2, 'EUR', 'DE', 'de-DE', 'Europe/Berlin')").run(),

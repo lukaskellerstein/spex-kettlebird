@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import type { RouteHandler, RouteMatch } from './index.ts';
-import { createRouter, html, requestPath, respond } from './index.ts';
+import { createRouter, html, requestPath, requestQuery, respond } from './index.ts';
 
 const ok: RouteHandler = () => respond.html(html`ok`);
 
@@ -113,6 +113,42 @@ describe('router', () => {
     assert.throws(() => router.get('no-slash', ok, { label: 'shop' }), /must start with/);
     assert.throws(() => router.get('/a/:1bad', ok, { label: 'shop' }), /bad route parameter/);
     assert.throws(() => router.add('get', '/x', ok, { label: 'shop' }), /bad route method/);
+  });
+
+  test('router: post registers a POST route, with its body kind', () => {
+    const router = createRouter();
+    router.post('/basket', ok, { label: 'shop', body: 'form' });
+    router.post('/payments/webhook', ok, { label: 'system', body: 'raw' });
+    router.post('/admin/photos', ok, { label: 'admin', body: { multipart: { maxBytes: 2 * 1024 * 1024 } } });
+    router.post('/plain', ok, { label: 'shop' });
+    const basket = router.match('POST', '/basket');
+    assert.equal(basket.kind === 'found' && basket.route.body, 'form');
+    const photos = router.match('POST', '/admin/photos');
+    assert.deepEqual(photos.kind === 'found' && photos.route.body, { multipart: { maxBytes: 2 * 1024 * 1024 } });
+    const plain = router.match('POST', '/plain');
+    assert.equal(plain.kind === 'found' && plain.route.body, undefined);
+    assert.deepEqual(router.match('GET', '/basket'), { kind: 'method-not-allowed', allow: ['POST'] });
+  });
+
+  test('router: GET and HEAD routes take no body; a multipart cap must be a positive integer', () => {
+    const router = createRouter();
+    assert.throws(() => router.get('/x', ok, { label: 'shop', body: 'form' }), /takes no body/);
+    assert.throws(() => router.add('HEAD', '/x', ok, { label: 'shop', body: 'raw' }), /takes no body/);
+    for (const maxBytes of [0, -1, 1.5, Number.NaN]) {
+      assert.throws(() => router.post('/p', ok, { label: 'admin', body: { multipart: { maxBytes } } }), /positive integer/);
+    }
+  });
+
+  test('router: the query is the request-target after ? and before #', () => {
+    assert.deepEqual([...requestQuery('/p?a=1&b=x%20y&a=2')], [
+      ['a', '1'],
+      ['b', 'x y'],
+      ['a', '2'],
+    ]);
+    assert.deepEqual([...requestQuery('/p?a=1#b=2')], [['a', '1']]);
+    assert.deepEqual([...requestQuery('/p#x?a=1')], []);
+    assert.deepEqual([...requestQuery('/p')], []);
+    assert.deepEqual([...requestQuery('/p?')], []);
   });
 
   test('router: two routes of one method and one shape are refused, whatever their param names', () => {

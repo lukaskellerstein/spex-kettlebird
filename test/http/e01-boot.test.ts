@@ -121,6 +121,7 @@ describe('E01 boot', () => {
         'categories',
         'photos',
         'products',
+        'request_timings',
         'schema_migrations',
         'sellable_units',
         'store_settings',
@@ -142,7 +143,7 @@ describe('E01 boot', () => {
       'the second start applies nothing',
     );
 
-    const res = await fetch(`http://127.0.0.1:${port}/`);
+    const res = await fetch(`http://localhost:${port}/`);
     assert.equal(res.status, 200);
     await res.text();
     // Bound to 127.0.0.1 only: a wildcard (::) bind would accept this.
@@ -188,7 +189,7 @@ describe('E01 boot', () => {
       second.logs().filter((entry) => entry.msg === 'migration.applied'),
       [],
     );
-    const body = await (await fetch(`http://127.0.0.1:${port}/`)).text();
+    const body = await (await fetch(`http://localhost:${port}/`)).text();
     const positions = ['green', 'black', 'oolong', 'herbal', 'teaware'].map((slug) => body.indexOf(`id="kind-${slug}"`));
     for (const position of positions) assert.ok(position >= 0);
     assert.deepEqual([...positions].sort((a, b) => a - b), positions, 'the five kinds in order');
@@ -300,7 +301,8 @@ describe('E01 boot', () => {
     const files = readdirSync(path.dirname(dataFile)).sort();
     const hash = fileHash(dataFile);
 
-    const refused = await runCli(['seed:dev'], { APP_ENV: 'production', DATA_FILE: dataFile });
+    const production = { APP_ENV: 'production', PUBLIC_ORIGIN: 'https://shop.example', BACKUP_DIR: path.join(dir, 'backups') };
+    const refused = await runCli(['seed:dev'], { ...production, DATA_FILE: dataFile });
     assert.equal(refused.code, 1);
     assert.ok(refused.logs.some((entry) => entry.msg === 'cli.refused'));
     assert.ok(!refused.logs.some((entry) => entry.msg === 'seed.done'));
@@ -308,7 +310,7 @@ describe('E01 boot', () => {
     assert.deepEqual(readdirSync(path.dirname(dataFile)).sort(), files);
 
     const fresh = path.join(dir, 'never', 'created.sqlite');
-    const refusedFresh = await runCli(['seed:dev'], { APP_ENV: 'production', DATA_FILE: fresh });
+    const refusedFresh = await runCli(['seed:dev'], { ...production, DATA_FILE: fresh });
     assert.equal(refusedFresh.code, 1);
     assert.equal(existsSync(path.dirname(fresh)), false, 'the file is never opened');
   });
@@ -440,7 +442,7 @@ describe('E01 store settings', () => {
 
     const store = startStore(env);
     await store.waitForLog('server.listening');
-    const res = await fetch(`http://127.0.0.1:${port}/`);
+    const res = await fetch(`http://localhost:${port}/`);
     assert.equal(res.status, 200);
     await res.text();
   });
@@ -539,7 +541,7 @@ describe('E01 store settings', () => {
     const { dataFile } = tempStore();
     const port = await freePort();
     const env = { APP_ENV: 'development', DATA_FILE: dataFile, PORT: String(port) };
-    const base = `http://127.0.0.1:${port}`;
+    const base = `http://localhost:${port}`;
     assert.equal((await runCli(initArgs(), env)).code, 0);
     assert.equal((await runCli(['seed:dev'], env)).code, 0);
     const unit = readDb(dataFile, (db) =>

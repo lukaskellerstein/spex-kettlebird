@@ -12,9 +12,14 @@ import { solidPng } from './seed-png.ts';
 
 const en = { locale: 'en' };
 
-function migratedDb(): Db {
+// A fresh file never takes a backup, so one would be a bug.
+async function migratedDb(): Promise<Db> {
   const db = openDatabase(':memory:');
-  migrate(db, { clock: systemClock, log: createLog({ clock: systemClock, write: () => {} }) });
+  await migrate(db, {
+    clock: systemClock,
+    log: createLog({ clock: systemClock, write: () => {} }),
+    takeBackup: () => Promise.reject(new Error('a fresh file takes no backup')),
+  });
   return db;
 }
 
@@ -51,8 +56,8 @@ describe('inStock', () => {
 });
 
 describe('listShopCatalog', () => {
-  test('AC 8: lists every kind in position order, with visible products A to Z', () => {
-    const db = migratedDb();
+  test('AC 8: lists every kind in position order, with visible products A to Z', async () => {
+    const db = await migratedDb();
     addProduct(db, 'black', 'beta', [1]);
     addProduct(db, 'black', 'Alpha', [1]);
     addProduct(db, 'black', 'gamma', [1]);
@@ -80,8 +85,8 @@ describe('listShopCatalog', () => {
     );
   });
 
-  test('AC 9: a product is in stock when any unit is; no unit at all means out of stock', () => {
-    const db = migratedDb();
+  test('AC 9: a product is in stock when any unit is; no unit at all means out of stock', async () => {
+    const db = await migratedDb();
     addProduct(db, 'green', 'Empty', [0]);
     addProduct(db, 'green', 'Full', [3]);
     addProduct(db, 'green', 'Mixed', [0, 2]);
@@ -100,8 +105,8 @@ describe('listShopCatalog', () => {
     );
   });
 
-  test('AC 10: hidden products are left out, and stay in the data file', () => {
-    const db = migratedDb();
+  test('AC 10: hidden products are left out, and stay in the data file', async () => {
+    const db = await migratedDb();
     addProduct(db, 'oolong', 'Shown', [2]);
     const hiddenId = addProduct(db, 'oolong', 'Secret', [2], true);
     const names = listShopCatalog(db, en).flatMap((category) => category.products.map((product) => product.name));
@@ -112,8 +117,8 @@ describe('listShopCatalog', () => {
     });
   });
 
-  test('AC 12: a kind with no visible products is listed with no products', () => {
-    const db = migratedDb();
+  test('AC 12: a kind with no visible products is listed with no products', async () => {
+    const db = await migratedDb();
     addProduct(db, 'green', 'Only green', [1]);
     const catalog = listShopCatalog(db, en);
     assert.equal(catalog.length, 5);
@@ -125,8 +130,8 @@ describe('listShopCatalog', () => {
 });
 
 describe('products table', () => {
-  test('catalog: a product name that is empty or only whitespace is refused', () => {
-    const db = migratedDb();
+  test('catalog: a product name that is empty or only whitespace is refused', async () => {
+    const db = await migratedDb();
     for (const name of ['', '   ', '\t \n']) {
       assert.throws(() => addProduct(db, 'green', name, []), /CHECK constraint/, JSON.stringify(name));
     }
@@ -135,8 +140,8 @@ describe('products table', () => {
 });
 
 describe('seedDevCatalog', () => {
-  test('AC 11: the seed fills every kind, has an out-of-stock unit and a hidden product', () => {
-    const db = migratedDb();
+  test('AC 11: the seed fills every kind, has an out-of-stock unit and a hidden product', async () => {
+    const db = await migratedDb();
     const { added } = seedDevCatalog(db);
     assert.ok(added > 0);
     const perKind = db
@@ -174,8 +179,8 @@ describe('seedDevCatalog', () => {
     }
   });
 
-  test('AC 11: running the seed twice adds no duplicates', () => {
-    const db = migratedDb();
+  test('AC 11: running the seed twice adds no duplicates', async () => {
+    const db = await migratedDb();
     const first = seedDevCatalog(db);
     const count = () => db.prepare('SELECT (SELECT COUNT(*) FROM products) AS p, (SELECT COUNT(*) FROM sellable_units) AS u').get();
     const before = count();
@@ -216,8 +221,8 @@ describe('photos', () => {
     for (const [name, input, expected] of cases) assert.equal(imageTypeOf(input), expected, name);
   });
 
-  test('story 1.2 AC 8: addPhoto stores the bytes with their type and SHA-256, and refuses unknown bytes', () => {
-    const db = migratedDb();
+  test('story 1.2 AC 8: addPhoto stores the bytes with their type and SHA-256, and refuses unknown bytes', async () => {
+    const db = await migratedDb();
     const productId = addProduct(db, 'green', 'Sencha', [1]);
     const added = addPhoto(db, productId, jpegBytes);
     assert.ok(added.ok);
@@ -255,8 +260,8 @@ describe('getShopProduct', () => {
     return Number(lastInsertRowid);
   }
 
-  test('story 1.2 AC 4, 5: a visible product with its text, newest photo and every unit by id', () => {
-    const db = migratedDb();
+  test('story 1.2 AC 4, 5: a visible product with its text, newest photo and every unit by id', async () => {
+    const db = await migratedDb();
     const productId = insertWithText(db, 'da-hong-pao', 'Da Hong Pao');
     const big = addUnit(db, productId, '100 g', 2400, 0);
     const plain = addUnit(db, productId, '', 1250, 3);
@@ -277,16 +282,16 @@ describe('getShopProduct', () => {
     });
   });
 
-  test('story 1.2 AC 4: no photo and no unit give null and an empty list', () => {
-    const db = migratedDb();
+  test('story 1.2 AC 4: no photo and no unit give null and an empty list', async () => {
+    const db = await migratedDb();
     insertWithText(db, 'bare', 'Bare');
     const product = getShopProduct(db, 'bare');
     assert.equal(product?.photo, null);
     assert.deepEqual(product?.units, []);
   });
 
-  test('story 1.2 AC 7: a hidden or unknown slug gives undefined', () => {
-    const db = migratedDb();
+  test('story 1.2 AC 7: a hidden or unknown slug gives undefined', async () => {
+    const db = await migratedDb();
     const hiddenId = insertWithText(db, 'secret', 'Secret', true);
     addUnit(db, hiddenId, '', 1000, 5);
     assert.equal(getShopProduct(db, 'secret'), undefined);
@@ -294,8 +299,8 @@ describe('getShopProduct', () => {
     assert.equal(getShopProduct(db, ''), undefined);
   });
 
-  test('story 1.2 AC 6: each unit is in stock exactly when inStock says so, as in the listing', () => {
-    const db = migratedDb();
+  test('story 1.2 AC 6: each unit is in stock exactly when inStock says so, as in the listing', async () => {
+    const db = await migratedDb();
     const productId = insertWithText(db, 'mixed', 'Mixed');
     for (const stock of [0, 1, 7]) addUnit(db, productId, '', 1000, stock);
     const units = getShopProduct(db, 'mixed')?.units ?? [];
@@ -311,8 +316,8 @@ describe('getShopProduct', () => {
 });
 
 describe('listShopCatalog collation', () => {
-  test('story 1.2: names sort in the store locale: Apfel, Ärger, Zebra in de-DE', () => {
-    const db = migratedDb();
+  test('story 1.2: names sort in the store locale: Apfel, Ärger, Zebra in de-DE', async () => {
+    const db = await migratedDb();
     addProduct(db, 'herbal', 'Zebra', [1]);
     addProduct(db, 'herbal', 'Ärger', [1]);
     addProduct(db, 'herbal', 'Apfel', [1]);
@@ -322,8 +327,8 @@ describe('listShopCatalog collation', () => {
     );
   });
 
-  test('story 1.2: equal names keep their id order', () => {
-    const db = migratedDb();
+  test('story 1.2: equal names keep their id order', async () => {
+    const db = await migratedDb();
     const first = addProduct(db, 'green', 'Twin', [1]);
     db.prepare("UPDATE products SET slug = 'twin-1' WHERE id = ?").run(first);
     const second = addProduct(db, 'green', 'Twin', [1]);
@@ -381,8 +386,8 @@ describe('seed photos', () => {
     assert.throws(() => solidPng(1, 1, [256, 0, 0]), RangeError);
   });
 
-  test('story 1.2 AC 4: every seed product has one valid PNG photo, each a different colour', () => {
-    const db = migratedDb();
+  test('story 1.2 AC 4: every seed product has one valid PNG photo, each a different colour', async () => {
+    const db = await migratedDb();
     const { added } = seedDevCatalog(db);
     const rows = db
       .prepare(
@@ -403,15 +408,15 @@ describe('seed photos', () => {
     assert.equal(colours.size, rows.length, 'one distinct colour per product');
   });
 
-  test('story 1.2 AC 4: every seed product has a one-sentence short text', () => {
-    const db = migratedDb();
+  test('story 1.2 AC 4: every seed product has a one-sentence short text', async () => {
+    const db = await migratedDb();
     seedDevCatalog(db);
     const rows = db.prepare('SELECT slug, short_text FROM products').all() as { slug: string; short_text: string }[];
     for (const row of rows) assert.match(row.short_text, /^[A-Z][^.]*\.$/, row.slug);
   });
 
-  test('story 1.2 AC 4: the seed fills text and a photo on an existing seed-slug row, and the next run fills nothing', () => {
-    const db = migratedDb();
+  test('story 1.2 AC 4: the seed fills text and a photo on an existing seed-slug row, and the next run fills nothing', async () => {
+    const db = await migratedDb();
     // A product as story 1.1's seed left it: no text, no photo.
     const { lastInsertRowid } = db
       .prepare(
@@ -443,8 +448,8 @@ describe('seed photos', () => {
     assert.deepEqual(counts(), before);
   });
 
-  test('story 1.2 AC 4: the seed keeps text an owner wrote and a photo the product has', () => {
-    const db = migratedDb();
+  test('story 1.2 AC 4: the seed keeps text an owner wrote and a photo the product has', async () => {
+    const db = await migratedDb();
     const { lastInsertRowid } = db
       .prepare(
         `INSERT INTO products (category_id, slug, name, short_text)

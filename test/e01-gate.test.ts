@@ -177,7 +177,7 @@ export function bad(): void {
     assert.deepEqual(offenders, []);
   });
 
-  test('boundaries: catalog, store, db, lib and settings never import from web/', () => {
+  test('boundaries: catalog, store, ops, db, lib and settings never import from web/', () => {
     const samples = [
       "import { html } from '../web/kernel/index.ts';",
       "import type { Router } from '../../web/kernel/router.ts';",
@@ -185,13 +185,31 @@ export function bad(): void {
     for (const sample of samples) assert.match(sample, importsWeb, sample);
     assert.doesNotMatch("import { tx } from '../db/index.ts';", importsWeb);
     const lower = sourceFiles().filter(
-      (file) => /^(catalog|store|db|lib)\//.test(file) || file === 'settings.ts' || file === 'settings.test.ts',
+      (file) => /^(catalog|store|ops|db|lib)\//.test(file) || file === 'settings.ts' || file === 'settings.test.ts',
     );
     assert.ok(lower.some((file) => file.startsWith('store/')), 'the scan covers store/');
+    assert.ok(lower.some((file) => file.startsWith('ops/')), 'the scan covers ops/');
     assert.deepEqual(
       lower.filter((file) => importsWeb.test(source(file))),
       [],
     );
+  });
+
+  test('boundaries: the job runner, src/ops/jobs.ts, imports only from src/lib/ (AD-15)', () => {
+    const specifiers = [...source('ops/jobs.ts').matchAll(/\b(?:from|import)\s*\(?\s*['"]([^'"]+)['"]/g)].map((match) => match[1]);
+    assert.ok(specifiers.length > 0);
+    assert.deepEqual(
+      specifiers.filter((specifier) => !specifier?.startsWith('../lib/')),
+      [],
+    );
+  });
+
+  test('boundaries: only src/ops/ holds SQL on request_timings (AD-4)', () => {
+    const offenders = sourceFiles().filter(
+      (file) => !file.startsWith('ops/') && !file.endsWith('.test.ts') && /\brequest_timings\b/.test(source(file)),
+    );
+    assert.deepEqual(offenders, []);
+    assert.ok(/\brequest_timings\b/.test(source('ops/timing.ts')));
   });
 
   test('story 1.2 AC 8: src/ holds no image files; photos live only in the data file', () => {

@@ -3,22 +3,42 @@ import type { RouteResponse } from './respond.ts';
 // Every route carries the label its request timing is counted under (AD-23).
 export type TimingLabel = 'shop' | 'checkout' | 'admin' | 'system';
 
+// The body a route accepts (AD-18). The kernel reads it, within its limit,
+// before the handler runs; a route that declares none never sees a body.
+// - `form`: application/x-www-form-urlencoded, up to 64 KiB;
+// - `raw`: any type but multipart, up to 1 MiB (the webhook);
+// - `multipart`: multipart/form-data, up to `maxBytes` plus 64 KiB of overhead.
+export type RouteBody = 'form' | 'raw' | { multipart: { maxBytes: number } };
+
 export type RouteRequest = {
   method: string;
   // The request-target up to `?` or `#`, still percent-encoded.
   path: string;
   // Decoded values of the pattern's `:name` segments.
   params: Record<string, string>;
+  // The request-target's query string.
+  query: URLSearchParams;
+  // The Cookie header's pairs, values percent-decoded; the first of a repeated
+  // name wins, and a value that does not decode is left out.
+  cookies: Readonly<Record<string, string>>;
+  // The client's address (AD-24): the socket's, or with TRUST_PROXY=1 the
+  // rightmost X-Forwarded-For entry.
+  clientIp: string;
+  // The body, for a route that declared that kind; any other call throws.
+  form(): URLSearchParams;
+  rawBody(): Uint8Array;
+  multipart(): FormData;
 };
 
 export type RouteHandler = (req: RouteRequest) => RouteResponse | Promise<RouteResponse>;
 
-export type RouteOptions = { label: TimingLabel };
+export type RouteOptions = { label: TimingLabel; body?: RouteBody };
 
 export type Route = {
   method: string;
   pattern: string;
   label: TimingLabel;
+  body?: RouteBody;
   handler: RouteHandler;
 };
 
@@ -29,6 +49,7 @@ export type RouteMatch =
 
 export type Router = {
   get(pattern: string, handler: RouteHandler, options: RouteOptions): void;
+  post(pattern: string, handler: RouteHandler, options: RouteOptions): void;
   add(method: string, pattern: string, handler: RouteHandler, options: RouteOptions): void;
   match(method: string, path: string): RouteMatch;
 };
@@ -58,6 +79,15 @@ function compilePattern(pattern: string): Segment[] {
 export function requestPath(target: string): string {
   const end = target.search(/[?#]/);
   return end === -1 ? target : target.slice(0, end);
+}
+
+// The query is what follows the path's `?`, up to any `#`.
+export function requestQuery(target: string): URLSearchParams {
+  const end = target.search(/[?#]/);
+  if (end === -1 || target[end] === '#') return new URLSearchParams();
+  const rest = target.slice(end + 1);
+  const hash = rest.indexOf('#');
+  return new URLSearchParams(hash === -1 ? rest : rest.slice(0, hash));
 }
 
 function decodeSegment(text: string): string | undefined {
@@ -110,15 +140,26 @@ function compareSpecificity(a: Segment[], b: Segment[]): number {
 export function createRouter(): Router {
   const routes: (CompiledRoute & { shape: string })[] = [];
 
-  function add(method: string, pattern: string, handler: RouteHandler, { label }: RouteOptions): void {
+  function add(method: string, pattern: string, handler: RouteHandler, { label, body }: RouteOptions): void {
     if (!methodName.test(method)) throw new Error(`bad route method: ${method}`);
+    if (body !== undefined && (method === 'GET' || method === 'HEAD')) {
+      throw new Error(`a ${method} route takes no body: ${pattern}`);
+    }
+    if (body !== undefined && typeof body === 'object') {
+      const { maxBytes } = body.multipart;
+      if (!Number.isSafeInteger(maxBytes) || maxBytes <= 0) {
+        throw new Error(`multipart maxBytes must be a positive integer: ${pattern}`);
+      }
+    }
     const segments = compilePattern(pattern);
     const shape = shapeOf(segments);
     const clash = routes.find((route) => route.method === method && route.shape === shape);
     if (clash !== undefined) {
       throw new Error(`route registered twice: ${method} ${pattern} (same shape as ${clash.pattern})`);
     }
-    routes.push({ method, pattern, label, handler, segments, shape });
+    const route: CompiledRoute & { shape: string } = { method, pattern, label, handler, segments, shape };
+    if (body !== undefined) route.body = body;
+    routes.push(route);
   }
 
   function match(method: string, path: string): RouteMatch {
@@ -154,6 +195,7 @@ export function createRouter(): Router {
 
   return {
     get: (pattern, handler, options) => add('GET', pattern, handler, options),
+    post: (pattern, handler, options) => add('POST', pattern, handler, options),
     add,
     match,
   };

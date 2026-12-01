@@ -1,12 +1,16 @@
-// Boot: settings → data file + migrations → store settings → createApp → listen
-// (AD-1, AD-5, AD-7, AD-20).
+// Boot: settings → data file → file-mode warnings → backup and migrations →
+// store settings → createApp → listen → jobs (AD-1, AD-5, AD-7, AD-15, AD-20,
+// AD-22). SIGTERM: stop listening, finish in-flight requests, flush timing,
+// stop jobs, close the data file.
 
 import { createApp } from './app.ts';
 import type { Db } from './db/index.ts';
 import { migrate, openDatabase } from './db/index.ts';
 import { systemClock } from './lib/clock.ts';
 import { createLog, errorCodeFields } from './lib/log.ts';
-import { loadSettings } from './settings.ts';
+import type { FileModeTarget } from './ops/index.ts';
+import { backup, warnReadableByOthers } from './ops/index.ts';
+import { envFileArgs, loadSettings } from './settings.ts';
 import { readStoreSettings } from './store/index.ts';
 import type { RunningServer } from './web/kernel/index.ts';
 import { listen } from './web/kernel/index.ts';
@@ -37,8 +41,16 @@ async function main(): Promise<number | undefined> {
     return 1;
   }
 
+  // Warnings only (AD-20): the store still starts.
+  const fileTargets: FileModeTarget[] = [
+    { what: 'DATA_FILE', path: settings.dataFile },
+    { what: 'BACKUP_DIR', path: settings.backupDir },
+    ...envFileArgs(process.execArgv).map((file): FileModeTarget => ({ what: 'settings file', path: file })),
+  ];
+  warnReadableByOthers(log, fileTargets);
+
   try {
-    migrate(db, { clock, log });
+    await migrate(db, { clock, log, takeBackup: () => backup(db, { dir: settings.backupDir, clock, log }) });
   } catch (error) {
     log.error('migration.failed', { stack: stackOf(error) });
     db.close();
@@ -68,26 +80,33 @@ async function main(): Promise<number | undefined> {
     return 1;
   }
   log.info('server.listening', { host: settings.host, port: server.port });
+  app.jobs.start();
 
   let stopping = false;
-  const stop = (signal: NodeJS.Signals): void => {
+  const stop = async (signal: NodeJS.Signals): Promise<void> => {
     if (stopping) return;
     stopping = true;
     log.info('server.stopping', { signal });
-    server
-      .close({ graceMs: 10_000 })
-      .then(() => {
-        db.close();
-        log.info('server.stopped');
-        process.exitCode = 0;
-      })
-      .catch((error: unknown) => {
-        log.error('server.stop_failed', { stack: stackOf(error) });
-        process.exitCode = 1;
-      });
+    await server.close({ graceMs: 10_000 });
+    try {
+      app.flushTiming();
+    } catch (error) {
+      // Codes only; shutdown goes on, and these counts are lost.
+      log.error('timing.flush_failed', errorCodeFields(error));
+    }
+    await app.jobs.stop();
+    db.close();
+    log.info('server.stopped');
+    process.exitCode = 0;
   };
-  process.on('SIGTERM', stop);
-  process.on('SIGINT', stop);
+  const onSignal = (signal: NodeJS.Signals): void => {
+    stop(signal).catch((error: unknown) => {
+      log.error('server.stop_failed', { stack: stackOf(error) });
+      process.exitCode = 1;
+    });
+  };
+  process.on('SIGTERM', onSignal);
+  process.on('SIGINT', onSignal);
   return undefined;
 }
 

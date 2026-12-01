@@ -5,8 +5,9 @@ import { request } from 'node:http';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, test } from 'node:test';
+import { createTestClock, listenWithOrigin } from '../../../test/harness.ts';
 import { createLog } from '../../lib/log.ts';
-import { createRequestHandler, createRouter, html, listen, registerStaticFiles } from './index.ts';
+import { createRequestHandler, createRouter, html, registerStaticFiles } from './index.ts';
 
 const cleanups: (() => Promise<void> | void)[] = [];
 afterEach(async () => {
@@ -26,15 +27,20 @@ function staticDir(files: Record<string, string>): string {
 async function serveStatic(dir: string): Promise<string> {
   const router = createRouter();
   registerStaticFiles(router, { dir });
-  const log = createLog({ clock: { now: () => new Date(0) }, write: () => {} });
-  const handler = createRequestHandler({
-    router,
-    log,
-    pages: { notFound: () => html`<p>nf</p>`, error: (id) => html`<p>${id}</p>` },
-  });
-  const server = await listen(handler, { host: '127.0.0.1', port: 0 });
+  const clock = createTestClock({ frozenAt: new Date(0) });
+  const log = createLog({ clock, write: () => {} });
+  const { origin, server } = await listenWithOrigin((publicOrigin) =>
+    createRequestHandler({
+      router,
+      log,
+      clock,
+      pages: { notFound: () => html`<p>nf</p>`, error: (id) => html`<p>${id}</p>` },
+      publicOrigin,
+      trustProxy: false,
+    }),
+  );
   cleanups.push(() => server.close({ graceMs: 0 }));
-  return `http://127.0.0.1:${server.port}`;
+  return origin;
 }
 
 // Sends the request-target exactly as given (fetch would normalise `..`).

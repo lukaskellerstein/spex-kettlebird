@@ -6,10 +6,13 @@ import { afterEach, describe, test } from 'node:test';
 import type { Clock } from '../lib/clock.ts';
 import type { Log } from '../lib/log.ts';
 import { createLog } from '../lib/log.ts';
-import type { Db } from './index.ts';
+import type { Db, MigrateOptions } from './index.ts';
 import { defaultMigrationsDir, migrate, openDatabase } from './index.ts';
 
-const fixedClock: Clock = { now: () => new Date('2026-12-01T10:00:00.123Z') };
+const fixedClock: Clock = { now: () => new Date('2026-12-01T10:00:00.123Z'), monotonicMs: () => 0 };
+
+// For files that must never take a backup: fresh ones, or ones with nothing pending.
+const noBackup: MigrateOptions['takeBackup'] = () => Promise.reject(new Error('no backup expected'));
 
 const cleanups: (() => void)[] = [];
 afterEach(() => {
@@ -66,14 +69,14 @@ function tableNames(db: Db): string[] {
 }
 
 describe('migrate', () => {
-  test('AC 3: applies pending migrations in name order and records each with its time', () => {
+  test('AC 3: applies pending migrations in name order and records each with its time', async () => {
     const { db, dir, log, lines } = setup({
       '0002-catalog-second.sql': 'INSERT INTO steps (step) VALUES (2);',
       '0001-catalog-first.sql': 'CREATE TABLE steps (step INTEGER NOT NULL) STRICT; INSERT INTO steps (step) VALUES (1);',
       '0010-ops-tenth.sql': 'INSERT INTO steps (step) VALUES (10);',
       'README.txt': 'not a migration',
     });
-    const applied = migrate(db, { clock: fixedClock, log, dir });
+    const applied = await migrate(db, { clock: fixedClock, log, dir, takeBackup: noBackup });
     assert.deepEqual(applied, ['0001-catalog-first.sql', '0002-catalog-second.sql', '0010-ops-tenth.sql']);
     assert.deepEqual(
       (db.prepare('SELECT step FROM steps ORDER BY rowid').all() as { step: number }[]).map((row) => row.step),
@@ -90,33 +93,35 @@ describe('migrate', () => {
     );
   });
 
-  test('AC 4: running again applies nothing and changes no record', () => {
+  test('AC 4: running again applies nothing and changes no record', async () => {
     const { db, dir, log, lines } = setup({
       '0001-catalog-first.sql': 'CREATE TABLE steps (step INTEGER NOT NULL) STRICT;',
     });
-    migrate(db, { clock: fixedClock, log, dir });
+    await migrate(db, { clock: fixedClock, log, dir, takeBackup: noBackup });
     const before = recorded(db);
     lines.length = 0;
-    const later: Clock = { now: () => new Date('2027-01-01T00:00:00.000Z') };
-    assert.deepEqual(migrate(db, { clock: later, log, dir }), []);
+    const later: Clock = { now: () => new Date('2027-01-01T00:00:00.000Z'), monotonicMs: () => 0 };
+    assert.deepEqual(await migrate(db, { clock: later, log, dir, takeBackup: noBackup }), []);
     assert.deepEqual(recorded(db), before);
     assert.deepEqual(lines, []);
   });
 
-  test('AC 4: only the new migration runs after one is added', () => {
+  test('AC 4: only the new migration runs after one is added', async () => {
     const { db, dir, log } = setup({ '0001-catalog-first.sql': 'CREATE TABLE a (x INTEGER) STRICT;' });
-    migrate(db, { clock: fixedClock, log, dir });
+    await migrate(db, { clock: fixedClock, log, dir, takeBackup: noBackup });
     writeFileSync(path.join(dir, '0002-catalog-second.sql'), 'CREATE TABLE b (x INTEGER) STRICT;');
-    assert.deepEqual(migrate(db, { clock: fixedClock, log, dir }), ['0002-catalog-second.sql']);
+    assert.deepEqual(await migrate(db, { clock: fixedClock, log, dir, takeBackup: async () => {} }), [
+      '0002-catalog-second.sql',
+    ]);
   });
 
-  test('AC 5: a failing migration is rolled back alone; earlier ones are kept', () => {
+  test('AC 5: a failing migration is rolled back alone; earlier ones are kept', async () => {
     const { db, dir, log } = setup({
       '0001-catalog-first.sql': 'CREATE TABLE first (x INTEGER) STRICT;',
       '0002-catalog-broken.sql': 'CREATE TABLE half_done (x INTEGER) STRICT; INSERT INTO no_such_table VALUES (1);',
       '0003-catalog-third.sql': 'CREATE TABLE third (x INTEGER) STRICT;',
     });
-    assert.throws(() => migrate(db, { clock: fixedClock, log, dir }), /no_such_table/);
+    await assert.rejects(migrate(db, { clock: fixedClock, log, dir, takeBackup: noBackup }), /no_such_table/);
     assert.deepEqual(
       recorded(db).map((row) => row.name),
       ['0001-catalog-first.sql'],
@@ -125,7 +130,7 @@ describe('migrate', () => {
     assert.equal(db.isTransaction, false);
   });
 
-  test('migrate: a misnamed migration file is refused before anything is applied', () => {
+  test('migrate: a misnamed migration file is refused before anything is applied', async () => {
     const misnamed = [
       '0002_catalog_bad.sql',
       '2-catalog-bad.sql',
@@ -139,42 +144,44 @@ describe('migrate', () => {
         '0001-catalog-first.sql': 'CREATE TABLE first (x INTEGER) STRICT;',
         [bad]: 'CREATE TABLE second (x INTEGER) STRICT;',
       });
-      assert.throws(() => migrate(db, { clock: fixedClock, log, dir }), /does not match/, bad);
+      await assert.rejects(migrate(db, { clock: fixedClock, log, dir, takeBackup: noBackup }), /does not match/, bad);
       assert.deepEqual(tableNames(db), [], bad);
     }
   });
 
-  test('migrate: two migration files with one number are refused before anything is applied', () => {
+  test('migrate: two migration files with one number are refused before anything is applied', async () => {
     const { db, dir, log } = setup({
       '0001-catalog-first.sql': 'CREATE TABLE first (x INTEGER) STRICT;',
       '0001-orders-other.sql': 'CREATE TABLE other (x INTEGER) STRICT;',
     });
-    assert.throws(() => migrate(db, { clock: fixedClock, log, dir }), /share the number 0001/);
+    await assert.rejects(migrate(db, { clock: fixedClock, log, dir, takeBackup: noBackup }), /share the number 0001/);
     assert.deepEqual(tableNames(db), []);
   });
 
-  test('migrate: a second connection that migrates the same file meanwhile causes no double apply and no error', () => {
-    const { db, dir, file } = setup({
+  test('migrate: a second connection that migrates the same file meanwhile causes no double apply and no error', async () => {
+    const { db, dir, file, log } = setup({
       '0001-catalog-first.sql': 'CREATE TABLE steps (step INTEGER NOT NULL) STRICT; INSERT INTO steps VALUES (1);',
-      '0002-catalog-second.sql': 'CREATE TABLE second (x INTEGER) STRICT; INSERT INTO steps VALUES (2);',
-      '0003-catalog-third.sql': 'CREATE TABLE third (x INTEGER) STRICT; INSERT INTO steps VALUES (3);',
     });
+    await migrate(db, { clock: fixedClock, log, dir, takeBackup: noBackup });
+    writeFileSync(path.join(dir, '0002-catalog-second.sql'), 'CREATE TABLE second (x INTEGER) STRICT; INSERT INTO steps VALUES (2);');
+    writeFileSync(path.join(dir, '0003-catalog-third.sql'), 'CREATE TABLE third (x INTEGER) STRICT; INSERT INTO steps VALUES (3);');
     const other = openDatabase(file);
     cleanups.push(() => other.close());
     const quiet = createLog({ clock: fixedClock, write: () => {} });
 
-    // Right after the first run commits its first migration, the other
-    // connection applies the remaining ones.
+    // After the first connection has read what is recorded (during its
+    // backup), the other connection applies both pending migrations.
     let otherApplied: string[] | undefined;
-    const log = createLog({
+    const applied = await migrate(db, {
       clock: fixedClock,
-      write: () => {
-        otherApplied ??= migrate(other, { clock: fixedClock, log: quiet, dir });
+      log,
+      dir,
+      takeBackup: async () => {
+        otherApplied = await migrate(other, { clock: fixedClock, log: quiet, dir, takeBackup: async () => {} });
       },
     });
-    const applied = migrate(db, { clock: fixedClock, log, dir });
 
-    assert.deepEqual(applied, ['0001-catalog-first.sql']);
+    assert.deepEqual(applied, []);
     assert.deepEqual(otherApplied, ['0002-catalog-second.sql', '0003-catalog-third.sql']);
     assert.deepEqual(
       (db.prepare('SELECT step FROM steps ORDER BY rowid').all() as { step: number }[]).map((row) => row.step),
@@ -187,14 +194,90 @@ describe('migrate', () => {
     assert.equal(db.isTransaction, false);
   });
 
+  test('story 1.3 AC 7: a file that records a migration the code does not know is refused before any backup or change', async () => {
+    const { db, dir, log, lines } = setup({ '0001-catalog-first.sql': 'CREATE TABLE first (x INTEGER) STRICT;' });
+    await migrate(db, { clock: fixedClock, log, dir, takeBackup: noBackup });
+    db.prepare('INSERT INTO schema_migrations (name, applied_at) VALUES (?, ?)').run(
+      '9999-ops-from-the-future.sql',
+      '2027-01-01T00:00:00.000Z',
+    );
+    writeFileSync(path.join(dir, '0002-catalog-second.sql'), 'CREATE TABLE second (x INTEGER) STRICT;');
+    lines.length = 0;
+    let backups = 0;
+    await assert.rejects(
+      migrate(db, {
+        clock: fixedClock,
+        log,
+        dir,
+        takeBackup: async () => {
+          backups += 1;
+        },
+      }),
+      /9999-ops-from-the-future\.sql/,
+    );
+    assert.equal(backups, 0, 'no backup');
+    assert.deepEqual(tableNames(db), ['first', 'schema_migrations'], 'nothing applied');
+    assert.deepEqual(
+      lines.map((line) => [line.level, line.msg, line.names]),
+      [['error', 'migration.unknown', ['9999-ops-from-the-future.sql']]],
+    );
+  });
+
+  test('story 1.3 AC 6: the backup is taken once, before the first pending migration, on a file that records migrations', async () => {
+    const { db, dir, log, lines } = setup({ '0001-catalog-first.sql': 'CREATE TABLE first (x INTEGER) STRICT;' });
+    await migrate(db, { clock: fixedClock, log, dir, takeBackup: noBackup });
+    writeFileSync(path.join(dir, '0002-catalog-second.sql'), 'CREATE TABLE second (x INTEGER) STRICT;');
+    writeFileSync(path.join(dir, '0003-catalog-third.sql'), 'CREATE TABLE third (x INTEGER) STRICT;');
+    lines.length = 0;
+    const seenAtBackup: { recorded: string[]; logs: number }[] = [];
+    const applied = await migrate(db, {
+      clock: fixedClock,
+      log,
+      dir,
+      takeBackup: async () => {
+        seenAtBackup.push({ recorded: recorded(db).map((row) => row.name), logs: lines.length });
+      },
+    });
+    assert.deepEqual(applied, ['0002-catalog-second.sql', '0003-catalog-third.sql']);
+    assert.deepEqual(seenAtBackup, [{ recorded: ['0001-catalog-first.sql'], logs: 0 }]);
+  });
+
+  test('story 1.3 AC 6: a fresh file and a file with nothing pending never take a backup', async () => {
+    const { db, dir, log } = setup({ '0001-catalog-first.sql': 'CREATE TABLE first (x INTEGER) STRICT;' });
+    let backups = 0;
+    const counting = async (): Promise<void> => {
+      backups += 1;
+    };
+    assert.deepEqual(await migrate(db, { clock: fixedClock, log, dir, takeBackup: counting }), ['0001-catalog-first.sql']);
+    assert.deepEqual(await migrate(db, { clock: fixedClock, log, dir, takeBackup: counting }), []);
+    assert.equal(backups, 0);
+  });
+
+  test('story 1.3 AC 6: when the backup fails, nothing is applied', async () => {
+    const { db, dir, log, lines } = setup({ '0001-catalog-first.sql': 'CREATE TABLE first (x INTEGER) STRICT;' });
+    await migrate(db, { clock: fixedClock, log, dir, takeBackup: noBackup });
+    writeFileSync(path.join(dir, '0002-catalog-second.sql'), 'CREATE TABLE second (x INTEGER) STRICT;');
+    lines.length = 0;
+    await assert.rejects(
+      migrate(db, { clock: fixedClock, log, dir, takeBackup: () => Promise.reject(new Error('backup failed')) }),
+      /backup failed/,
+    );
+    assert.deepEqual(
+      recorded(db).map((row) => row.name),
+      ['0001-catalog-first.sql'],
+    );
+    assert.deepEqual(tableNames(db), ['first', 'schema_migrations']);
+    assert.ok(!lines.some((line) => line.msg === 'migration.applied'));
+  });
+
   // The categories the migrations insert are checked by the catalog tests and
   // the boot test; only the catalog module holds SQL on catalog tables.
-  test('AC 3: the store migrations follow the naming rule and make every table STRICT', () => {
+  test('AC 3: the store migrations follow the naming rule and make every table STRICT', async () => {
     const names = readdirSync(defaultMigrationsDir);
     assert.ok(names.length > 0);
     for (const name of names) assert.match(name, /^\d{4}-[a-z0-9]+-[a-z0-9-]+\.sql$/);
     const { db, log } = setup({});
-    assert.deepEqual(migrate(db, { clock: fixedClock, log }), [...names].sort());
+    assert.deepEqual(await migrate(db, { clock: fixedClock, log, takeBackup: noBackup }), [...names].sort());
     const tables = db
       .prepare("SELECT name, strict FROM pragma_table_list WHERE schema = 'main' AND name NOT LIKE 'sqlite_%'")
       .all() as { name: string; strict: number }[];

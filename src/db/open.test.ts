@@ -37,10 +37,14 @@ describe('openDatabase', () => {
     }
   });
 
-  test('db: a unit whose product does not exist is refused', () => {
+  test('db: a unit whose product does not exist is refused', async () => {
     const db = openDatabase(path.join(dir, 'foreign-keys.sqlite'));
     try {
-      migrate(db, { clock: systemClock, log: createLog({ clock: systemClock, write: () => {} }) });
+      await migrate(db, {
+        clock: systemClock,
+        log: createLog({ clock: systemClock, write: () => {} }),
+        takeBackup: () => Promise.reject(new Error('a fresh file takes no backup')),
+      });
       assert.throws(
         () => db.prepare('INSERT INTO sellable_units (product_id, price_minor, stock) VALUES (999, 100, 1)').run(),
         /FOREIGN KEY/,

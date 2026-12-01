@@ -9,6 +9,10 @@ export type MigrateOptions = {
   clock: Clock;
   log: Log;
   dir?: string;
+  // Writes a copy of the data file (AD-22). Required, so no caller can skip it;
+  // called once, before the first pending migration, and only on a file that
+  // already records migrations.
+  takeBackup: () => Promise<unknown>;
 };
 
 // AD-5: src/db/migrations/NNNN-<module>-<slug>.sql
@@ -38,20 +42,38 @@ function listMigrations(dir: string): string[] {
 
 // Applies pending migrations in name order, each in its own transaction together
 // with its schema_migrations row. Returns the names it applied.
-export function migrate(db: Db, { clock, log, dir = defaultMigrationsDir }: MigrateOptions): string[] {
+//
+// A file that records a migration this code does not know was written by newer
+// code: it is refused (`migration.unknown`) before any backup or change (AD-5).
+// Before the first pending migration on a file that already records some, the
+// backup is taken (AD-22); if it fails, nothing is applied.
+export async function migrate(
+  db: Db,
+  { clock, log, dir = defaultMigrationsDir, takeBackup }: MigrateOptions,
+): Promise<string[]> {
   const names = listMigrations(dir);
 
   db.exec(
     'CREATE TABLE IF NOT EXISTS schema_migrations (name TEXT PRIMARY KEY, applied_at TEXT NOT NULL) STRICT',
   );
-  const rows = db.prepare('SELECT name FROM schema_migrations').all() as { name: string }[];
+  const rows = db.prepare('SELECT name FROM schema_migrations ORDER BY name').all() as { name: string }[];
   const done = new Set(rows.map((row) => row.name));
+
+  const known = new Set(names);
+  const unknown = [...done].filter((name) => !known.has(name));
+  if (unknown.length > 0) {
+    log.error('migration.unknown', { names: unknown });
+    throw new Error(`the data file records migrations this code does not know: ${unknown.join(', ')}`);
+  }
+
+  const pending = names.filter((name) => !done.has(name));
+  if (pending.length > 0 && done.size > 0) await takeBackup();
+
   const isRecorded = db.prepare('SELECT 1 FROM schema_migrations WHERE name = ?');
   const record = db.prepare('INSERT INTO schema_migrations (name, applied_at) VALUES (?, ?)');
 
   const applied: string[] = [];
-  for (const name of names) {
-    if (done.has(name)) continue;
+  for (const name of pending) {
     const sql = readFileSync(path.join(dir, name), 'utf8');
     // Checked again under the write lock: another process opening the same
     // file may have applied it since `done` was read.

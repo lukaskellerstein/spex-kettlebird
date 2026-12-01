@@ -133,7 +133,11 @@ describe('E01 unknown pages and failures', () => {
 
   test('AC 14: the wrong method on a known path answers 405 with Allow: GET, HEAD', async () => {
     const app = await start();
-    const res = await app.get('/', { method: 'POST', body: 'x=1', headers: { 'content-type': 'application/x-www-form-urlencoded' } });
+    const res = await app.get('/', {
+      method: 'POST',
+      body: 'x=1',
+      headers: { 'content-type': 'application/x-www-form-urlencoded', 'sec-fetch-site': 'same-origin' },
+    });
     assert.equal(res.status, 405);
     assert.equal(res.headers.get('allow'), 'GET, HEAD');
     await res.text();
@@ -141,7 +145,7 @@ describe('E01 unknown pages and failures', () => {
 
   test('AC 14: HEAD / answers 200 with headers and no body', async () => {
     const app = await start();
-    const reply = await rawExchange(app, 'HEAD / HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n');
+    const reply = await rawExchange(app, `HEAD / HTTP/1.1\r\nHost: ${new URL(app.url).host}\r\nConnection: close\r\n\r\n`);
     const [head, rest] = reply.split('\r\n\r\n');
     assert.match(head ?? '', /^HTTP\/1\.1 200 OK/);
     assert.match(head ?? '', /\r\nContent-Type: text\/html; charset=utf-8/i);

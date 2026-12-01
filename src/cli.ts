@@ -8,6 +8,8 @@ import type { Clock } from './lib/clock.ts';
 import { systemClock } from './lib/clock.ts';
 import type { Log } from './lib/log.ts';
 import { createLog, errorCodeFields } from './lib/log.ts';
+import { backup } from './ops/index.ts';
+import type { Settings } from './settings.ts';
 import { loadSettings } from './settings.ts';
 import { checkStoreSettings, saveStoreSettings } from './store/index.ts';
 
@@ -19,18 +21,25 @@ function stackOf(error: unknown): string {
   return error instanceof Error ? (error.stack ?? error.name) : typeof error;
 }
 
-// Opens and migrates the data file, runs `work`, and closes it. Logs `<event>.failed` on a throw.
-function withMigratedDb(clock: Clock, log: Log, dataFile: string, event: string, work: (db: Db) => void): number {
+// Opens and migrates the data file (with the same backup and newer-file
+// refusal as boot), runs `work`, and closes it. Logs `<event>.failed` on a throw.
+async function withMigratedDb(
+  clock: Clock,
+  log: Log,
+  settings: Settings,
+  event: string,
+  work: (db: Db) => void,
+): Promise<number> {
   let db: Db;
   try {
-    db = openDatabase(dataFile);
+    db = openDatabase(settings.dataFile);
   } catch (error) {
     // Codes only: the message would repeat the DATA_FILE value.
     log.error('db.open_failed', errorCodeFields(error));
     return 1;
   }
   try {
-    migrate(db, { clock, log });
+    await migrate(db, { clock, log, takeBackup: () => backup(db, { dir: settings.backupDir, clock, log }) });
     work(db);
     return 0;
   } catch (error) {
@@ -44,7 +53,7 @@ function withMigratedDb(clock: Clock, log: Log, dataFile: string, event: string,
 // Records the store's currency, home country, locale and time zone (AD-7).
 // Allowed in every APP_ENV: production is set up with it. A bad value is
 // refused before the data file is opened, so nothing is recorded.
-function init(args: readonly string[], clock: Clock, log: Log): number {
+function init(args: readonly string[], clock: Clock, log: Log): Promise<number> | number {
   const loaded = loadSettings();
   if (!loaded.ok) {
     for (const { key, reason } of loaded.problems) log.error('settings.invalid', { key, reason });
@@ -86,7 +95,7 @@ function init(args: readonly string[], clock: Clock, log: Log): number {
   }
 
   const store = checked.settings;
-  return withMigratedDb(clock, log, settings.dataFile, 'init', (db) => {
+  return withMigratedDb(clock, log, settings, 'init', (db) => {
     saveStoreSettings(db, store);
     log.info('init.done', { ...store });
   });
@@ -94,7 +103,7 @@ function init(args: readonly string[], clock: Clock, log: Log): number {
 
 // Fills a development store with sample products, their text and photos;
 // never in production.
-function seedDev(clock: Clock, log: Log): number {
+function seedDev(clock: Clock, log: Log): Promise<number> | number {
   const loaded = loadSettings();
   if (!loaded.ok) {
     for (const { key, reason } of loaded.problems) log.error('settings.invalid', { key, reason });
@@ -105,13 +114,13 @@ function seedDev(clock: Clock, log: Log): number {
     log.error('cli.refused', { command: 'seed:dev', reason: 'not allowed in production' });
     return 1;
   }
-  return withMigratedDb(clock, log, settings.dataFile, 'seed', (db) => {
+  return withMigratedDb(clock, log, settings, 'seed', (db) => {
     const { added, filled } = seedDevCatalog(db);
     log.info('seed.done', { added, filled });
   });
 }
 
-function main(args: readonly string[]): number {
+async function main(args: readonly string[]): Promise<number> {
   const clock = systemClock;
   const log = createLog({ clock });
   const [command, ...rest] = args;
@@ -121,4 +130,4 @@ function main(args: readonly string[]): number {
   return 2;
 }
 
-process.exitCode = main(process.argv.slice(2));
+process.exitCode = await main(process.argv.slice(2));
