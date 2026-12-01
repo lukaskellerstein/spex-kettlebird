@@ -50,6 +50,7 @@ the terminal instead of sent.
 | Stop selling a tea | Open it → tick **Hide from the store** → **Save**. Old orders stay as they were. |
 | Add a photo | Open the product → **Add a photo**. The browser makes it smaller before upload. |
 | Change the shipping price | **Settings** |
+| Make shipping free above an amount | **Settings** → **Free shipping from** → write the amount, for example `1000` → **Save settings**. An order of exactly that amount ships free too. Empty: shipping is never free. |
 | Change the "About us" page | **Settings** (who you are, contact, shipping times, returns) |
 
 Good to know:

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import { after, before, describe, it } from 'node:test';
+import { categories, createProduct } from '../src/catalog.ts';
 import { markPaid, orderById, orderByToken, placeOrder, refundOrder, setPaymentRef } from '../src/orders.ts';
 import type { PaymentProvider } from '../src/payments.ts';
 import { addAdmin, addDemoProducts, type Client, CUSTOMER, makeShop, startServer, stockOf } from './helpers.ts';
@@ -362,6 +363,47 @@ describe('back office', () => {
     const csrf = await c.login(admin.email, admin.password);
     await c.post('/admin/logout', { _csrf: csrf });
     assert.equal((await c.get('/admin/orders')).status, 303);
+  });
+});
+
+describe('free shipping from 1 000 Kč, in a store that sells in Czech crowns', () => {
+  const t = makeShop({ currency: 'CZK', locale: 'cs-CZ', country: 'CZ' });
+  const green = categories(t.db).find((c) => c.slug === 'green')!;
+  const teaId = createProduct(t.db, {
+    name: 'Gyokuro',
+    categoryId: green.id,
+    description: 'Sweet and deep.',
+    hidden: false,
+    variants: [{ sizeGrams: 100, price: 25000, stock: 10, stockBefore: null, active: true }], // 250 Kč
+  });
+  const tea = t.db.get<{ id: number }>('SELECT id FROM variants WHERE product_id = ?', teaId)!.id;
+  let srv: Awaited<ReturnType<typeof startServer>>;
+  before(async () => (srv = await startServer(t.shop)));
+  after(() => srv.close());
+
+  it('the owners write "1 000" in Settings; from then on, 1 000 Kč of tea ships free', async () => {
+    const admin = await addAdmin(t.shop);
+    const owner = srv.client();
+    const csrf = await owner.login(admin.email, admin.password);
+    let r = await owner.post('/admin/settings', { _csrf: csrf, shipping_fee: '89', free_from: '1 000', info_text: 'Hello.' });
+    assert.equal(r.status, 303);
+    assert.equal(t.db.setting('free_shipping_from'), '100000', '1 000 Kč in haléře');
+    assert.match((await owner.get('/admin/settings')).text, /name="free_from" value="1000.00"/);
+
+    const c = srv.client();
+    await c.post('/basket/add', { variant: String(tea), qty: '3' });
+    r = await c.get('/basket');
+    assert.match(r.text, /Shipping<br><small class="muted">Free shipping from 1\s000,00\sKč<\/small><\/td><td class="num">89,00\sKč</, '750 Kč pays shipping');
+
+    await c.post('/basket/add', { variant: String(tea), qty: '1' });
+    r = await c.get('/basket');
+    assert.match(r.text, /Shipping<\/td><td class="num">Free</, 'exactly 1 000 Kč ships free');
+
+    r = await c.get('/checkout');
+    assert.match(r.text, /Pay 1\s000,00\sKč/);
+    r = await c.post('/checkout', CUSTOMER);
+    const order = orderByToken(t.shop, r.location.split('/').at(-1)!)!;
+    assert.deepEqual([order.currency, order.subtotal, order.shipping, order.total], ['CZK', 100000, 0, 100000]);
   });
 });
 
