@@ -1,0 +1,110 @@
+import type { Config } from './config.ts';
+import type { Db } from './db.ts';
+import type { Mailer } from './mail/mailer.ts';
+import { newOrderForShopEmail, orderConfirmationEmail, orderShippedEmail } from './mail/templates.ts';
+import {
+  cancelOrder,
+  getOrder,
+  getOrderItems,
+  markPaid,
+  pendingOrdersCreatedBefore,
+  setPayment,
+  type Order,
+} from './orders.ts';
+import type { PaymentProvider } from './payments/provider.ts';
+
+export type Services = {
+  db: Db;
+  config: Config;
+  payments: PaymentProvider;
+  mailer: Mailer;
+};
+
+/** Opens a payment at the provider. Returns the provider page for the customer. */
+export async function startPayment(s: Services, order: Order): Promise<string> {
+  try {
+    const payment = await s.payments.createPayment({
+      orderNumber: order.number,
+      amount: order.total,
+      currency: 'CZK',
+      description: `${s.config.shopName} – objednávka ${order.number}`,
+      customerEmail: order.customer.email,
+      returnUrl: `${s.config.baseUrl}/objednavka/${order.publicToken}/navrat`,
+      notifyUrl: `${s.config.baseUrl}/platba/notifikace`,
+    });
+    setPayment(s.db, order.id, payment.paymentId, payment.redirectUrl);
+    return payment.redirectUrl;
+  } catch (err) {
+    cancelOrder(s.db, order.id, 'Platbu se nepodařilo založit.');
+    throw err;
+  }
+}
+
+/**
+ * Asks the provider for the payment status and moves the order on.
+ * Safe to call many times, and from two places at once.
+ */
+export async function syncPayment(s: Services, order: Order): Promise<Order> {
+  if (!order.paymentId) return order;
+  const status = await s.payments.getStatus(order.paymentId);
+  if (status === 'paid') {
+    if (markPaid(s.db, order.id)) await sendPaidEmails(s, order.id);
+  } else if (status === 'failed') {
+    cancelOrder(s.db, order.id, 'Platba se nezdařila.');
+  } else if (status === 'cancelled') {
+    cancelOrder(s.db, order.id, 'Platba byla zrušena.');
+  }
+  return getOrder(s.db, order.id)!;
+}
+
+/**
+ * Cancels orders that waited for payment longer than the limit, and puts
+ * their items back in stock. Before that, it asks the provider once more,
+ * in case a notification got lost.
+ */
+export async function expireUnpaidOrders(s: Services, now = new Date()): Promise<number> {
+  const cutoff = new Date(now.getTime() - s.config.unpaidOrderMinutes * 60_000).toISOString();
+  let cancelled = 0;
+  for (const order of pendingOrdersCreatedBefore(s.db, cutoff)) {
+    if (order.paymentId) {
+      let status: string = 'pending';
+      try {
+        status = await s.payments.getStatus(order.paymentId);
+      } catch (err) {
+        console.error(`Payment status for ${order.number} failed:`, err);
+      }
+      if (status !== 'pending') {
+        await syncPayment(s, order);
+        continue;
+      }
+      try {
+        await s.payments.cancel(order.paymentId);
+      } catch (err) {
+        console.error(`Cancel payment for ${order.number} failed:`, err);
+      }
+    }
+    if (cancelOrder(s.db, order.id, 'Platba nepřišla včas.')) cancelled++;
+  }
+  return cancelled;
+}
+
+async function sendPaidEmails(s: Services, orderId: number): Promise<void> {
+  const order = getOrder(s.db, orderId)!;
+  const items = getOrderItems(s.db, orderId);
+  await sendSafely(s, orderConfirmationEmail(order, items, s.config));
+  await sendSafely(s, newOrderForShopEmail(order, items, s.config));
+}
+
+export async function sendShippedEmail(s: Services, orderId: number): Promise<void> {
+  const order = getOrder(s.db, orderId)!;
+  await sendSafely(s, orderShippedEmail(order, getOrderItems(s.db, orderId), s.config));
+}
+
+/** An email that fails must not undo a payment. It is logged, and the order stays correct. */
+async function sendSafely(s: Services, email: Parameters<Services['mailer']['send']>[0]): Promise<void> {
+  try {
+    await s.mailer.send(email);
+  } catch (err) {
+    console.error(`Email "${email.subject}" to ${email.to} failed:`, err);
+  }
+}

@@ -16,6 +16,11 @@ node_modules/
 dist/
 build/
 
+# Kettlebird runtime data: the database, the email outbox, backups
+data/
+outbox/
+backups/
+
 # Editor / OS
 .DS_Store
 *.swp

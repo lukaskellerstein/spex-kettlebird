@@ -1,0 +1,242 @@
+import { getPhoto, getProduct, getVariants, listProducts, sellableVariants } from '../catalog.ts';
+import { HttpError, formString, htmlReply, redirect, type Ctx, type Reply, type Route } from '../http/router.ts';
+import { getOrderByPayment, getOrderByToken, getOrderItems, placeOrder } from '../orders.ts';
+import { startPayment, syncPayment, type Services } from '../services.ts';
+import type { ShopChrome } from '../views/layout.ts';
+import {
+  BASKET_COOKIE,
+  MAX_QUANTITY,
+  basketCount,
+  loadBasket,
+  parseBasket,
+  serializeBasket,
+  type Basket,
+} from './basket.ts';
+import { basketPage, checkoutPage, homePage, orderPage, productPage, type CheckoutValues } from './views.ts';
+
+const BASKET_MAX_AGE = 30 * 24 * 3600;
+
+const MESSAGES: Record<string, string> = {
+  pridano: 'Zboží je v košíku.',
+  upraveno: 'Košík jsme upravili.',
+  chyba: 'Platbu se nepodařilo spustit. Zkuste to prosím znovu.',
+};
+
+export function validateCustomer(values: CheckoutValues): { errors: string[]; postalCode: string } {
+  const errors: string[] = [];
+  if (values.name.length < 2) errors.push('Vyplňte prosím jméno a příjmení.');
+  if (values.name.length > 100) errors.push('Jméno je příliš dlouhé.');
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(values.email) || values.email.length > 254) {
+    errors.push('Zadejte prosím platný e-mail.');
+  }
+  if (!values.street || values.street.length > 120) errors.push('Vyplňte prosím ulici a číslo domu.');
+  else if (!/\d/.test(values.street)) errors.push('K ulici připište prosím i číslo domu.');
+  if (!values.city || values.city.length > 80) errors.push('Vyplňte prosím obec.');
+  const psc = values.postalCode.replace(/\s/g, '');
+  if (!/^\d{5}$/.test(psc)) errors.push('PSČ má pět číslic, například 110 00.');
+  return { errors, postalCode: `${psc.slice(0, 3)} ${psc.slice(3)}` };
+}
+
+export function shopRoutes(s: Services): Route[] {
+  const basketOf = (ctx: Ctx): Basket => parseBasket(ctx.cookies[BASKET_COOKIE]);
+
+  const saveBasket = (ctx: Ctx, basket: Basket) => {
+    if (basket.size === 0) ctx.clearCookie(BASKET_COOKIE);
+    else ctx.setCookie(BASKET_COOKIE, serializeBasket(basket), { maxAgeSeconds: BASKET_MAX_AGE });
+  };
+
+  const chrome = (basket: Basket): ShopChrome => ({
+    shopName: s.config.shopName,
+    shopEmail: s.config.shopEmail,
+    shippingPrice: s.config.shippingPrice,
+    basketCount: basketCount(basket),
+  });
+
+  const intParam = (value: string): number => {
+    if (!/^\d{1,9}$/.test(value)) throw new HttpError(404, 'Stránka nenalezena.');
+    return Number(value);
+  };
+
+  return [
+    {
+      method: 'GET',
+      path: '/',
+      handler: (ctx) => {
+        const products = listProducts(s.db, { includeHidden: false }).filter((p) => sellableVariants(p).length > 0);
+        return htmlReply(homePage(products, chrome(basketOf(ctx))));
+      },
+    },
+    {
+      method: 'GET',
+      path: '/zbozi/:id',
+      handler: (ctx) => {
+        const product = getProduct(s.db, intParam(ctx.params.id!));
+        if (!product || !product.visible) throw new HttpError(404, 'Toto zboží jsme nenašli.');
+        return htmlReply(productPage(product, chrome(basketOf(ctx))));
+      },
+    },
+    {
+      method: 'GET',
+      path: '/foto/:id',
+      handler: (ctx): Reply => {
+        const photo = getPhoto(s.db, intParam(ctx.params.id!));
+        if (!photo) throw new HttpError(404, 'Fotka nenalezena.');
+        // A new upload gets a new id, so the browser may keep a photo forever.
+        return {
+          status: 200,
+          headers: { 'Content-Type': photo.mime, 'Cache-Control': 'public, max-age=31536000, immutable' },
+          body: photo.data,
+        };
+      },
+    },
+    {
+      method: 'POST',
+      path: '/kosik/pridat',
+      handler: async (ctx) => {
+        const form = await ctx.body();
+        const variantId = Number(formString(form, 'variant'));
+        const quantity = Math.floor(Number(formString(form, 'quantity') || '1'));
+        if (!Number.isInteger(variantId) || !Number.isInteger(quantity) || quantity < 1) {
+          throw new HttpError(400, 'Neplatný počet kusů.');
+        }
+        const variant = getVariants(s.db, [variantId]).get(variantId);
+        if (!variant || !variant.active || !variant.product.visible) {
+          throw new HttpError(404, 'Toto zboží už neprodáváme.');
+        }
+        const basket = basketOf(ctx);
+        basket.set(variantId, Math.min((basket.get(variantId) ?? 0) + quantity, MAX_QUANTITY));
+        saveBasket(ctx, basket);
+        return redirect('/kosik?zprava=pridano');
+      },
+    },
+    {
+      method: 'POST',
+      path: '/kosik/upravit',
+      handler: async (ctx) => {
+        const form = await ctx.body();
+        const variantId = Number(formString(form, 'variant'));
+        const quantity = Math.floor(Number(formString(form, 'quantity')));
+        if (!Number.isInteger(variantId) || !Number.isInteger(quantity) || quantity < 0) {
+          throw new HttpError(400, 'Neplatný počet kusů.');
+        }
+        const basket = basketOf(ctx);
+        if (quantity === 0) basket.delete(variantId);
+        else if (basket.has(variantId)) basket.set(variantId, Math.min(quantity, MAX_QUANTITY));
+        saveBasket(ctx, basket);
+        return redirect('/kosik?zprava=upraveno');
+      },
+    },
+    {
+      method: 'GET',
+      path: '/kosik',
+      handler: (ctx) => {
+        const basket = basketOf(ctx);
+        const message = MESSAGES[ctx.url.searchParams.get('zprava') ?? ''] ?? null;
+        return htmlReply(basketPage(loadBasket(s.db, basket), s.config.shippingPrice, chrome(basket), message));
+      },
+    },
+    {
+      method: 'GET',
+      path: '/pokladna',
+      handler: (ctx) => {
+        const basket = basketOf(ctx);
+        const view = loadBasket(s.db, basket);
+        if (view.lines.length === 0 || view.hasProblems) return redirect('/kosik');
+        const empty = { name: '', email: '', street: '', city: '', postalCode: '' };
+        return htmlReply(checkoutPage(view, s.config.shippingPrice, empty, [], chrome(basket)));
+      },
+    },
+    {
+      method: 'POST',
+      path: '/pokladna',
+      handler: async (ctx) => {
+        const form = await ctx.body();
+        const basket = basketOf(ctx);
+        const view = loadBasket(s.db, basket);
+        if (view.lines.length === 0) return redirect('/kosik');
+
+        const values: CheckoutValues = {
+          name: formString(form, 'name'),
+          email: formString(form, 'email'),
+          street: formString(form, 'street'),
+          city: formString(form, 'city'),
+          postalCode: formString(form, 'postal_code'),
+        };
+        const { errors, postalCode } = validateCustomer(values);
+        const showForm = (problems: string[]) =>
+          htmlReply(checkoutPage(view, s.config.shippingPrice, values, problems, chrome(basket)), 422);
+        if (errors.length) return showForm(errors);
+
+        const result = placeOrder(
+          s.db,
+          view.lines.map((l) => ({ variantId: l.variant.id, quantity: l.quantity })),
+          { ...values, postalCode },
+          s.config.shippingPrice,
+          s.payments.name,
+        );
+        if (!result.ok) return showForm(result.problems);
+
+        let paymentUrl: string;
+        try {
+          paymentUrl = await startPayment(s, result.order);
+        } catch (err) {
+          console.error(`Payment start for ${result.order.number} failed:`, err);
+          return redirect('/kosik?zprava=chyba');
+        }
+        ctx.clearCookie(BASKET_COOKIE);
+        return redirect(paymentUrl);
+      },
+    },
+    {
+      method: 'GET',
+      path: '/objednavka/:token',
+      handler: (ctx) => {
+        const order = getOrderByToken(s.db, ctx.params.token!);
+        if (!order) throw new HttpError(404, 'Objednávku jsme nenašli.');
+        const restored = ctx.url.searchParams.get('kosik') === 'obnoven';
+        return htmlReply(orderPage(order, getOrderItems(s.db, order.id), chrome(basketOf(ctx)), restored));
+      },
+    },
+    {
+      // The payment provider sends the customer back here.
+      method: 'GET',
+      path: '/objednavka/:token/navrat',
+      handler: async (ctx) => {
+        let order = getOrderByToken(s.db, ctx.params.token!);
+        if (!order) throw new HttpError(404, 'Objednávku jsme nenašli.');
+        order = await syncPayment(s, order);
+        const basket = basketOf(ctx);
+        // The provider notification often arrives first and cancels the order before
+        // the customer is back. So look at when it was cancelled, not who cancelled it.
+        const cancelledRecently =
+          order.status === 'cancelled' &&
+          order.cancelledAt !== null &&
+          Date.now() - Date.parse(order.cancelledAt) < 60 * 60_000;
+        if (cancelledRecently && basket.size === 0) {
+          // Payment failed: give the customer the basket back, so a new try is one click.
+          for (const item of getOrderItems(s.db, order.id)) basket.set(item.variantId, item.quantity);
+          saveBasket(ctx, basket);
+          return redirect(`/objednavka/${order.publicToken}?kosik=obnoven`);
+        }
+        return redirect(`/objednavka/${order.publicToken}`);
+      },
+    },
+    {
+      // The payment provider calls this in the background when a payment changes.
+      method: 'POST',
+      path: '/platba/notifikace',
+      handler: async (ctx): Promise<Reply> => {
+        const paymentId = s.payments.paymentIdFromNotification({
+          url: ctx.url,
+          headers: ctx.req.headers,
+          rawBody: await ctx.rawBody(),
+        });
+        if (!paymentId) return { status: 400, body: 'bad notification' };
+        const order = getOrderByPayment(s.db, s.payments.name, paymentId);
+        if (!order) return { status: 404, body: 'unknown payment' };
+        await syncPayment(s, order);
+        return { status: 200, headers: { 'Content-Type': 'text/plain' }, body: 'OK' };
+      },
+    },
+  ];
+}

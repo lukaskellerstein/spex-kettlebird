@@ -1,0 +1,456 @@
+import assert from 'node:assert/strict';
+import { after, before, describe, it } from 'node:test';
+import { getProduct, listProducts, type ProductWithVariants } from '../src/catalog.ts';
+import { cancelOrder, getOrder, getOrderByToken } from '../src/orders.ts';
+import { expireUnpaidOrders, syncPayment } from '../src/services.ts';
+import { Client, csrfFrom, startTestApp, TINY_PNG, type TestApp } from './helpers.ts';
+
+const PASSWORD_1 = 'zeleny-caj-123';
+const PASSWORD_2 = 'cerny-caj-456';
+const CUSTOMER = { name: 'Jana Nováková', email: 'jana@example.cz', street: 'Dlouhá 12', city: 'Praha', postal_code: '110 00' };
+
+let t: TestApp;
+let admin: Client;
+let sencha: ProductWithVariants;
+let teapot: ProductWithVariants;
+
+const product = (name: string) => listProducts(t.app.services.db, { includeHidden: true }).find((p) => p.name === name)!;
+const stockOf = (p: ProductWithVariants, size: number | null) =>
+  getProduct(t.app.services.db, p.id)!.variants.find((v) => v.sizeGrams === size)!.stock;
+const variantId = (p: ProductWithVariants, size: number | null) => p.variants.find((v) => v.sizeGrams === size)!.id;
+
+async function login(client: Client, email: string, password: string) {
+  return client.post('/admin/login', { email, password, next: '/admin/orders' });
+}
+
+async function createProduct(category: string, fields: Record<string, string>, photo?: Uint8Array<ArrayBuffer>) {
+  const page = await admin.get(`/admin/products/new?category=${category}`);
+  const form = new FormData();
+  form.set('_csrf', csrfFrom(page.text));
+  form.set('category', category);
+  for (const [k, v] of Object.entries(fields)) form.set(k, v);
+  if (photo) form.set('photo', new Blob([photo], { type: 'image/png' }), 'photo.png');
+  return admin.post(`/admin/products/new?category=${category}`, form);
+}
+
+/** Puts items in a fresh customer's basket and submits the checkout. Returns the client and the gateway URL. */
+async function checkout(items: [number, number][], customer = CUSTOMER) {
+  const shopper = t.client();
+  for (const [variant, quantity] of items) {
+    const r = await shopper.post('/kosik/pridat', { variant: String(variant), quantity: String(quantity) });
+    assert.equal(r.status, 303);
+  }
+  const res = await shopper.post('/pokladna', customer);
+  return { shopper, res };
+}
+
+async function payAt(shopper: Client, gatewayUrl: string, outcome: 'pay' | 'fail' | 'cancel') {
+  const page = await shopper.get(gatewayUrl);
+  assert.match(page.text, /TESTOVACÍ REŽIM/);
+  const back = await shopper.post(gatewayUrl, { outcome });
+  assert.equal(back.status, 303);
+  assert.match(back.location!, /\/objednavka\/[\w-]+\/navrat$/);
+  return shopper.follow(back);
+}
+
+before(async () => {
+  t = await startTestApp();
+});
+
+after(async () => {
+  await t.close();
+});
+
+describe('first setup and sign-in', () => {
+  it('sends a visitor of the back office to the first setup', async () => {
+    const res = await t.client().get('/admin/orders');
+    assert.equal(res.status, 303);
+    assert.equal(res.location, '/admin/setup');
+  });
+
+  it('refuses the setup without the code from the terminal', async () => {
+    const res = await t.client().post('/admin/setup', {
+      code: 'WRONG-CODE',
+      name1: 'Eva',
+      email1: 'eva@kettlebird.example',
+      password1: PASSWORD_1,
+      password1b: PASSWORD_1,
+      name2: 'Petr',
+      email2: 'petr@kettlebird.example',
+      password2: PASSWORD_2,
+      password2b: PASSWORD_2,
+    });
+    assert.equal(res.status, 422);
+    assert.match(res.text, /Kód pro první nastavení nesouhlasí/);
+  });
+
+  it('creates two owner accounts once', async () => {
+    const res = await t.client().post('/admin/setup', {
+      code: t.app.setup.code!,
+      name1: 'Eva',
+      email1: 'Eva@Kettlebird.example',
+      password1: PASSWORD_1,
+      password1b: PASSWORD_1,
+      name2: 'Petr',
+      email2: 'petr@kettlebird.example',
+      password2: PASSWORD_2,
+      password2b: PASSWORD_2,
+    });
+    assert.equal(res.status, 303);
+    assert.equal(res.location, '/admin/login?hotovo=1');
+    assert.equal(t.app.setup.code, null);
+
+    const again = await t.client().get('/admin/setup');
+    assert.equal(again.location, '/admin/login');
+  });
+
+  it('rejects a wrong password and accepts both owners', async () => {
+    const wrong = await login(t.client(), 'eva@kettlebird.example', 'not-the-password');
+    assert.equal(wrong.status, 401);
+
+    const petr = t.client();
+    assert.equal((await login(petr, 'petr@kettlebird.example', PASSWORD_2)).status, 303);
+
+    admin = t.client();
+    const ok = await login(admin, 'eva@kettlebird.example', PASSWORD_1);
+    assert.equal(ok.status, 303);
+    assert.equal(ok.location, '/admin/orders');
+    const page = await admin.get('/admin/orders');
+    assert.equal(page.status, 200);
+    assert.match(page.text, /Objednávky/);
+  });
+
+  it('locks an email after 5 wrong passwords', async () => {
+    const c = t.client();
+    for (let i = 0; i < 5; i++) await login(c, 'petr@kettlebird.example', 'wrong-password');
+    const locked = await login(c, 'petr@kettlebird.example', PASSWORD_2);
+    assert.equal(locked.status, 401);
+    assert.match(locked.text, /Příliš mnoho chybných pokusů/);
+  });
+});
+
+describe('back office: products', () => {
+  it('refuses a form without the CSRF value', async () => {
+    const res = await admin.post('/admin/products/new?category=green', { name: 'X' });
+    assert.equal(res.status, 403);
+  });
+
+  it('refuses a form sent from another web site', async () => {
+    const res = await t.client().post('/kosik/pridat', { variant: '1' }, { origin: 'https://evil.example' });
+    assert.equal(res.status, 403);
+  });
+
+  it('adds a tea with three sizes and a photo', async () => {
+    const res = await createProduct(
+      'green',
+      {
+        name: 'Sencha Kagoshima',
+        description: 'Svěží japonský zelený čaj.\n\nVoda 70 °C, 2 minuty.',
+        visible: '1',
+        active_50: '1',
+        price_50: '89',
+        stock_50: '3',
+        active_100: '1',
+        price_100: '159,50',
+        stock_100: '10',
+        price_250: '',
+        stock_250: '',
+      },
+      TINY_PNG,
+    );
+    assert.equal(res.status, 303);
+    sencha = product('Sencha Kagoshima');
+    assert.deepEqual(
+      sencha.variants.map((v) => [v.sizeGrams, v.price, v.stock, v.active]),
+      [
+        [50, 8900, 3, true],
+        [100, 15950, 10, true],
+        [250, 0, 0, false],
+      ],
+    );
+    assert.ok(sencha.photoId);
+  });
+
+  it('adds a teapot without sizes, and a hidden tea', async () => {
+    assert.equal(
+      (await createProduct('teapot', { name: 'Konvice Tokoname', visible: '1', price_single: '690', stock_single: '1' })).status,
+      303,
+    );
+    teapot = product('Konvice Tokoname');
+    assert.deepEqual(
+      teapot.variants.map((v) => [v.sizeGrams, v.price, v.stock]),
+      [[null, 69000, 1]],
+    );
+    assert.equal(
+      (await createProduct('black', { name: 'Starý Assam', active_50: '1', price_50: '79', stock_50: '5' })).status,
+      303,
+    );
+    assert.equal(product('Starý Assam').visible, false);
+  });
+
+  it('shows errors for a bad form', async () => {
+    const res = await createProduct('green', { name: '', active_50: '1', price_50: 'abc', stock_50: '-1' });
+    assert.equal(res.status, 422);
+    assert.match(res.text, /Vyplňte název/);
+    assert.match(res.text, /zadejte cenu/);
+    assert.match(res.text, /zadejte počet kusů/);
+  });
+
+  it('refuses a file that is not a photo', async () => {
+    const res = await createProduct(
+      'cup',
+      { name: 'Šálek', price_single: '120', stock_single: '4' },
+      new TextEncoder().encode('<svg xmlns="http://www.w3.org/2000/svg" onload="alert(1)"/>'),
+    );
+    assert.equal(res.status, 422);
+    assert.match(res.text, /JPEG, PNG nebo WebP/);
+  });
+});
+
+describe('store', () => {
+  it('lists visible products by kind, with price and stock', async () => {
+    const res = await t.client().get('/');
+    assert.equal(res.status, 200);
+    assert.match(res.text, /Zelené čaje/);
+    assert.match(res.text, /Sencha Kagoshima/);
+    assert.match(res.text, /od 89/);
+    assert.match(res.text, /Konvice Tokoname/);
+    assert.doesNotMatch(res.text, /Starý Assam/);
+    assert.match(res.text, /Skladem/);
+  });
+
+  it('shows a product page with sizes, and hides a hidden product', async () => {
+    const page = await t.client().get(`/zbozi/${sencha.id}`);
+    assert.match(page.text, /50 g/);
+    assert.match(page.text, /100 g/);
+    assert.doesNotMatch(page.text, /250 g/);
+    assert.match(page.text, /Skladem 3 ks/);
+    assert.equal((await t.client().get(`/zbozi/${product('Starý Assam').id}`)).status, 404);
+  });
+
+  it('serves the photo', async () => {
+    const res = await t.client().get(`/foto/${sencha.photoId}`);
+    assert.equal(res.status, 200);
+    assert.equal(res.headers.get('content-type'), 'image/png');
+    assert.deepEqual(res.bytes, TINY_PNG);
+  });
+
+  it('keeps the basket and adds 99 CZK shipping', async () => {
+    const c = t.client();
+    await c.post('/kosik/pridat', { variant: String(variantId(sencha, 50)), quantity: '2' });
+    await c.post('/kosik/pridat', { variant: String(variantId(teapot, null)), quantity: '1' });
+    const basket = await c.get('/kosik');
+    assert.match(basket.text, /Sencha Kagoshima, 50 g/);
+    assert.match(basket.text.replace(/[  ]/g, ' '), /Celkem k úhradě<\/dt><dd class="grand">967 Kč/);
+
+    await c.post('/kosik/upravit', { variant: String(variantId(teapot, null)), quantity: '0' });
+    const after = await c.get('/kosik');
+    assert.doesNotMatch(after.text, /Konvice Tokoname/);
+  });
+
+  it('checks the address at checkout', async () => {
+    const { res } = await checkout([[variantId(sencha, 50), 1]], { ...CUSTOMER, email: 'x', postal_code: '1' });
+    assert.equal(res.status, 422);
+    assert.match(res.text, /platný e-mail/);
+    assert.match(res.text, /PSČ má pět číslic/);
+  });
+
+  it('does not sell more than the stock', async () => {
+    const { shopper, res } = await checkout([[variantId(sencha, 50), 4]]);
+    assert.equal(res.status, 422);
+    assert.match(res.text, /skladem je jen 3 ks/);
+    assert.match((await shopper.get('/kosik')).text, /Skladem je jen 3 ks/);
+  });
+});
+
+describe('order and payment', () => {
+  let paidToken = '';
+
+  it('takes stock, pays, and writes the confirmation emails', async () => {
+    const { shopper, res } = await checkout([
+      [variantId(sencha, 50), 2],
+      [variantId(teapot, null), 1],
+    ]);
+    assert.equal(res.status, 303);
+    assert.match(res.location!, /\/testovaci-brana\/fake_[0-9a-f]+$/);
+    assert.equal(shopper.cookies.has('kb_basket'), false, 'basket is empty after the order');
+    assert.equal(stockOf(sencha, 50), 1, 'stock is held while the payment runs');
+    assert.equal(stockOf(teapot, null), 0);
+
+    const page = await payAt(shopper, res.location!, 'pay');
+    assert.match(page.text, /objednávka je zaplacená/);
+    paidToken = /\/objednavka\/([\w-]+)$/.exec(page.url)?.[1] ?? '';
+    const order = getOrderByToken(t.app.services.db, paidToken)!;
+    assert.equal(order.status, 'paid');
+    assert.equal(order.total, 2 * 8900 + 69000 + 9900);
+
+    const emails = t.emails();
+    assert.equal(emails.length, 2, 'one email to the customer, one to the shop — not more');
+    const toCustomer = emails.find((e) => e.text.includes('To: jana@example.cz'))!;
+    assert.ok(toCustomer, 'confirmation for the customer');
+    assert.match(toCustomer.text, /2× Sencha Kagoshima, 50 g/);
+    assert.match(toCustomer.text, /Konvice Tokoname/);
+    assert.match(toCustomer.text, /Doprava: 99/);
+    assert.match(toCustomer.text, /Subject: =\?UTF-8\?B\?/);
+    assert.ok(emails.some((e) => e.text.includes(`To: ${t.config.shopEmail}`)), 'note for the owners');
+
+    // A product that sold out shows so in the store.
+    assert.match((await t.client().get(`/zbozi/${teapot.id}`)).text, /Vyprodáno/);
+  });
+
+  it('cancels a failed payment, gives the stock back, and refills the basket', async () => {
+    const { shopper, res } = await checkout([[variantId(sencha, 50), 1]]);
+    assert.equal(stockOf(sencha, 50), 0);
+    const page = await payAt(shopper, res.location!, 'fail');
+    assert.match(page.text, /Objednávka je zrušená/);
+    assert.match(page.text, /vrátili do košíku/);
+    assert.equal(stockOf(sencha, 50), 1);
+    assert.equal(shopper.cookies.get('kb_basket'), `${variantId(sencha, 50)}x1`);
+    assert.equal(t.emails().length, 2, 'no email for a failed payment');
+  });
+
+  it('lets an owner mark a paid order as shipped, and emails the customer', async () => {
+    const order = getOrderByToken(t.app.services.db, paidToken)!;
+    const list = await admin.get('/admin/orders');
+    assert.match(list.text, new RegExp(order.number));
+
+    const detail = await admin.get(`/admin/orders/${order.id}`);
+    assert.match(detail.text, /Dlouhá 12/);
+    const res = await admin.post(`/admin/orders/${order.id}/ship`, { _csrf: csrfFrom(detail.text) });
+    assert.equal(res.status, 303);
+    const shipped = getOrder(t.app.services.db, order.id)!;
+    assert.equal(shipped.status, 'shipped');
+    assert.equal(shipped.shippedBy, 'Eva');
+    const last = t.emails().at(-1)!;
+    assert.match(last.file, /shipped-KB-/);
+    assert.match(last.text, /jsme dnes odeslali/);
+  });
+
+  it('cancels an order that was not paid in time', async () => {
+    const { res } = await checkout([[variantId(sencha, 100), 2]]);
+    assert.equal(stockOf(sencha, 100), 8);
+    const gateway = res.location!;
+
+    assert.equal(await expireUnpaidOrders(t.app.services), 0, 'a fresh order stays');
+    const later = new Date(Date.now() + 31 * 60_000);
+    assert.equal(await expireUnpaidOrders(t.app.services, later), 1);
+    assert.equal(stockOf(sencha, 100), 10);
+
+    // The payment is closed at the provider too, so it cannot be paid any more.
+    const shopper = t.client();
+    const page = await shopper.get(gateway);
+    assert.match(page.text, /platba je už uzavřená/);
+  });
+
+  it('flags an order that was paid after it was cancelled', async () => {
+    const { res } = await checkout([[variantId(sencha, 100), 1]]);
+    const paymentId = /fake_[0-9a-f]+/.exec(res.location!)![0];
+    const db = t.app.services.db;
+    const order = db.prepare('SELECT id FROM orders WHERE payment_id = ?').get(paymentId) as { id: number };
+    cancelOrder(db, order.id, 'test');
+    db.prepare(`UPDATE fake_payments SET status = 'paid' WHERE id = ?`).run(paymentId);
+
+    const synced = await syncPayment(t.app.services, getOrder(db, order.id)!);
+    assert.equal(synced.status, 'paid');
+    assert.match(synced.attention!, /Platba přišla až po zrušení/);
+    assert.equal(stockOf(sencha, 100), 9);
+  });
+
+  it('accepts the provider notification and ignores junk', async () => {
+    const c = t.client();
+    assert.equal((await c.post('/platba/notifikace', { paymentId: 'nope' })).status, 400);
+    assert.equal((await c.post('/platba/notifikace', { paymentId: `fake_${'0'.repeat(24)}` })).status, 404);
+  });
+});
+
+describe('back office: editing and backup', () => {
+  it('keeps sales that happen while an owner edits the stock', async () => {
+    const form = await admin.get(`/admin/products/${sencha.id}`);
+    assert.match(form.text, /name="stock_100" value="9"/);
+
+    // A customer buys 2 while the form is open.
+    const { shopper, res } = await checkout([[variantId(sencha, 100), 2]]);
+    await payAt(shopper, res.location!, 'pay');
+    assert.equal(stockOf(sencha, 100), 7);
+
+    const fields = new FormData();
+    fields.set('_csrf', csrfFrom(form.text));
+    fields.set('category', 'green');
+    fields.set('name', 'Sencha Kagoshima');
+    fields.set('description', 'Nový popis.');
+    fields.set('visible', '1');
+    for (const size of [50, 100]) {
+      fields.set(`active_${size}`, '1');
+      fields.set(`price_${size}`, size === 50 ? '95' : '159,50');
+      const shown = /name="stock_(\d+)" value="(\d+)"/g;
+      for (const m of form.text.matchAll(shown)) {
+        if (m[1] === String(size)) {
+          fields.set(`stock_${size}`, m[2]!);
+          fields.set(`stock_shown_${size}`, m[2]!);
+        }
+      }
+    }
+    assert.equal((await admin.post(`/admin/products/${sencha.id}`, fields)).status, 303);
+    assert.equal(stockOf(sencha, 100), 7, 'unchanged field keeps the sale');
+    assert.equal(getProduct(t.app.services.db, sencha.id)!.variants[0]!.price, 9500);
+
+    fields.set('stock_100', '20');
+    assert.equal((await admin.post(`/admin/products/${sencha.id}`, fields)).status, 303);
+    assert.equal(stockOf(sencha, 100), 20, 'a typed number wins');
+  });
+
+  it('hides a product that the owners stopped selling', async () => {
+    const form = await admin.get(`/admin/products/${teapot.id}`);
+    const fields = new FormData();
+    fields.set('_csrf', csrfFrom(form.text));
+    fields.set('category', 'teapot');
+    fields.set('name', 'Konvice Tokoname');
+    fields.set('price_single', '690');
+    fields.set('stock_single', '0');
+    fields.set('stock_shown_single', '0');
+    assert.equal((await admin.post(`/admin/products/${teapot.id}`, fields)).status, 303);
+    assert.doesNotMatch((await t.client().get('/')).text, /Konvice Tokoname/);
+    assert.match((await admin.get('/admin/products')).text, /Skryto/);
+  });
+
+  it('refuses to turn a tea into a teapot', async () => {
+    const form = await admin.get(`/admin/products/${sencha.id}`);
+    const res = await admin.post(`/admin/products/${sencha.id}`, {
+      _csrf: csrfFrom(form.text),
+      category: 'teapot',
+      name: 'X',
+    });
+    assert.equal(res.status, 400);
+  });
+
+  it('downloads a backup that is one SQLite file', async () => {
+    const res = await admin.get('/admin/backup');
+    assert.equal(res.status, 200);
+    assert.match(res.headers.get('content-disposition')!, /kettlebird-\d{12}\.db/);
+    assert.equal(new TextDecoder().decode(res.bytes.slice(0, 15)), 'SQLite format 3');
+  });
+
+  it('changes a password and signs out other browsers of that owner', async () => {
+    const other = t.client();
+    await login(other, 'eva@kettlebird.example', PASSWORD_1);
+    const page = await admin.get('/admin/account');
+    const res = await admin.post('/admin/account/password', {
+      _csrf: csrfFrom(page.text),
+      current: PASSWORD_1,
+      password: 'novy-oolong-789',
+      password2: 'novy-oolong-789',
+    });
+    assert.equal(res.status, 303);
+    assert.equal((await admin.get('/admin/orders')).status, 200, 'this browser stays in');
+    assert.equal((await other.get('/admin/orders')).status, 303, 'the other browser is out');
+    assert.equal((await login(t.client(), 'eva@kettlebird.example', 'novy-oolong-789')).status, 303);
+  });
+
+  it('signs out', async () => {
+    const page = await admin.get('/admin/orders');
+    await admin.post('/admin/logout', { _csrf: csrfFrom(page.text) });
+    const res = await admin.get('/admin/orders');
+    assert.equal(res.status, 303);
+    assert.match(res.location!, /^\/admin\/login/);
+  });
+});
