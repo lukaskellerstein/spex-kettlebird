@@ -125,7 +125,7 @@ tasks:
       Write src/catalog.ts: Group and GROUPS (E2), the Product interface (E1), and SEED, the 10 products of the seed table in start.md, with name, group, price, stock and short text copied character for character, and photo as D4 says. Write src/datafile.ts on DatabaseSync from node:sqlite: openDataFile(path) as D3 says, with the table of E3. It returns a DataFile: db (the DatabaseSync, for later features), listProducts() (every row mapped to a Product, in id order) and close(). In package.json add "type": "module" and the script "test:unit": "node --test 'src/**/*.test.ts'"; keep test:acceptance and change no dependency. In .gitignore add the line data/ under a comment that says it holds the data file of the store. Write src/datafile.test.ts on node:test, in a folder from mkdtempSync: a path in a folder that does not exist yet gets the folder, the file and 10 products equal to SEED; a second open of that file, after an UPDATE of one stock, returns the stored stock and still 10 products; after close() the folder holds only the data file.
     done_when: >-
       `npm run test:unit` exits 0, and its tests in src/datafile.test.ts show that openDataFile on a missing path makes the folder and a file with the 10 SEED products, and on an existing file keeps the stored rows.
-    status: todo
+    status: done
   - id: T02
     title: The 10 product photos, drawn as SVG files for this repo
     kind: foundational
@@ -141,7 +141,7 @@ tasks:
       Draw the 10 product photos as SVG files in public/photos, named as D4 says, one for each product of the seed table in start.md. Make each drawing here, as SVG text: no copied image, path or font, no embedded raster, no href to another site, no script. A simple flat picture of the product: for each of the 8 teas its dry leaves in a small heap or bowl, each tea in its own colours and shapes (the rolled pellets of Gunpowder, the needles of Sencha, the dark leaves of Assam, the white and yellow flowers of Chamomile, the green leaves of Peppermint, and so on), a black cast-iron teapot, and a white porcelain cup with no handle. Every file: a root svg element with xmlns="http://www.w3.org/2000/svg", viewBox="0 0 400 300", width="400" and height="300", a title element with the product name, well-formed XML, under 8 KB, and no text that shows a price or a stock.
     done_when: >-
       public/photos holds exactly the 10 files that D4 names, each a well-formed SVG whose root svg element declares the SVG namespace and a viewBox.
-    status: todo
+    status: done
   - id: T03
     title: Render the store page HTML from the products
     kind: foundational
@@ -166,7 +166,7 @@ tasks:
       Write src/page.ts. formatPrice(priceCzk) is the whole number, one space and CZK: "109 CZK", "1290 CZK", never a mark between the thousands. renderStorePage(products) returns the whole HTML document that store-page.md shows, with exactly the parts and attributes named there: html lang en, meta charset utf-8, title and one h1 Kettlebird; one section data-group per group in GROUPS order, all 5 even when one is empty, each with its h2; in it one article data-product per product of that group, sorted by name with localeCompare(other, "en"); in each article, once each: img with src "/photos/" plus photo and alt the name, h3 the name, p data-text, p data-price with formatPrice, p data-stock with "In stock" for a stock of 1 or more and "Out of stock" for 0, never the number. Escape as D7 says. A short inline style for a readable grid is welcome. Write src/page.test.ts on node:test with SEED (ids added): 5 sections in GROUPS order with 2 articles each, A-to-Z order inside each, Sencha shows "189 CZK", Da Hong Pao is the one "Out of stock", no stock count shows, and a name with < and & comes out escaped.
     done_when: >-
       `node --test src/page.test.ts` exits 0, with tests showing that renderStorePage of the 10 seed products gives 5 data-group sections in the order Green, Black, Oolong, Herbal, Teapots and cups, with 2 articles each in A-to-Z order.
-    status: todo
+    status: done
   - id: T04
     title: npm start serves the store page and its photos, from the data file
     kind: story
@@ -219,7 +219,7 @@ tasks:
       Write src/settings.ts: STORE_DIR and readSettings(env) as D2 says; a bad PORT makes it throw an Error whose message names PORT. Write src/server.ts: createStoreServer({ listProducts, photosDir }) on node:http, with the routes of D6 and the page from renderStorePage. Write src/main.ts, the entry of npm start: readSettings(process.env), and on its Error print the message to stderr and exit with code 1; createStoreServer with a listProducts that reads the open data file; listen as D5 says, with no host; in the listening callback openDataFile(dataFile), then print "Kettlebird runs at http://localhost:<port>/" and the data file path. The port check of D5 and the stop on signals come in T05; leave one clear place for each. In package.json add the script "start": "node src/main.ts". Write src/server.test.ts on node:test: a server on port 0 with the SEED products (ids added) and the real photos folder answers / with 200 and text/html; charset=utf-8, each of the 10 photo src values with 200 and image/svg+xml, and /basket, /products/sencha, /search?q=sencha, /photos/../package.json and POST / with 404; and readSettings of {} gives port 3000 and the default data file of D2, and a relative DATA_FILE resolves from STORE_DIR.
     done_when: >-
       With PORT=3107 and DATA_FILE set to a path that does not exist yet, `npm start` answers GET http://localhost:3107/ within 5 seconds with status 200 and text/html that holds the 10 seed products in 5 data-group sections, each photo src on that page answers 200 with an image/ content type, and GET /basket answers 404.
-    status: todo
+    status: done
   - id: T05
     title: A port in use stops the start with exit code 1; a stop leaves one data file
     kind: story
@@ -246,4 +246,4 @@ tasks:
       In src/main.ts add the port check of D5 before listen: a TCP connect with node:net to 127.0.0.1 and to ::1 on the port, each with a 300 ms limit. An answer from either, or EADDRINUSE from listen, means the port is in use: print to stderr "Port <port> is in use. Stop the program that uses it, or start the store on another port: PORT=<port + 1> npm start" and exit with code 1, before openDataFile runs, so no data file is made or changed. A connect error or a time-out means the port is free. Stop: on SIGINT and on SIGTERM, close the server and every open connection (closeAllConnections), call close() on the data file, print "Kettlebird stopped" and exit with code 0. Write src/main.test.ts on node:test; it spawns process.execPath with src/main.ts, PORT on a free port and DATA_FILE in a folder from mkdtempSync: (a) once / answers 200, SIGINT gives exit code 0 and the folder holds only the data file, and a copy of it as the DATA_FILE of a second start shows the same 10 products; (b) with a net server of the test listening on 127.0.0.1 at the port, the child exits with code 1 within 5 s, its stderr names the port, and no file exists at DATA_FILE; (c) the same with the net server listening on the port with no host.
     done_when: >-
       With another program listening on port 3108, `PORT=3108 npm start` exits with code 1 within 5 seconds and prints 3108, and a store stopped with SIGINT leaves the folder of its DATA_FILE holding only that one file.
-    status: todo
+    status: done

@@ -2,10 +2,7 @@ feature: "001"
 slug: store-catalog
 title: Store catalog
 goal: >-
-  A customer of Kettlebird sees every tea, teapot and cup for sale on one store page,
-  grouped by kind, each with its photo, its short text, its price in CZK and whether it
-  is in stock; the two owners start the store with one command, and it keeps all its
-  data in one file.
+  A customer of Kettlebird sees every tea, teapot and cup for sale on one store page, grouped by kind, each with its photo, its short text, its price in CZK and whether it is in stock; the two owners start the store with one command, and it keeps all its data in one file.
 out_of_scope:
   - No basket, checkout or payment (002, 003, 004).
   - No sizes (009, 010).
@@ -23,22 +20,18 @@ glossary:
   store page: The page at the address "/" that shows every product of the store.
   product: A tea, a teapot or a cup that the store page shows.
   group: >-
-    One of the 5 parts of the store page: Green, Black, Oolong and Herbal (the kinds of
-    tea), then Teapots and cups.
+    One of the 5 parts of the store page: Green, Black, Oolong and Herbal (the kinds of tea), then Teapots and cups.
   stock: >-
-    The number of pieces of a product the shop has. The store page shows only "In stock"
-    (1 or more) or "Out of stock" (0), never the number.
+    The number of pieces of a product the shop has. The store page shows only "In stock" (1 or more) or "Out of stock" (0), never the number.
   seed: >-
-    The 10 sample products that the first start puts into a new data file, with their
-    group, name, short text, price and stock.
+    The 10 sample products that the first start puts into a new data file, with their group, name, short text, price and stock.
   data file: The one file in which the store keeps all of its data.
   start command: The one command that starts the store, `npm start`.
 questions:
   - id: Q1
     ask: Which country do you sell in?
     why: >-
-      It sets the currency of every price on the store page, and the checkout (003)
-      ships only inside it.
+      It sets the currency of every price on the store page, and the checkout (003) ships only inside it.
     options:
       - key: A
         text: Czechia, koruna (CZK)
@@ -56,8 +49,7 @@ questions:
   - id: Q2
     ask: Do the 10 sample products of the seed get their prices in CZK?
     why: >-
-      Before 007 the seed sets every price on the store page, and the answer to Q1 makes
-      the currency CZK.
+      Before 007 the seed sets every price on the store page, and the answer to Q1 makes the currency CZK.
     options:
       - key: A
         text: Yes, the 10 sample products get prices in CZK
@@ -70,8 +62,7 @@ requirements:
   - id: REQ-001-001
     type: event-driven
     text: >-
-      When a visitor requests the address `/`, the store shall send the store page with
-      status `200`.
+      When a visitor requests the address `/`, the store shall send the store page with status `200`.
     scope: catalog
     applies_to: [store-page]
     acceptance:
@@ -79,10 +70,9 @@ requirements:
         given: The store runs on the 10 products of the seed.
         when: A visitor with no sign-in and no cookie requests the address "/".
         then: >-
-          The answer has status 200 and the content type text/html, and the page holds
-          the names of all 10 products of the seed.
+          The answer has status 200 and the content type text/html, and the page holds the names of all 10 products of the seed.
     priority: must
-    status: draft
+    status: approved
     source: spec#L48
   - id: REQ-001-002
     type: ubiquitous
@@ -95,13 +85,12 @@ requirements:
         when: A visitor opens the store page.
         then: The page has one main heading, and it reads "Kettlebird".
     priority: should
-    status: draft
+    status: approved
     source: spec#L42
   - id: REQ-001-003
     type: ubiquitous
     text: >-
-      The store page shall show the products in 5 groups, in the order `Green`, `Black`,
-      `Oolong`, `Herbal`, `Teapots and cups`.
+      The store page shall show the products in 5 groups, in the order `Green`, `Black`, `Oolong`, `Herbal`, `Teapots and cups`.
     scope: catalog
     applies_to: [store-page]
     acceptance:
@@ -109,10 +98,9 @@ requirements:
         given: The store runs on the 10 products of the seed.
         when: A visitor opens the store page.
         then: >-
-          The page shows 5 group headings, in this order: "Green", "Black", "Oolong",
-          "Herbal", "Teapots and cups", with 2 products under each heading.
+          The page shows 5 group headings, in this order: "Green", "Black", "Oolong", "Herbal", "Teapots and cups", with 2 products under each heading.
     priority: must
-    status: draft
+    status: approved
     source: spec#L49
   - id: REQ-001-004
     type: ubiquitous
@@ -124,12 +112,9 @@ requirements:
         given: The store runs on the 10 products of the seed.
         when: A visitor opens the store page.
         then: >-
-          "Green" holds Gunpowder and Sencha; "Black" holds Assam and Darjeeling;
-          "Oolong" holds Da Hong Pao and Tieguanyin; "Herbal" holds Chamomile and
-          Peppermint; "Teapots and cups" holds Cast-iron teapot and Porcelain cup; and no
-          product shows twice.
+          "Green" holds Gunpowder and Sencha; "Black" holds Assam and Darjeeling; "Oolong" holds Da Hong Pao and Tieguanyin; "Herbal" holds Chamomile and Peppermint; "Teapots and cups" holds Cast-iron teapot and Porcelain cup; and no product shows twice.
     priority: must
-    status: draft
+    status: approved
     source: spec#L49
   - id: REQ-001-005
     type: ubiquitous
@@ -141,19 +126,16 @@ requirements:
         given: The store runs on the 10 products of the seed.
         when: A visitor opens the store page.
         then: >-
-          In "Green", Gunpowder comes before Sencha; in "Black", Assam before Darjeeling;
-          in "Oolong", Da Hong Pao before Tieguanyin; in "Herbal", Chamomile before
-          Peppermint; in "Teapots and cups", Cast-iron teapot before Porcelain cup.
+          In "Green", Gunpowder comes before Sencha; in "Black", Assam before Darjeeling; in "Oolong", Da Hong Pao before Tieguanyin; in "Herbal", Chamomile before Peppermint; in "Teapots and cups", Cast-iron teapot before Porcelain cup.
     priority: should
-    status: draft
+    status: approved
     source: assumption
     rationale: >-
       D10: a fixed order a visitor can scan, with no field the owners must keep.
   - id: REQ-001-006
     type: ubiquitous
     text: >-
-      The store page shall show one photo of each product, with the product name as its
-      alternative text.
+      The store page shall show one photo of each product, with the product name as its alternative text.
     scope: catalog
     applies_to: [store-page]
     acceptance:
@@ -161,23 +143,19 @@ requirements:
         given: The store runs on the 10 products of the seed.
         when: A visitor opens the store page.
         then: >-
-          Each of the 10 products has exactly one photo; its alternative text is the
-          product name ("Sencha" for Sencha, "Cast-iron teapot" for Cast-iron teapot);
-          and its address is a path on the store itself that starts with "/photos/".
+          Each of the 10 products has exactly one photo; its alternative text is the product name ("Sencha" for Sencha, "Cast-iron teapot" for Cast-iron teapot); and its address is a path on the store itself that starts with "/photos/".
       - id: AC-2
         given: The store runs on the 10 products of the seed, and its page is open in a web browser.
         when: The page has loaded.
         then: >-
-          Each of the 10 products shows a picture, and none of the 10 shows as a broken
-          image.
+          Each of the 10 products shows a picture, and none of the 10 shows as a broken image.
     priority: must
-    status: draft
+    status: approved
     source: spec#L50
   - id: REQ-001-007
     type: event-driven
     text: >-
-      When a visitor requests the address of a product photo, the store shall send the
-      image with status `200`.
+      When a visitor requests the address of a product photo, the store shall send the image with status `200`.
     scope: catalog
     applies_to: [store-page]
     acceptance:
@@ -185,10 +163,9 @@ requirements:
         given: The store runs on the 10 products of the seed.
         when: A visitor requests each of the 10 photo addresses that the store page names.
         then: >-
-          Each of the 10 answers has status 200, a content type that starts with
-          "image/", and a body of 1 byte or more.
+          Each of the 10 answers has status 200, a content type that starts with "image/", and a body of 1 byte or more.
     priority: must
-    status: draft
+    status: approved
     source: spec#L50
   - id: REQ-001-008
     type: ubiquitous
@@ -200,18 +177,14 @@ requirements:
         given: The store runs on the 10 products of the seed.
         when: A visitor opens the store page.
         then: >-
-          Sencha shows "Steamed green tea from Japan, fresh and grassy, with a sweet
-          finish. A 100 g pack.", Porcelain cup shows "A white porcelain cup for 200 ml,
-          with no handle.", and each of the other 8 products shows the short text the seed
-          gives it.
+          Sencha shows "Steamed green tea from Japan, fresh and grassy, with a sweet finish. A 100 g pack.", Porcelain cup shows "A white porcelain cup for 200 ml, with no handle.", and each of the other 8 products shows the short text the seed gives it.
     priority: must
-    status: draft
+    status: approved
     source: spec#L50
   - id: REQ-001-009
     type: ubiquitous
     text: >-
-      The store page shall show the price of each product as a whole number of koruna
-      followed by `CZK`, as in `189 CZK`.
+      The store page shall show the price of each product as a whole number of koruna followed by `CZK`, as in `189 CZK`.
     scope: catalog
     applies_to: [store-page]
     acceptance:
@@ -219,17 +192,14 @@ requirements:
         given: The store runs on the 10 products of the seed.
         when: A visitor opens the store page.
         then: >-
-          Sencha shows "189 CZK", Peppermint "109 CZK", Da Hong Pao "349 CZK", Cast-iron
-          teapot "1290 CZK", and each of the other 6 products the price the seed gives
-          it, in the same form.
+          Sencha shows "189 CZK", Peppermint "109 CZK", Da Hong Pao "349 CZK", Cast-iron teapot "1290 CZK", and each of the other 6 products the price the seed gives it, in the same form.
     priority: must
-    status: draft
+    status: approved
     source: Q1
   - id: REQ-001-010
     type: state-driven
     text: >-
-      While the stock of a product is 1 or more, the store page shall show `In stock` on
-      that product.
+      While the stock of a product is 1 or more, the store page shall show `In stock` on that product.
     scope: catalog
     applies_to: [store-page]
     acceptance:
@@ -237,16 +207,14 @@ requirements:
         given: The store runs on the 10 products of the seed, where Sencha has a stock of 10.
         when: A visitor opens the store page.
         then: >-
-          Sencha shows "In stock" and no count of pieces, and 9 of the 10 products show
-          "In stock".
+          Sencha shows "In stock" and no count of pieces, and 9 of the 10 products show "In stock".
     priority: must
-    status: draft
+    status: approved
     source: spec#L51
   - id: REQ-001-011
     type: state-driven
     text: >-
-      While the stock of a product is 0, the store page shall show the product marked
-      `Out of stock`.
+      While the stock of a product is 0, the store page shall show the product marked `Out of stock`.
     scope: catalog
     applies_to: [store-page]
     acceptance:
@@ -254,17 +222,14 @@ requirements:
         given: The store runs on the 10 products of the seed, where Da Hong Pao has a stock of 0.
         when: A visitor opens the store page.
         then: >-
-          Da Hong Pao shows in the group "Oolong" with its photo, its short text, the
-          price "349 CZK" and "Out of stock", and it is the only product that shows "Out
-          of stock".
+          Da Hong Pao shows in the group "Oolong" with its photo, its short text, the price "349 CZK" and "Out of stock", and it is the only product that shows "Out of stock".
     priority: must
-    status: draft
+    status: approved
     source: spec#L51
   - id: REQ-001-012
     type: event-driven
     text: >-
-      When the start command runs with no `PORT` setting, the store shall answer at
-      `http://localhost:3000` within 5 seconds.
+      When the start command runs with no `PORT` setting, the store shall answer at `http://localhost:3000` within 5 seconds.
     scope: startup
     applies_to: [start]
     acceptance:
@@ -272,21 +237,19 @@ requirements:
         given: A fresh checkout after the install, with no data file, and port 3000 free.
         when: The start command runs with no PORT setting.
         then: >-
-          The address http://localhost:3000/ answers with status 200 and the store page,
-          5 seconds or less after the start.
+          The address http://localhost:3000/ answers with status 200 and the store page, 5 seconds or less after the start.
         measure:
           metric: time from the start command to the first answer with status 200 at "/"
           operator: "<="
           value: 5
           unit: s
     priority: must
-    status: draft
+    status: approved
     source: spec#L54
   - id: REQ-001-013
     type: optional-feature
     text: >-
-      Where a `PORT` setting is given, the store shall answer at that port in place of
-      port 3000.
+      Where a `PORT` setting is given, the store shall answer at that port in place of port 3000.
     scope: startup
     applies_to: [start]
     acceptance:
@@ -295,16 +258,14 @@ requirements:
         when: The start command runs with PORT set to 3107.
         then: The address http://localhost:3107/ answers with status 200 and the store page.
     priority: must
-    status: draft
+    status: approved
     source: assumption
     rationale: >-
-      D9: two worktrees can run the store at the same time, and the tests take the
-      address of the store from a setting.
+      D9: two worktrees can run the store at the same time, and the tests take the address of the store from a setting.
   - id: REQ-001-014
     type: event-driven
     text: >-
-      When the store starts with no data file, the store shall create the data file with
-      the 10 products of the seed.
+      When the store starts with no data file, the store shall create the data file with the 10 products of the seed.
     scope: startup
     applies_to: [start]
     acceptance:
@@ -312,19 +273,16 @@ requirements:
         given: No data file exists.
         when: The start command runs.
         then: >-
-          The data file exists, and the store page shows the 10 products of the seed,
-          each with its group, its price and its stock mark.
+          The data file exists, and the store page shows the 10 products of the seed, each with its group, its price and its stock mark.
     priority: must
-    status: draft
+    status: approved
     source: assumption
     rationale: >-
-      D5 and D6: before 007 no product can be added, so the first start takes the 10
-      sample products of the seed.
+      D5 and D6: before 007 no product can be added, so the first start takes the 10 sample products of the seed.
   - id: REQ-001-015
     type: event-driven
     text: >-
-      When the store starts with a data file that exists, the store shall show the
-      products of that data file in place of the seed.
+      When the store starts with a data file that exists, the store shall show the products of that data file in place of the seed.
     scope: startup
     applies_to: [start]
     acceptance:
@@ -332,18 +290,16 @@ requirements:
         given: A store that started once on a new data file, and was stopped.
         when: The start command runs again on the same data file.
         then: >-
-          The store page shows the same 10 products, each one once, with the same prices
-          and stock marks.
+          The store page shows the same 10 products, each one once, with the same prices and stock marks.
       - id: AC-2
         given: A data file from an earlier start, in which Da Hong Pao has a stock of 5.
         when: The store starts on that data file.
         then: Da Hong Pao shows "In stock", and no product shows "Out of stock".
     priority: must
-    status: draft
+    status: approved
     source: assumption
     rationale: >-
-      D6: from 003 on the data file holds the orders, and from 007 on the changes of the
-      owners; a restart must not undo them.
+      D6: from 003 on the data file holds the orders, and from 007 on the changes of the owners; a restart must not undo them.
   - id: REQ-001-016
     type: ubiquitous
     text: The store shall keep all of its data in one data file.
@@ -354,20 +310,18 @@ requirements:
         given: A store that started on a new data file, and was stopped with Ctrl+C.
         when: The folder of the data file is listed.
         then: >-
-          It holds the one data file and no other file of the store, and a copy of that
-          file, as the data file of a new start, shows the same 10 products.
+          It holds the one data file and no other file of the store, and a copy of that file, as the data file of a new start, shows the same 10 products.
       - id: AC-2
         given: A store that started once in a fresh checkout, and was stopped.
         when: The changes of the checkout are listed.
         then: The data file is not among them, because the repo ignores it.
     priority: must
-    status: draft
+    status: approved
     source: spec#L54
   - id: REQ-001-017
     type: unwanted-behavior
     text: >-
-      If a visitor requests an address the store does not have, then the store shall
-      answer with status `404`.
+      If a visitor requests an address the store does not have, then the store shall answer with status `404`.
     scope: catalog
     applies_to: [store-page]
     acceptance:
@@ -376,16 +330,14 @@ requirements:
         when: A visitor requests "/products/sencha", "/search?q=sencha" and "/basket".
         then: Each of the 3 answers has status 404.
     priority: should
-    status: draft
+    status: approved
     source: assumption
     rationale: >-
-      D19: there is no page of its own for one product, no search and no filter (Not
-      this); each later spec adds its own addresses.
+      D19: there is no page of its own for one product, no search and no filter (Not this); each later spec adds its own addresses.
   - id: REQ-001-018
     type: unwanted-behavior
     text: >-
-      If the port is in use at the start, then the store shall exit with code `1`, with
-      a message that names the port.
+      If the port is in use at the start, then the store shall exit with code `1`, with a message that names the port.
     scope: startup
     applies_to: [start]
     acceptance:
@@ -393,19 +345,16 @@ requirements:
         given: Another program listens on port 3108.
         when: The start command runs with PORT set to 3108.
         then: >-
-          The store exits with code 1 within 5 seconds, and its output names the port
-          3108.
+          The store exits with code 1 within 5 seconds, and its output names the port 3108.
     priority: should
-    status: draft
+    status: approved
     source: assumption
     rationale: >-
-      D20: two worktrees can want the same port, and an owner with no developer must
-      read what is wrong and what to change.
+      D20: two worktrees can want the same port, and an owner with no developer must read what is wrong and what to change.
   - id: REQ-001-019
     type: optional-feature
     text: >-
-      Where a `DATA_FILE` setting is given, the store shall keep its data in the file
-      that the setting names.
+      Where a `DATA_FILE` setting is given, the store shall keep its data in the file that the setting names.
     scope: startup
     applies_to: [start]
     acceptance:
@@ -413,11 +362,9 @@ requirements:
         given: The DATA_FILE setting names a file in a folder that does not exist yet.
         when: The start command runs.
         then: >-
-          The folder and the file exist, and the store page shows the 10 products of the
-          seed.
+          The folder and the file exist, and the store page shows the 10 products of the seed.
     priority: should
-    status: draft
+    status: approved
     source: assumption
     rationale: >-
-      D18: a test, or a second copy of the store, starts on a data file of its own and
-      leaves the owners' data alone.
+      D18: a test, or a second copy of the store, starts on a data file of its own and leaves the owners' data alone.

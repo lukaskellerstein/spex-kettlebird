@@ -1,8 +1,11 @@
 {
   "name": "kettlebird",
   "private": true,
+  "type": "module",
   "scripts": {
-    "test:acceptance": "playwright test"
+    "start": "node src/main.ts",
+    "test:acceptance": "playwright test",
+    "test:unit": "node --test 'src/**/*.test.ts'"
   },
   "devDependencies": {
     "@playwright/test": "^1.65.1"

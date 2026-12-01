@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300" width="400" height="300">
+  <title>Assam</title>
+  <rect width="400" height="300" fill="#f6ebdc"/>
+  <rect y="222" width="400" height="78" fill="#b5875c"/>
+  <ellipse cx="200" cy="250" rx="112" ry="10" fill="#3e2a18" opacity=".25"/>
+  <ellipse cx="200" cy="180" rx="96" ry="19" fill="#e9e1d4" stroke="#7a4a2a" stroke-width="4"/>
+  <path d="M112 186 Q134 146 200 130 Q266 146 288 186 Z" fill="#24150d"/>
+  <g fill="none" stroke-linecap="round">
+    <path stroke="#3e2617" stroke-width="5" d="M118 192q4-6 10-2M146 194q5 4 10-1M176 191q4-5 10 0M206 194q6 3 10-3M236 191q4-6 10-1M266 193q5 4 10-2M128 180q5-5 10 0M156 178q4 5 10 1M186 181q5-4 10-1M216 179q4 5 10 0M246 181q5-5 10 0M268 178q3 5 8 2M134 168q5-5 10-1M164 166q4 5 10 1M194 169q5-4 10 0M224 167q4 5 10-1M252 168q4-4 8 1M146 156q5-5 10 0M176 154q4 5 10-1M206 157q5-5 10 1M236 155q4 4 9-1M164 145q5-5 10 0M194 143q4 5 10 0M222 146q4-4 9 0M186 135q5-4 10 0M206 133q4 4 8 1"/>
+    <path stroke="#2a170d" stroke-width="5" d="M132 196q5 4 10 0M162 192q4-5 10 0M192 196q5-4 10 1M222 192q4 5 10-1M252 196q4-4 10 0M280 192q-4-5-10-2M142 184q5 4 10 0M172 182q4-5 10 1M202 184q5 4 10-1M232 183q4-5 10 0M258 184q4 4 9 0M124 172q4-5 9 1M150 172q5 4 10 0M180 170q4-5 10 0M210 172q5 4 10-1M240 170q4-4 10 1M160 160q5 4 10 0M190 160q4-5 10 1M220 161q5 4 10 0M246 159q-4 4-8 1M178 149q4-4 10 1M208 149q5 4 10-1M232 150q-4-4-8-1M196 139q4 4 10 0"/>
+    <path stroke="#5a3820" stroke-width="4.5" d="M138 191q4-3 8 1M200 186q4 3 8-1M256 187q4-3 8 0M170 175q4 3 8 0M230 174q4-3 8 1M154 162q4 3 8-1M214 165q4-3 8 0M184 150q4 3 8 0M228 156q3-3 7 1M176 140q3-3 7 0"/>
+    <path stroke="#d29a45" stroke-width="2.8" d="M126 188q6-2 11 1M168 186q6 2 11-2M214 188q6-3 11 0M260 186q6 2 10-1M150 176q6-2 11 1M196 174q6 2 11-1M244 176q6-2 10 1M140 163q6-2 10 1M184 162q6 2 11 0M228 162q6-2 10 1M170 151q6-2 10 1M214 150q6 2 10-1M196 140q5-2 10 1"/>
+    <path stroke="#e8bb62" stroke-width="2" d="M134 196q5-1 9 1M236 196q5 1 9-1M206 160q5-1 9 1M160 170q5 1 9 0M248 188q4-1 8 1M184 144q4 1 8 0"/>
+    <path stroke="#3e2617" stroke-width="5" d="M300 252q4-5 10-2"/>
+    <path stroke="#2a170d" stroke-width="5" d="M318 262q5 4 10 0"/>
+    <path stroke="#d29a45" stroke-width="2.8" d="M90 258q6-2 11 1"/>
+  </g>
+  <path d="M104 180 A96 19 0 0 0 296 180 Q292 244 200 248 Q108 244 104 180 Z" fill="#faf6ef"/>
+  <path d="M104 180 A96 19 0 0 0 296 180" fill="none" stroke="#7a4a2a" stroke-width="4"/>
+  <path d="M118 210 Q200 236 282 210" fill="none" stroke="#7a4a2a" stroke-width="2" opacity=".5"/>
+  <path d="M114 196 Q120 228 168 242" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round" opacity=".8"/>
+</svg>

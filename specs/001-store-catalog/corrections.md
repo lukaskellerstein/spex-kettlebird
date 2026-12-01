@@ -16,3 +16,10 @@ Was: (no decision on what the seed file holds)
 Changed: D1: The seed file of the first teas holds one price and one stock for each tea, and no sizes (by agent)
 Why: Sizes belong to 009, so 009 sets its own size prices and stock. The pick in 009 is the wrong one; 001's lines stay, and the close passes D1 on to 009.
 State: closed: no more work
+
+## C3 · implement · the test helper crashed once the package became ESM
+Found: spex gate develop T04: GATE-RED, Playwright lists 0 tests
+Was: tests/acceptance/support/store.ts:14 uses __dirname; T01 set "type": "module" (D1), so the helper throws ReferenceError at load
+Changed: the acceptance test helpers written again for ESM (TS01-TS06 TS08-TS22 TS26 TS27 files)
+Why: the gate output and the developer's trace name the line; certain
+State: closed: every test is green
