@@ -16,13 +16,13 @@ import { CHECKOUT_FIELDS, readCheckout } from './checkout.ts';
 import { checkoutPage } from './checkout-page.ts';
 import { handleAdmin } from './admin.ts';
 import { legalPage } from './legal-page.ts';
-import { legalTexts, shippingCharge } from './settings.ts';
+import { legalTexts, mailAddress, shippingCharge } from './settings.ts';
 import { esc, layout } from './html.ts';
 import { BadRequest, cookieOf, readForm, redirect, sendHtml } from './http.ts';
 import { createPendingOrder, endUnpaid, markPaid, readOrder, setPaymentId } from './orders.ts';
 import { paymentPendingPage, thanksPage } from './order-pages.ts';
 import type { PaymentProvider } from './payment.ts';
-import { confirmationMail } from './confirmation-mail.ts';
+import { confirmationMail, senderOf } from './confirmation-mail.ts';
 import type { Mailer } from './mail.ts';
 import { storePhoto } from './products.ts';
 import { storePage } from './store-page.ts';
@@ -124,7 +124,7 @@ async function sendConfirmation(db: DatabaseSync, mailer: Mailer, token: string)
   const order = readOrder(db, token);
   if (!order?.number) return;
   try {
-    await mailer.send(confirmationMail({ ...order, number: order.number }));
+    await mailer.send(confirmationMail({ ...order, number: order.number }, senderOf(mailAddress(db))));
   } catch (err) {
     console.error(err);
   }

@@ -56,6 +56,10 @@ so they must be able to run the store and back it up on their own.
   3.3), so the owners can change it without a developer.
 - D5 2026-12-01 The date of an order in the back office is the date it was paid, in Prague
   time. Shipped orders are also newest first, by that date. (kb-iq4)
+- D6 2026-12-01 Settings: the owners type the sender as a plain address, for example
+  `obchod@kettlebird.cz`, and the mail shows it as `Kettlebird <obchod@kettlebird.cz>`. The
+  start value stays `obchod@kettlebird.invalid` (002, D12). Each of the two texts has at
+  most 100 000 characters. The shipping charge has at most 6 digits. (kb-6xa)
 
 ## Changes
 - 2026-12-01 written from IDEA.md and the answers of 2026-12-01 · "Build the whole Kettlebird store described in IDEA.md." · kb-12c

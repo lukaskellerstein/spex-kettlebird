@@ -23,6 +23,9 @@ import {
   type Session,
 } from './sessions.ts';
 import { readProductForm } from './product-form.ts';
+import { saveSettings, storeSettings } from './settings.ts';
+import { readSettingsForm, settingsInput } from './settings-form.ts';
+import { settingsPage } from './settings-page.ts';
 import { markShipped, paidOrders, readPaidOrder } from './orders.ts';
 import { addProduct, adminProduct, allProducts, setHidden, updateProduct } from './products.ts';
 import { clearFailures, isBlocked, recordFailure } from './sign-in-limit.ts';
@@ -132,6 +135,17 @@ function saveProduct(
   redirect(res, '/admin');
 }
 
+/** Saves the settings. A field with a problem shows the form again, and saves nothing (spec 004, A4). */
+function changeSettings(db: DatabaseSync, session: Session, form: URLSearchParams, res: ServerResponse): void {
+  const { input, settings, errors } = readSettingsForm(form);
+  if (!settings) {
+    sendHtml(res, 422, settingsPage(session, input, errors));
+    return;
+  }
+  saveSettings(db, settings);
+  redirect(res, '/admin/settings?saved');
+}
+
 /**
  * The back office: every path under /admin. Only sign-in is open. Every other page and
  * action sends a visitor with no session to sign-in, and every POST checks the CSRF token
@@ -177,6 +191,10 @@ export async function handleAdmin(db: DatabaseSync, req: IncomingMessage, res: S
       saveProduct(db, session, Number(product[1]), form, files.get('photo'), res);
       return true;
     }
+    if (url.pathname === '/admin/settings') {
+      changeSettings(db, session, form, res);
+      return true;
+    }
     const shipped = url.pathname.match(/^\/admin\/orders\/(\d{4}-\d{4,9})\/shipped$/);
     if (shipped) {
       if (markShipped(db, shipped[1]!)) redirect(res, `/admin/orders/${shipped[1]}`);
@@ -196,6 +214,10 @@ export async function handleAdmin(db: DatabaseSync, req: IncomingMessage, res: S
     }
     if (url.pathname === '/admin/orders') {
       sendHtml(res, 200, orderListPage(paidOrders(db), session));
+      return true;
+    }
+    if (url.pathname === '/admin/settings') {
+      sendHtml(res, 200, settingsPage(session, settingsInput(storeSettings(db)), {}, url.searchParams.has('saved')));
       return true;
     }
     const number = url.pathname.match(/^\/admin\/orders\/(\d{4}-\d{4,9})$/);
