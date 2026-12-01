@@ -38,6 +38,35 @@ describe('speed of GET / (SC-003)', () => {
     assert.ok(ms < LIMIT_MS, `${ms} ms`);
   });
 
+  it('POST /basket/view with 100 lines (002 plan → Performance Goals: under 50 ms)', async (t) => {
+    const groups = ['green', 'black', 'oolong', 'herbal', 'teaware'];
+    const products = groups.flatMap((group) =>
+      Array.from({ length: 20 }, (_, i) =>
+        sample({ name: `${group} product ${i + 1}`, group, photo: 'tiny.png' }),
+      ),
+    );
+    const temp = await openTempStore(products, { 'tiny.png': TINY_PNG });
+    t.after(temp.cleanup);
+    const lines = temp.store.listProducts().map((p) => ({ id: p.id, amount: 3, name: p.name }));
+    assert.equal(lines.length, 100);
+
+    const view = async (): Promise<number> => {
+      const start = performance.now();
+      const res = await temp.app.request('/basket/view', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ lines }),
+      });
+      await res.text();
+      assert.equal(res.status, 200);
+      return performance.now() - start;
+    };
+    await view(); // The first call warms up the code paths.
+    const ms = Math.min(await view(), await view(), await view());
+    t.diagnostic(`POST /basket/view, 100 lines: ${ms.toFixed(1)} ms (goal 50 ms)`);
+    assert.ok(ms < 50, `${ms} ms`);
+  });
+
   it('the shipped samples', async (t) => {
     const dbPath = path.join(await tempDir(), 'kettlebird.db');
     const db = openDatabase(dbPath);

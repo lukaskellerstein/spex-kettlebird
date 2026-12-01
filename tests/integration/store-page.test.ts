@@ -108,12 +108,63 @@ describe('GET / (contracts/store-page.md)', () => {
     assert.ok(names.includes('Matcha 抹茶'));
   });
 
-  it('offers no shop parts and has no script or inline style (FR-017)', () => {
+  it('offers no form, no checkout, and no inline script or style (FR-017, 002 FR-016)', () => {
     assert.ok(!body.includes('<form'));
-    assert.ok(!body.includes('<button'));
-    assert.ok(!body.includes('<script'));
+    assert.ok(!/checkout|payment|log ?in/i.test(mainOf(body)));
+    assert.equal(body.split('<script').length - 1, 1);
     assert.ok(!body.includes('style='));
-    assert.ok(!/basket/i.test(body));
+  });
+});
+
+describe('GET / basket button (002 FR-001 to FR-003, SC-004)', () => {
+  const products = [
+    sample({ name: 'Sencha', group: 'green', stock: 12 }),
+    sample({ name: 'Gyokuro', group: 'green', stock: 0 }),
+    sample({ name: 'Cast-iron teapot', group: 'teaware', stock: 3 }),
+    sample({ name: 'Porcelain cup', group: 'teaware', stock: 0 }),
+  ];
+  let body: string;
+  let store: Awaited<ReturnType<typeof openTempStore>>;
+  before(async () => {
+    ({ body, store } = await getPage(products));
+  });
+  after(() => store.cleanup());
+
+  const idOf = (name: string): number => {
+    const product = store.store.listProducts().find((p) => p.name === name);
+    assert.ok(product, name);
+    return product.id;
+  };
+
+  for (const name of ['Sencha', 'Cast-iron teapot']) {
+    it(`${name} (in stock) has one hidden button and an empty note`, () => {
+      const id = idOf(name);
+      assert.ok(body.includes(`<li class="product" id="product-${id}">`));
+      const item = productItem(body, name);
+      const buttons = item.match(/<button[^>]*>[\s\S]*?<\/button>/g) ?? [];
+      assert.deepEqual(buttons, [
+        `<button type="button" class="add-to-basket" data-product-id="${id}" hidden>Add to basket</button>`,
+      ]);
+      assert.ok(item.includes('<p class="basket-note" role="status"></p>'));
+    });
+  }
+
+  for (const name of ['Gyokuro', 'Porcelain cup']) {
+    it(`${name} (out of stock) has no button and no note (FR-003)`, () => {
+      assert.ok(body.includes(`<li class="product" id="product-${idOf(name)}">`));
+      const item = productItem(body, name);
+      assert.ok(!item.includes('<button'));
+      assert.ok(!item.includes('basket-note'));
+      assert.ok(item.includes('Out of stock'));
+    });
+  }
+
+  it('holds no stock count anywhere (001 FR-011)', () => {
+    assert.ok(!body.includes('<form'));
+    assert.ok(!body.includes('data-stock'));
+    assert.ok(!body.includes('max='));
+    const dataAttributes = body.match(/data-[a-z-]+=/g) ?? [];
+    assert.deepEqual([...new Set(dataAttributes)], ['data-product-id=']);
   });
 });
 

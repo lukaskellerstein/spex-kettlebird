@@ -48,7 +48,9 @@ export function sections(page: string): GroupSection[] {
 
 /** The inner HTML of every product item in a fragment, in order. */
 export function productItems(fragment: string): string[] {
-  return [...fragment.matchAll(/<li class="product">([\s\S]*?)<\/li>/g)].map((m) => m[1] ?? '');
+  return [...fragment.matchAll(/<li class="product"[^>]*>([\s\S]*?)<\/li>/g)].map(
+    (m) => m[1] ?? '',
+  );
 }
 
 /** The product names (the <h3> texts) in a fragment, in order. */

@@ -8,8 +8,13 @@ const emptyStore: CatalogStore = {
   getPhoto: () => undefined,
 };
 
+// 002 contracts/http-routes.md, research B11.
 const CSP =
-  "default-src 'self'; img-src 'self'; style-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'";
+  "default-src 'self'; script-src 'self'; connect-src 'self'; img-src 'self'; style-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+
+const SCRIPT_TAG = '<script type="module" src="/static/basket.js"></script>';
+const BASKET_NAV =
+  '<nav aria-label="Basket"><a class="basket-link" href="/basket">Basket <span class="basket-count">0 items</span></a></nav>';
 
 function checkSecurityHeaders(res: Response): void {
   assert.equal(res.headers.get('Content-Security-Policy'), CSP);
@@ -68,10 +73,52 @@ describe('app frame (contracts/http-routes.md)', () => {
     assert.ok(body.includes('<link rel="stylesheet" href="/static/styles.css">'));
     assert.match(
       body,
-      /<header>\s*<h1>Kettlebird<\/h1>\s*<p>Loose-leaf tea, teapots and cups\.<\/p>\s*<\/header>/,
+      /<header>\s*<h1>Kettlebird<\/h1>\s*<p>Loose-leaf tea, teapots and cups\.<\/p>\s*<nav aria-label="Basket">[\s\S]*<\/nav>\s*<\/header>/,
     );
     assert.match(body, /<main>[\s\S]*<\/main>/);
-    assert.ok(!body.includes('<script'));
+    // Only the one module script tag, in <head>. No inline script (research B11).
+    assert.equal(body.split('<script').length - 1, 1);
+    assert.match(
+      body,
+      /<head>[\s\S]*<script type="module" src="\/static\/basket\.js"><\/script>[\s\S]*<\/head>/,
+    );
     assert.ok(!body.includes('style='));
+  });
+});
+
+describe('basket link and script on every page (002 FR-007)', () => {
+  const failing: CatalogStore = {
+    listProducts() {
+      throw new Error('SQLITE_IOERR');
+    },
+    getPhoto: () => undefined,
+  };
+
+  const pages: [string, () => Response | Promise<Response>, number][] = [
+    ['store page', () => createApp({ store: emptyStore }).request('/'), 200],
+    ['closed page', () => createApp({ store: failing }).request('/'), 503],
+    ['not-found page', () => createApp({ store: emptyStore }).request('/nope'), 404],
+  ];
+
+  for (const [label, get, status] of pages) {
+    it(`the ${label} holds the basket link and the script tag`, async (t) => {
+      t.mock.method(console, 'error', () => {});
+      const res = await get();
+      assert.equal(res.status, status);
+      const body = await res.text();
+      assert.ok(body.includes(BASKET_NAV), 'basket link');
+      assert.ok(body.includes(SCRIPT_TAG), 'script tag');
+      assert.ok(!body.includes('<form'));
+    });
+  }
+
+  it('serves the basket scripts as JavaScript', async () => {
+    const app = createApp({ store: emptyStore });
+    for (const file of ['basket.js', 'basket-core.js']) {
+      const res = await app.request(`/static/${file}`);
+      assert.equal(res.status, 200, file);
+      assert.match(res.headers.get('Content-Type') ?? '', /^(text|application)\/javascript/);
+      checkSecurityHeaders(res);
+    }
   });
 });

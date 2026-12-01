@@ -120,6 +120,44 @@ describe('messages (contracts/operator.md → Messages)', () => {
   });
 });
 
+describe('basket texts (002 contracts/basket-ui.md → Texts)', () => {
+  it('has the exact words', () => {
+    assert.equal(m.storeClosed(), 'The store is closed for a moment. Please try again later.');
+    assert.equal(m.inBasket('Sencha'), 'Sencha is in your basket');
+    assert.equal(m.noMoreInStock(), 'We do not have more of this in stock');
+    assert.equal(m.outOfStock(), 'Out of stock');
+    assert.equal(m.noLongerInStore(), 'This product is no longer in the store');
+    assert.equal(
+      m.droppedNamed("Pu'er"),
+      "Pu'er is no longer in the store, so we took it out of your basket.",
+    );
+    assert.equal(
+      m.droppedUnnamed(),
+      'A product is no longer in the store, so we took it out of your basket.',
+    );
+    assert.equal(m.basketEmpty(), 'Your basket is empty');
+    assert.equal(m.shippingNote(), 'Shipping is not in the total. It comes at the checkout.');
+    assert.equal(m.noScript(), 'Turn on JavaScript in your browser to use the basket.');
+  });
+
+  it('counts items in English', () => {
+    assert.equal(m.itemCount(0), '0 items');
+    assert.equal(m.itemCount(1), '1 item');
+    assert.equal(m.itemCount(2), '2 items');
+    assert.equal(m.itemCount(57), '57 items');
+  });
+
+  it('the closed page still shows the same text', async () => {
+    const { renderClosedPage } = await import('../../src/web/pages/closed-page.ts');
+    const page = String(await renderClosedPage());
+    assert.ok(
+      page.includes(
+        '<p class="closed">The store is closed for a moment. Please try again later.</p>',
+      ),
+    );
+  });
+});
+
 describe('withDetails', () => {
   it('adds an empty line, the details line, and the stack', () => {
     const error = new Error('boom');

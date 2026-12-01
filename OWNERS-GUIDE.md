@@ -114,3 +114,23 @@ settings yourself. Ask your developer.
 
 **For anything else**, take a photo of the Terminal window, or copy its text,
 and send it to your developer.
+
+---
+
+## 7. The basket
+
+Visitors can put products in a basket and see the total. This is what you
+need to know about it.
+
+- The basket lives in the visitor's own browser. The store does not keep it.
+- You cannot see the baskets of visitors. You see an order only after the
+  checkout, which comes later.
+- The basket adds nothing to the `data` folder. Your copies (part 4) do not
+  change.
+- A visitor who uses Safari and does not visit the store for 7 days can find
+  an empty basket. Safari deletes the data of a site after 7 days with no
+  visit. The products are still in the store.
+- A visitor who turned off JavaScript in the browser sees the products, but
+  cannot use the basket. The basket page tells the visitor what to do.
+- The basket always shows the price and stock of now. If you change a price,
+  the baskets show the new price.

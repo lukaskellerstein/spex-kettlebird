@@ -4,6 +4,8 @@
     "erasableSyntaxOnly": true,
     "verbatimModuleSyntax": true,
     "allowImportingTsExtensions": true,
+    "allowJs": true,
+    "checkJs": true,
     "noEmit": true,
     "module": "nodenext",
     "moduleResolution": "nodenext",
@@ -12,5 +14,5 @@
     "types": ["node"],
     "skipLibCheck": true
   },
-  "include": ["src", "tests", "playwright.config.ts"]
+  "include": ["src", "tests", "public/*.js", "playwright.config.ts"]
 }

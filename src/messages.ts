@@ -140,3 +140,55 @@ export function describeStartError(error: unknown, settings: MessageSettings): s
   if (code === 'EACCES') return withDetails(portDenied(settings.url), error);
   return withDetails(unexpected(), error);
 }
+
+// ---------------------------------------------------------------------------
+// Visitor texts of the basket (002 contracts/basket-ui.md → Texts).
+// public/basket-core.js holds copies of storeClosed() and itemCount(), because
+// the browser cannot load this module. tests/unit/basket-core.test.ts keeps
+// the copies equal.
+
+/** The closed text of 001 FR-016: the closed page, and a basket request that fails. */
+export function storeClosed(): string {
+  return 'The store is closed for a moment. Please try again later.';
+}
+
+export function inBasket(name: string): string {
+  return `${name} is in your basket`;
+}
+
+export function noMoreInStock(): string {
+  return 'We do not have more of this in stock';
+}
+
+export function outOfStock(): string {
+  return 'Out of stock';
+}
+
+export function noLongerInStore(): string {
+  return 'This product is no longer in the store';
+}
+
+export function droppedNamed(name: string): string {
+  return `${name} is no longer in the store, so we took it out of your basket.`;
+}
+
+export function droppedUnnamed(): string {
+  return 'A product is no longer in the store, so we took it out of your basket.';
+}
+
+export function basketEmpty(): string {
+  return 'Your basket is empty';
+}
+
+export function shippingNote(): string {
+  return 'Shipping is not in the total. It comes at the checkout.';
+}
+
+export function noScript(): string {
+  return 'Turn on JavaScript in your browser to use the basket.';
+}
+
+/** The count in the basket link: "0 items", "1 item", "2 items". */
+export function itemCount(n: number): string {
+  return n === 1 ? '1 item' : `${n} items`;
+}

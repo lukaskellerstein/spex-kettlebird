@@ -1,5 +1,6 @@
 // The web app: routes, security headers, and error pages
-// (contracts/http-routes.md, research R4, R15). No cookies, no forms.
+// (contracts/http-routes.md, research R4, R15; 002 contracts/http-routes.md).
+// No cookies, no forms.
 import { fileURLToPath } from 'node:url';
 import { serveStatic } from '@hono/node-server/serve-static';
 import { Hono } from 'hono';
@@ -7,6 +8,7 @@ import { secureHeaders } from 'hono/secure-headers';
 import { buildStorePage } from '../catalog/page-model.ts';
 import type { CatalogStore } from '../db/catalog-store.ts';
 import { pageReadError } from '../messages.ts';
+import { basketRoutes } from './basket-routes.ts';
 import { renderClosedPage } from './pages/closed-page.ts';
 import { renderNotFoundPage } from './pages/not-found-page.ts';
 import { renderStorePage } from './pages/store-page.ts';
@@ -24,11 +26,15 @@ export function createApp({ store }: { store: CatalogStore }): Hono {
   app.use(
     secureHeaders({
       contentSecurityPolicy: {
+        // 002 research B11: the store's own script and fetch only, and no forms.
         defaultSrc: ["'self'"],
+        scriptSrc: ["'self'"],
+        connectSrc: ["'self'"],
         imgSrc: ["'self'"],
         styleSrc: ["'self'"],
         objectSrc: ["'none'"],
         baseUri: ["'none'"],
+        formAction: ["'none'"],
         frameAncestors: ["'none'"],
       },
       referrerPolicy: 'no-referrer',
@@ -54,6 +60,8 @@ export function createApp({ store }: { store: CatalogStore }): Hono {
       rewriteRequestPath: (path) => path.replace(/^\/static/, ''),
     }),
   );
+
+  app.route('/', basketRoutes({ store }));
 
   app.notFound(async (c) => c.html(await renderNotFoundPage(), 404, HTML_TYPE));
 

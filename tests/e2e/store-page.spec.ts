@@ -62,7 +62,16 @@ test('one product for each row on a phone, several on a desktop', async ({ page 
   }
 });
 
-test('offers no form and no button (FR-017)', async ({ page }) => {
+test('offers no form, and buttons only to add an in-stock product (FR-017, 002 FR-001)', async ({
+  page,
+}) => {
   await expect(page.locator('form')).toHaveCount(0);
-  await expect(page.locator('button')).toHaveCount(0);
+  const buttons = page.locator('button');
+  const count = await buttons.count();
+  expect(count).toBeGreaterThan(0);
+  await expect(page.locator('button:not(.add-to-basket)')).toHaveCount(0);
+  for (let i = 0; i < count; i++) {
+    const stock = buttons.nth(i).locator('xpath=ancestor::li[1]').locator('.stock');
+    await expect(stock).toHaveText('In stock');
+  }
 });
