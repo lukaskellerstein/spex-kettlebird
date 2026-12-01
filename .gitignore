@@ -16,6 +16,13 @@ node_modules/
 dist/
 build/
 
+# Kettlebird — the owners' data (database, photos, backups)
+data/
+
+# Playwright output
+test-results/
+playwright-report/
+
 # Editor / OS
 .DS_Store
 *.swp

@@ -1,0 +1,26 @@
+{
+  "name": "kettlebird",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=26"
+  },
+  "scripts": {
+    "typecheck": "tsc",
+    "test:unit": "node --test \"tests/unit/**/*.test.ts\"",
+    "test": "npm run typecheck && npm run test:unit && npm run test:e2e",
+    "draw-photos": "node scripts/draw-sample-photos.ts",
+    "start": "node src/server.ts",
+    "test:e2e": "playwright test",
+    "backup": "node src/backup-command.ts"
+  },
+  "dependencies": {
+    "@hono/node-server": "~2.1",
+    "hono": "~4.13"
+  },
+  "devDependencies": {
+    "@playwright/test": "~1.65",
+    "@types/node": "^26.6.11",
+    "typescript": "~7.0"
+  }
+}

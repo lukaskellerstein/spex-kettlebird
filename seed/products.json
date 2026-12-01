@@ -1,0 +1,119 @@
+[
+  {
+    "slug": "sencha-kagoshima",
+    "kind": "green",
+    "name": "Sencha Kagoshima",
+    "description": "Svěží a travnatá, z jihu Japonska.",
+    "priceHalere": 22000,
+    "packGrams": 100,
+    "stock": 12
+  },
+  {
+    "slug": "gyokuro",
+    "kind": "green",
+    "name": "Gyokuro",
+    "description": "Sladká, stíněná před sklizní.",
+    "priceHalere": 39000,
+    "packGrams": 50,
+    "stock": 0
+  },
+  {
+    "slug": "gunpowder",
+    "kind": "green",
+    "name": "Gunpowder",
+    "description": "Lístky stočené do kuliček. Silná, lehce kouřová chuť.",
+    "priceHalere": 15000,
+    "packGrams": 100,
+    "stock": 20
+  },
+  {
+    "slug": "assam-mangalam",
+    "kind": "black",
+    "name": "Assam Mangalam",
+    "description": "Plná, sladová chuť. Hodí se i s mlékem.",
+    "priceHalere": 18000,
+    "packGrams": 100,
+    "stock": 15
+  },
+  {
+    "slug": "darjeeling-first-flush",
+    "kind": "black",
+    "name": "Darjeeling First Flush",
+    "description": "Jarní sklizeň z úpatí Himálaje. Lehká a květinová.",
+    "priceHalere": 29000,
+    "packGrams": 50,
+    "stock": 6
+  },
+  {
+    "slug": "earl-grey",
+    "kind": "black",
+    "name": "Earl Grey",
+    "description": "Černý čaj s bergamotem. Klasika na každý den.",
+    "priceHalere": 16000,
+    "packGrams": 100,
+    "stock": 25
+  },
+  {
+    "slug": "tie-guan-yin",
+    "kind": "oolong",
+    "name": "Tie Guan Yin",
+    "description": "Květinový oolong z provincie Fu-ťien. Vydrží několik nálevů.",
+    "priceHalere": 26000,
+    "packGrams": 50,
+    "stock": 8
+  },
+  {
+    "slug": "dong-ding",
+    "kind": "oolong",
+    "name": "Dong Ding",
+    "description": "Pražený oolong z Tchaj-wanu. Tóny medu a oříšků.",
+    "priceHalere": 28000,
+    "packGrams": 50,
+    "stock": 0
+  },
+  {
+    "slug": "mata-peprna",
+    "kind": "herbal",
+    "name": "Máta peprná",
+    "description": "Celé lístky máty. Osvěží za tepla i za studena.",
+    "priceHalere": 9000,
+    "packGrams": 50,
+    "stock": 30
+  },
+  {
+    "slug": "rooibos",
+    "kind": "herbal",
+    "name": "Rooibos",
+    "description": "Bez kofeinu, z Jižní Afriky. Jemně nasládlý.",
+    "priceHalere": 12000,
+    "packGrams": 100,
+    "stock": 18
+  },
+  {
+    "slug": "hermanek",
+    "kind": "herbal",
+    "name": "Heřmánek",
+    "description": "Celé květy heřmánku. Na klidný večer.",
+    "priceHalere": 8000,
+    "packGrams": 50,
+    "stock": 10
+  },
+  {
+    "slug": "litinova-konvice",
+    "kind": "teaware",
+    "name": "Litinová konvice 0,8 l",
+    "description": "Japonská konvice se sítkem. Dlouho drží teplo.",
+    "priceHalere": 129000,
+    "packGrams": null,
+    "stock": 3
+  },
+  {
+    "slug": "porcelanovy-salek",
+    "kind": "teaware",
+    "name": "Porcelánový šálek 0,2 l",
+    "description": "Tenký bílý porcelán, příjemně lehký v ruce.",
+    "priceHalere": 29000,
+    "packGrams": null,
+    "stock": 12
+  }
+]
