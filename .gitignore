@@ -12,6 +12,9 @@
 # Node
 node_modules/
 
+# Kettlebird data: the database and its backups. Never commit them.
+data/
+
 # Build output
 dist/
 build/
