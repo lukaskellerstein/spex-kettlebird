@@ -3,7 +3,14 @@
 // Docs: https://docs.stripe.com/payments/checkout
 
 import { createHmac, timingSafeEqual } from "node:crypto";
-import type { CheckoutRequest, CheckoutResult, PaymentProvider, PaymentStatus } from "./types.ts";
+import type {
+  CheckoutRequest,
+  CheckoutResult,
+  PaymentProvider,
+  PaymentStatus,
+  RefundRequest,
+  RefundResult,
+} from "./types.ts";
 
 const API = "https://api.stripe.com/v1";
 
@@ -21,11 +28,21 @@ export type StripeSession = {
   payment_intent?: string | { id: string; status: string } | null;
 };
 
+export type StripeRefund = {
+  id: string;
+  amount: number;
+  currency: string;
+  status: "pending" | "requires_action" | "succeeded" | "failed" | "canceled" | null;
+};
+
 export class StripeError extends Error {
   readonly status: number;
-  constructor(status: number, message: string) {
+  /** Stripe's error code, for example charge_already_refunded. */
+  readonly code: string | undefined;
+  constructor(status: number, message: string, code?: string) {
     super(message);
     this.status = status;
+    this.code = code;
   }
 }
 
@@ -70,8 +87,8 @@ export class StripeProvider implements PaymentProvider {
       url += `?${encodeForm(params).toString()}`;
     }
     const res = await this.fetchFn(url, { method, headers, body, signal: AbortSignal.timeout(20_000) });
-    const json = (await res.json().catch(() => ({}))) as { error?: { message?: string } };
-    if (!res.ok) throw new StripeError(res.status, json.error?.message ?? `Stripe answered ${res.status}`);
+    const json = (await res.json().catch(() => ({}))) as { error?: { message?: string; code?: string } };
+    if (!res.ok) throw new StripeError(res.status, json.error?.message ?? `Stripe answered ${res.status}`, json.error?.code);
     return json as T;
   }
 
@@ -123,6 +140,48 @@ export class StripeProvider implements PaymentProvider {
       // Stripe refuses to expire a session that is already finished or expired. That is fine.
       if (!(err instanceof StripeError && err.status === 400)) throw err;
     }
+  }
+
+  // Docs: https://docs.stripe.com/api/refunds/create
+  async refund(ref: string, req: RefundRequest): Promise<RefundResult> {
+    const session = await this.call<StripeSession>("GET", `/checkout/sessions/${encodeURIComponent(ref)}`);
+    const pi = typeof session.payment_intent === "string" ? session.payment_intent : session.payment_intent?.id;
+    if (!pi) throw new StripeError(400, "Stripe has no payment for this order, so there is nothing to refund.");
+
+    let refund: StripeRefund;
+    try {
+      // No amount: Stripe gives back all that is left of the payment.
+      // No idempotency key on purpose. Stripe never refunds more than was paid, so a
+      // second call gets charge_already_refunded (handled below). A fixed key would
+      // make Stripe repeat a failure (for example "balance too low") for 24 hours.
+      refund = await this.call<StripeRefund>("POST", "/refunds", {
+        payment_intent: pi,
+        metadata: { order_id: String(req.orderId), order_number: req.orderNumber },
+      });
+    } catch (err) {
+      if (!(err instanceof StripeError && err.code === "charge_already_refunded")) throw err;
+      return this.earlierRefund(pi);
+    }
+    if (refund.status === "failed" || refund.status === "canceled") {
+      throw new StripeError(402, `Stripe could not give the money back (refund ${refund.id} is ${refund.status}).`);
+    }
+    return { ref: refund.id, amountCents: refund.amount, state: refund.status ?? "pending", already: false };
+  }
+
+  /** The payment was refunded before, for example by hand in the dashboard. Find that refund. */
+  private async earlierRefund(pi: string): Promise<RefundResult> {
+    const list = await this.call<{ data: StripeRefund[] }>("GET", "/refunds", { payment_intent: pi, limit: 100 });
+    const good = list.data.filter((r) => r.status !== "failed" && r.status !== "canceled");
+    const newest = good[0]; // Stripe lists the newest first.
+    if (!newest) {
+      throw new StripeError(409, "Stripe says the payment is refunded, but lists no refund. Look in the Stripe dashboard.");
+    }
+    return {
+      ref: newest.id,
+      amountCents: good.reduce((sum, r) => sum + r.amount, 0),
+      state: newest.status ?? "pending",
+      already: true,
+    };
   }
 }
 

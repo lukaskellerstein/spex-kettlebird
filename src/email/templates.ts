@@ -83,3 +83,21 @@ ${config.baseUrl}/admin/orders/${order.id}
 `,
   };
 }
+
+/** We cancelled a paid order and gave the money back. */
+export function orderCancelled(order: Order, config: Config): { subject: string; text: string } {
+  const m = (c: number) => formatMoney(c, { currency: order.currency, locale: config.locale });
+  return {
+    subject: `${config.shopName}: order ${order.number} cancelled`,
+    text: `Hello ${order.name},
+
+we cancelled your order ${order.number}, and we sent ${m(order.refundedCents ?? order.totalCents)} back to the card or account that you paid with. It can take a few days until you see the money.
+
+${lines(order, config)}
+
+If you did not ask for this, or if something is wrong, just reply to this email.
+
+${config.shopName}
+`,
+  };
+}

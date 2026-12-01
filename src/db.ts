@@ -120,6 +120,12 @@ const MIGRATIONS: string[] = [
     value TEXT NOT NULL
   );
   `,
+  // 2: a paid order that we cancel gets its money back
+  `
+  ALTER TABLE orders ADD COLUMN refund_ref TEXT;
+  ALTER TABLE orders ADD COLUMN refunded_cents INTEGER;
+  ALTER TABLE orders ADD COLUMN refunded_at TEXT;
+  `,
 ];
 
 export function openDb(path: string): Db {

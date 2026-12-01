@@ -42,6 +42,10 @@ export type Order = Customer & {
   paidAt: string | null;
   shippedAt: string | null;
   cancelledAt: string | null;
+  /** Set when we gave the money back (the order is then cancelled). */
+  refundRef: string | null;
+  refundedCents: number | null;
+  refundedAt: string | null;
   lines: OrderLine[];
 };
 
@@ -190,6 +194,9 @@ type OrderRow = {
   paid_at: string | null;
   shipped_at: string | null;
   cancelled_at: string | null;
+  refund_ref: string | null;
+  refunded_cents: number | null;
+  refunded_at: string | null;
 };
 
 type LineRow = {
@@ -235,6 +242,9 @@ function toOrders(db: Db, rows: OrderRow[]): Order[] {
     paidAt: r.paid_at,
     shippedAt: r.shipped_at,
     cancelledAt: r.cancelled_at,
+    refundRef: r.refund_ref,
+    refundedCents: r.refunded_cents,
+    refundedAt: r.refunded_at,
     lines: lineRows
       .filter((l) => l.order_id === r.id)
       .map((l) => ({
@@ -301,6 +311,8 @@ export function markPaid(db: Db, orderId: number, now: Date, onPaid?: (order: Or
   return transaction(db, () => {
     const order = getOrder(db, orderId);
     if (!order || order.status === "paid" || order.status === "shipped") return false;
+    // We gave this money back on purpose. A late or repeated "paid" signal must not bring the order back.
+    if (order.refundedAt !== null) return false;
     let note = order.adminNote;
     if (order.status === "cancelled") {
       // Rare: the payment came after we gave the stock back. Take it again, as far as we can.
@@ -344,6 +356,38 @@ export function cancelOrder(db: Db, orderId: number, now: Date): boolean {
       now.toISOString(),
       orderId,
     );
+    return true;
+  });
+}
+
+/** A refund that the payment service accepted. */
+export type RefundRecord = { ref: string; amountCents: number; note?: string };
+
+/**
+ * Cancel a paid order after its money went back, and give its stock back.
+ * Returns true if this call changed the order. If the order is no longer
+ * waiting to ship, nothing changes, but a new refund is written into the
+ * order's note, so that a person sees it.
+ */
+export function cancelPaidOrder(db: Db, orderId: number, now: Date, refund: RefundRecord): boolean {
+  return transaction(db, () => {
+    const order = getOrder(db, orderId);
+    if (!order) return false;
+    if (order.status !== "paid") {
+      if (order.refundRef !== refund.ref) {
+        addAdminNote(db, orderId, `Refund ${refund.ref} went out, but the order was already ${order.status}. Check it.`);
+      }
+      return false;
+    }
+    for (const l of order.lines) {
+      if (l.variantId !== null) db.prepare("UPDATE variants SET stock = stock + ? WHERE id = ?").run(l.quantity, l.variantId);
+    }
+    const at = now.toISOString();
+    db.prepare(
+      `UPDATE orders SET status = 'cancelled', cancelled_at = ?, refund_ref = ?, refunded_cents = ?, refunded_at = ?
+       WHERE id = ?`,
+    ).run(at, refund.ref, refund.amountCents, at, orderId);
+    if (refund.note) addAdminNote(db, orderId, refund.note);
     return true;
   });
 }

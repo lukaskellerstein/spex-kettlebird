@@ -98,6 +98,16 @@ which one.
 
 - **Orders → New**: paid orders that wait to ship, oldest first. Open one,
   pack it, press **Mark as shipped**.
+- **Cancel a paid order** (the customer changed their mind, or a tea ran
+  out): open it under **New** and press **Cancel and refund**. Stripe gives
+  the whole payment back, the items go back into stock, and the customer gets
+  an email (untick the box if you already told them). The money can take a
+  few days to reach the customer.
+  - Did you refund an order by hand in the Stripe dashboard? Press the
+    button anyway. The store sees the earlier refund and only cancels the
+    order.
+  - A shipped order cannot be cancelled here. For a return, refund it in the
+    Stripe dashboard.
 - **Orders → Waiting for payment**: the customer is on the payment page. If
   nobody pays in 40 minutes, the order cancels itself and the items go back
   into stock.

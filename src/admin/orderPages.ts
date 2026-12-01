@@ -5,6 +5,7 @@ import { html, type SafeHtml } from "../lib/html.ts";
 import { HttpError, htmlResponse, redirect } from "../lib/http.ts";
 import { countOrders, getOrder, listOrders, markShipped, type Order, type OrderStatus } from "../orders.ts";
 import { errorInfo } from "../log.ts";
+import { cancelAndRefund, providerLabel, RefundError } from "../payments/refund.ts";
 import { adminPage, csrfField, money } from "../views/layout.ts";
 import { guarded, type AdminCtx } from "./guard.ts";
 import { legalWarning } from "./legalPages.ts";
@@ -13,8 +14,17 @@ const TABS: { status: OrderStatus; label: string; help: string }[] = [
   { status: "paid", label: "New", help: "Paid and waiting to ship. Oldest first." },
   { status: "shipped", label: "Shipped", help: "Newest first." },
   { status: "pending", label: "Waiting for payment", help: "The customer has not paid yet. These cancel themselves if nobody pays." },
-  { status: "cancelled", label: "Cancelled", help: "Never paid. The stock went back." },
+  {
+    status: "cancelled",
+    label: "Cancelled",
+    help: "Never paid, or cancelled by you with the money given back. The stock went back.",
+  },
 ];
+
+const NOTICES: Record<string, string> = {
+  shipped: "Marked as shipped.",
+  cancelled: "Order cancelled. The money goes back to the customer, and the items are back in stock.",
+};
 
 const STATUS_LABEL: Record<OrderStatus, string> = {
   pending: "Waiting for payment",
@@ -50,7 +60,9 @@ ${
   <thead><tr><th>Order</th><th>Date</th><th>Customer</th><th>Items</th><th class="num">Total</th></tr></thead>
   <tbody>${orders.map(
     (o) => html`<tr>
-    <td><a href="/admin/orders/${o.id}">${o.number}</a>${o.adminNote ? html` <span class="badge cancelled" title="${o.adminNote}">note</span>` : ""}</td>
+    <td><a href="/admin/orders/${o.id}">${o.number}</a>${o.refundedAt ? html` <span class="badge">refunded</span>` : ""}${
+      o.adminNote ? html` <span class="badge cancelled" title="${o.adminNote}">note</span>` : ""
+    }</td>
     <td>${formatDate(o.paidAt ?? o.createdAt, locale)}</td>
     <td>${o.name}<br><span class="hint">${o.city}</span></td>
     <td>${o.lines.reduce((n, l) => n + l.quantity, 0)}</td>
@@ -62,7 +74,22 @@ ${
   return htmlResponse(adminPage(ctx, { title: "Orders", body }));
 }
 
-function orderDetail(ctx: AdminCtx, o: Order, notice: string | null = null): Response {
+function cancelForm(ctx: AdminCtx, o: Order): SafeHtml {
+  const provider = providerLabel(o.paymentProvider, true);
+  return html`<form method="post" action="/admin/orders/${o.id}/cancel" class="panel">
+      ${csrfField(ctx)}
+      <h2>Cancel this order</h2>
+      <p class="hint">${provider} gives the whole payment (${money(ctx, o.totalCents)}) back to the customer, and the items go back into stock. This cannot be undone.</p>
+      <p><label><input type="checkbox" name="email" value="1" checked> Email the customer about it</label></p>
+      <button class="danger" data-confirm="Cancel order ${o.number} and give ${money(ctx, o.totalCents)} back to ${o.name}? This cannot be undone.">Cancel and refund</button>
+    </form>`;
+}
+
+function orderDetail(
+  ctx: AdminCtx,
+  o: Order,
+  opts: { notice?: string | null; error?: string | null; status?: number } = {},
+): Response {
   const locale = ctx.deps.config.locale;
   const emails = emailsForOrder(ctx.deps.db, o.id);
   const body = html`<p><a href="/admin?status=${o.status}">← ${STATUS_LABEL[o.status]} orders</a></p>
@@ -90,6 +117,7 @@ ${o.adminNote ? html`<p class="error">${o.adminNote}</p>` : ""}
         : ""
     }
     ${o.note ? html`<div class="panel"><h2>Note from the customer</h2><p>${o.note}</p></div>` : ""}
+    ${o.status === "paid" ? cancelForm(ctx, o) : ""}
   </div>
   <div class="panel">
     <h2>Ship to</h2>
@@ -103,6 +131,11 @@ ${o.adminNote ? html`<p class="error">${o.adminNote}</p>` : ""}
       ${o.paidAt ? html`<dt>Paid</dt><dd>${formatDate(o.paidAt, locale)}</dd>` : ""}
       ${o.shippedAt ? html`<dt>Shipped</dt><dd>${formatDate(o.shippedAt, locale)}</dd>` : ""}
       ${o.cancelledAt ? html`<dt>Cancelled</dt><dd>${formatDate(o.cancelledAt, locale)}</dd>` : ""}
+      ${
+        o.refundedAt
+          ? html`<dt>Refunded</dt><dd>${money(ctx, o.refundedCents ?? 0)} · ${formatDate(o.refundedAt, locale)}<br><code>${o.refundRef}</code></dd>`
+          : ""
+      }
       <dt>Payment</dt><dd>${o.paymentProvider}${o.paymentRef ? html` · <code>${o.paymentRef}</code>` : ""}</dd>
     </dl>
     <h2>Emails</h2>
@@ -119,7 +152,10 @@ ${o.adminNote ? html`<p class="error">${o.adminNote}</p>` : ""}
     }
   </div>
 </div>`;
-  return htmlResponse(adminPage(ctx, { title: `Order ${o.number}`, body, notice }));
+  return htmlResponse(
+    adminPage(ctx, { title: `Order ${o.number}`, body, notice: opts.notice ?? null, error: opts.error ?? null }),
+    opts.status ?? 200,
+  );
 }
 
 function loadOrder(id: string | undefined, ctx: AdminCtx): Order {
@@ -134,8 +170,25 @@ export function registerOrderRoutes(router: AppRouter): void {
   router.get(
     "/admin/orders/:id",
     guarded((ctx, p) => {
-      const notice = ctx.url.searchParams.get("msg") === "shipped" ? "Marked as shipped." : null;
-      return orderDetail(ctx, loadOrder(p.id, ctx), notice);
+      const notice = NOTICES[ctx.url.searchParams.get("msg") ?? ""] ?? null;
+      return orderDetail(ctx, loadOrder(p.id, ctx), { notice });
+    }),
+  );
+
+  router.post(
+    "/admin/orders/:id/cancel",
+    guarded(async (ctx, p, form) => {
+      const order = loadOrder(p.id, ctx);
+      // A second click after the first one finished: nothing more to do.
+      if (order.status === "cancelled" && order.refundedAt) return redirect(`/admin/orders/${order.id}`);
+      let done: Order;
+      try {
+        done = await cancelAndRefund(ctx.deps, order.id, { by: ctx.admin.email, emailCustomer: form?.get("email") === "1" });
+      } catch (err) {
+        if (!(err instanceof RefundError)) throw err;
+        return orderDetail(ctx, getOrder(ctx.deps.db, order.id) ?? order, { error: err.message, status: err.status });
+      }
+      return redirect(`/admin/orders/${order.id}${done.status === "cancelled" ? "?msg=cancelled" : ""}`);
     }),
   );
 
