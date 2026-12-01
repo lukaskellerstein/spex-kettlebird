@@ -4,6 +4,9 @@ The online store of Kettlebird: loose-leaf tea, teapots and cups.
 
 - **Store** for customers: teas by kind, photo, text, price, stock. Basket,
   checkout without an account, online payment, confirmation email.
+- **Basket**: it stays in the customer's browser for 30 days, until the order
+  is paid. It is not on our server, so another phone, computer or browser (or a
+  private window) starts with an empty basket.
 - **Back office** for the two of us at `/admin`: new orders, "mark as shipped",
   products, sizes, prices, stock, photos, shipping price.
 - **Sizes**: every tea comes in 50 g, 100 g and 250 g, each with its own price

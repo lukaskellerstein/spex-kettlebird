@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import { after, before, describe, it } from 'node:test';
-import { orderById, placeOrder, setPaymentRef } from '../src/orders.ts';
+import { markPaid, orderById, orderByToken, placeOrder, setPaymentRef } from '../src/orders.ts';
 import type { PaymentProvider } from '../src/payments.ts';
-import { addAdmin, addDemoProducts, CUSTOMER, makeShop, startServer, stockOf } from './helpers.ts';
+import { addAdmin, addDemoProducts, type Client, CUSTOMER, makeShop, startServer, stockOf } from './helpers.ts';
 
 const JPEG = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), crypto.randomBytes(200)]);
 
@@ -103,6 +103,66 @@ describe('store, with test payments', () => {
     assert.equal((await srv.client().get('/nothing-here')).status, 404);
     assert.equal((await srv.client().get('/static/style.css')).status, 200);
     assert.equal((await srv.client().get('/static/..%2Fpackage.json')).status, 404);
+  });
+});
+
+describe('the basket stays until its order is paid', () => {
+  const t = makeShop();
+  const ids = addDemoProducts(t.shop);
+  let srv: Awaited<ReturnType<typeof startServer>>;
+  before(async () => (srv = await startServer(t.shop)));
+  after(() => srv.close());
+
+  /** Checks out what is in the basket. Returns the order. */
+  const checkout = async (c: Client) => {
+    const r = await c.post('/checkout', CUSTOMER);
+    assert.match(r.location, /^\/pay\/test\//);
+    return orderByToken(t.shop, r.location.split('/').at(-1)!)!;
+  };
+
+  it('a link to an old order (from the email) does not empty a new basket', async () => {
+    const c = srv.client();
+    await c.post('/basket/add', { variant: String(ids.pot), qty: '1' });
+    const order = await checkout(c);
+    await c.post(`/pay/test/${order.token}`, { action: 'pay' });
+    await c.get(`/order/${order.token}`);
+    assert.equal(c.cookies.has('kb_basket'), false, 'paid: the basket is empty');
+
+    // The next morning: three teas in the basket, then a click on the link in yesterday's email.
+    await c.post('/basket/add', { variant: String(ids.tea50), qty: '3' });
+    const r = await c.get(`/order/${order.token}`);
+    assert.match(r.text, /Thank you for your order/);
+    assert.match(r.text, /<span class="count">3<\/span>/);
+    assert.match((await c.get('/basket')).text, /Sencha, 50 g/);
+  });
+
+  it('empties the basket after payment, also when the customer never comes back from the payment page', async () => {
+    const c = srv.client();
+    await c.post('/basket/add', { variant: String(ids.pot), qty: '1' });
+    const order = await checkout(c);
+    markPaid(t.shop, order.id); // the payment provider tells us; the customer closed the tab
+    await c.get('/');
+    assert.equal(c.cookies.has('kb_basket'), false);
+  });
+
+  it('gives the stock back when the customer leaves the payment page with the back button', async () => {
+    const c = srv.client();
+    await c.post('/basket/add', { variant: String(ids.tea100), qty: '2' }); // all we have
+    const order = await checkout(c);
+    assert.equal(stockOf(t.shop, ids.tea100), 0, 'reserved for the order');
+
+    const r = await c.get('/checkout');
+    assert.equal(r.status, 200);
+    assert.doesNotMatch(r.text, /sold out|We have only/);
+    assert.equal(stockOf(t.shop, ids.tea100), 2, 'the stock is back');
+    assert.equal(orderById(t.shop, order.id)!.status, 'cancelled');
+    assert.match((await c.get('/basket')).text, /Sencha, 100 g/);
+
+    // A second try works and empties the basket.
+    const again = await checkout(c);
+    await c.post(`/pay/test/${again.token}`, { action: 'pay' });
+    await c.get(`/order/${again.token}`);
+    assert.equal(c.cookies.has('kb_basket'), false);
   });
 });
 

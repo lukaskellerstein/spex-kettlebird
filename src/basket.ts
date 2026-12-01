@@ -1,10 +1,17 @@
 // The basket lives in a cookie: "variantId:quantity,variantId:quantity".
 // No account and no database row is needed. Prices and stock always come
 // from the database, so a changed cookie cannot change a price.
+//
+// The basket stays until its order is paid. At checkout, a second cookie
+// remembers the token of that order. Only when that order is paid is the
+// basket emptied (see routes/store.ts).
 
 import type { Db } from './db.ts';
 
 export const BASKET_COOKIE = 'kb_basket';
+export const CHECKOUT_COOKIE = 'kb_checkout';
+/** Both cookies live this long, in seconds. */
+export const BASKET_MAX_AGE = 30 * 24 * 3600;
 export const MAX_QTY = 99;
 const MAX_LINES = 50;
 
