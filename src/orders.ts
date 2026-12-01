@@ -1,4 +1,4 @@
-import type { DatabaseSync } from 'node:sqlite';
+import type { DatabaseSync, SQLOutputValue } from 'node:sqlite';
 import { randomBytes } from 'node:crypto';
 import type { BasketLine, Totals } from './basket.ts';
 import type { CheckoutValues } from './checkout.ts';
@@ -108,12 +108,22 @@ export type Order = {
   paymentId: string | null;
   createdAt: string;
   paidAt: string | null;
+  /** Set when the owners mark the order as shipped (spec 004, A3). */
+  shippedAt: string | null;
   items: { productId: number | null; name: string; price: number; quantity: number }[];
 };
 
 /** An order with its lines, found by its token. */
 export function readOrder(db: DatabaseSync, token: string): Order | undefined {
-  const r = db.prepare('SELECT * FROM orders WHERE token = ?').get(token);
+  return orderOf(db, db.prepare('SELECT * FROM orders WHERE token = ?').get(token));
+}
+
+/** A paid order with its lines, found by its number. Any other order gives undefined. */
+export function readPaidOrder(db: DatabaseSync, number: string): Order | undefined {
+  return orderOf(db, db.prepare("SELECT * FROM orders WHERE number = ? AND status = 'paid'").get(number));
+}
+
+function orderOf(db: DatabaseSync, r: Record<string, SQLOutputValue> | undefined): Order | undefined {
   if (!r) return undefined;
   const items = db
     .prepare('SELECT product_id, name, price, quantity FROM order_items WHERE order_id = ? ORDER BY id')
@@ -141,6 +151,7 @@ export function readOrder(db: DatabaseSync, token: string): Order | undefined {
     paymentId: r.payment_id === null ? null : String(r.payment_id),
     createdAt: String(r.created_at),
     paidAt: r.paid_at === null ? null : String(r.paid_at),
+    shippedAt: r.shipped_at === null ? null : String(r.shipped_at),
     items,
   };
 }

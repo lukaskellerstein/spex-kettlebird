@@ -10,7 +10,7 @@ import {
   signInPage,
   uploadTooLargePage,
 } from './admin-pages.ts';
-import { orderListPage } from './admin-order-pages.ts';
+import { orderListPage, orderPage } from './admin-order-pages.ts';
 import { cookieOf, readAnyForm, readForm, redirect, sendHtml, type Upload } from './http.ts';
 import {
   endSession,
@@ -23,7 +23,7 @@ import {
   type Session,
 } from './sessions.ts';
 import { readProductForm } from './product-form.ts';
-import { paidOrders } from './orders.ts';
+import { paidOrders, readPaidOrder } from './orders.ts';
 import { addProduct, adminProduct, allProducts, setHidden, updateProduct } from './products.ts';
 import { clearFailures, isBlocked, recordFailure } from './sign-in-limit.ts';
 import { t } from './texts.ts';
@@ -190,6 +190,12 @@ export async function handleAdmin(db: DatabaseSync, req: IncomingMessage, res: S
     }
     if (url.pathname === '/admin/orders') {
       sendHtml(res, 200, orderListPage(paidOrders(db), session));
+      return true;
+    }
+    const number = url.pathname.match(/^\/admin\/orders\/(\d{4}-\d{4,9})$/);
+    const order = number && readPaidOrder(db, number[1]!);
+    if (order?.number && order.paidAt) {
+      sendHtml(res, 200, orderPage({ ...order, number: order.number, paidAt: order.paidAt }, session));
       return true;
     }
     if (url.pathname === '/admin/products/new') {

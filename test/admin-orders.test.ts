@@ -53,11 +53,16 @@ function paidOrder(db: DatabaseSync, o: OrderInput = {}): string {
   return number!;
 }
 
+/** The text of the cells of each table row with this class. */
+function rowsOf(html: string, cls: string): string[][] {
+  return [...html.matchAll(new RegExp(`<tr class="${cls}"[\\s\\S]*?</tr>`, 'g'))].map(([row]) =>
+    [...row.matchAll(/<t[dh][^>]*>([\s\S]*?)<\/t[dh]>/g)].map((m) => m[1]!.replace(/<[^>]+>/g, '').trim()),
+  );
+}
+
 /** The rows of the back office order list: number, date, name, total, state. */
 function orderRows(html: string): string[][] {
-  return [...html.matchAll(/<tr class="order"[\s\S]*?<\/tr>/g)].map(([row]) =>
-    [...row.matchAll(/<td[^>]*>([\s\S]*?)<\/td>/g)].map((m) => m[1]!.replace(/<[^>]+>/g, '').trim()),
-  );
+  return rowsOf(html, 'order');
 }
 
 test('the order list shows only paid orders, with number, date, name, total and state', async () => {
@@ -137,6 +142,106 @@ test('the order list needs sign-in', async () => {
   const { url, close } = await serve(db);
   try {
     const res = await new Visitor(url).get('/admin/orders');
+    assert.equal(res.status, 303);
+    assert.equal(res.headers.get('location'), '/admin/sign-in');
+    assert.doesNotMatch(await res.text(), /Tajná/);
+  } finally {
+    await close();
+  }
+});
+
+/** Two items, so the page has more than one line. */
+const twoTeas = [
+  { name: 'Sencha', price: 320, quantity: 2 },
+  { name: 'Litinová konvice', price: 1290, quantity: 1 },
+];
+
+test('the list links each order to its page', async () => {
+  const db = openDb(':memory:');
+  const number = paidOrder(db);
+  const { url, close } = await serve(db);
+  try {
+    const html = await (await owner(db, url)).page('/admin/orders');
+    assert.match(html, new RegExp(`<a href="/admin/orders/${number}">${number}</a>`));
+  } finally {
+    await close();
+  }
+});
+
+test('the order page shows each item with amount and price, the shipping, the total and the customer', async () => {
+  const db = openDb(':memory:');
+  const number = paidOrder(db, { name: 'Petr Malý', email: 'petr@example.cz', items: twoTeas, shipping: 99 });
+  const { url, close } = await serve(db);
+  try {
+    const html = await (await owner(db, url)).page(`/admin/orders/${number}`);
+    assert.ok(html.includes(t.admin.orderTitle(number)));
+    assert.deepEqual(rowsOf(html, 'item'), [
+      ['Sencha', '2', t.price(320), t.price(640)],
+      ['Litinová konvice', '1', t.price(1290), t.price(1290)],
+    ]);
+    assert.deepEqual(rowsOf(html, 'subtotal'), [[t.subtotal, t.price(1930)]]);
+    assert.deepEqual(rowsOf(html, 'shipping'), [[t.shipping, t.price(99)]]);
+    assert.deepEqual(rowsOf(html, 'total'), [[t.admin.orderTotal, t.price(2029)]]);
+    const customer = html.match(/<address>([\s\S]*?)<\/address>/)?.[1] ?? '';
+    for (const part of ['Petr Malý', goodAddress.street, goodAddress.postal_code, goodAddress.city, 'petr@example.cz']) {
+      assert.ok(customer.includes(part), `customer has ${part}`);
+    }
+    assert.ok(html.includes(t.admin.orderNew));
+  } finally {
+    await close();
+  }
+});
+
+test('a later change to a product does not change the order page', async () => {
+  const db = openDb(':memory:');
+  const number = paidOrder(db, { items: twoTeas });
+  db.prepare("UPDATE products SET name = 'Sencha Premium', price = 999, hidden = 1 WHERE name = 'Sencha'").run();
+  const { url, close } = await serve(db);
+  try {
+    const html = await (await owner(db, url)).page(`/admin/orders/${number}`);
+    assert.deepEqual(rowsOf(html, 'item')[0], ['Sencha', '2', t.price(320), t.price(640)]);
+    assert.doesNotMatch(html, /Sencha Premium|999/);
+  } finally {
+    await close();
+  }
+});
+
+test('an order that is not paid, or does not exist, has no page', async () => {
+  const db = openDb(':memory:');
+  paidOrder(db);
+  pendingOrder(db, { name: 'Čeká Platba' });
+  const { url, close } = await serve(db);
+  try {
+    const visitor = await owner(db, url);
+    for (const path of ['/admin/orders/2026-0002', '/admin/orders/1999-0001', '/admin/orders/abc']) {
+      const res = await visitor.get(path);
+      assert.equal(res.status, 404, path);
+      assert.doesNotMatch(await res.text(), /Čeká Platba/);
+    }
+  } finally {
+    await close();
+  }
+});
+
+test('the order page escapes what the customer typed', async () => {
+  const db = openDb(':memory:');
+  const number = paidOrder(db, { name: '<b>Jana</b>', items: [{ name: '<i>Čaj</i>', price: 100, quantity: 1 }] });
+  const { url, close } = await serve(db);
+  try {
+    const html = await (await owner(db, url)).page(`/admin/orders/${number}`);
+    assert.doesNotMatch(html, /<b>Jana|<i>Čaj/);
+    assert.match(html, /&lt;b&gt;Jana/);
+  } finally {
+    await close();
+  }
+});
+
+test('the order page needs sign-in', async () => {
+  const db = openDb(':memory:');
+  const number = paidOrder(db, { name: 'Tajná Zákaznice' });
+  const { url, close } = await serve(db);
+  try {
+    const res = await new Visitor(url).get(`/admin/orders/${number}`);
     assert.equal(res.status, 303);
     assert.equal(res.headers.get('location'), '/admin/sign-in');
     assert.doesNotMatch(await res.text(), /Tajná/);

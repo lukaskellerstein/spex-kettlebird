@@ -181,6 +181,14 @@ export const t = {
     orderTotal: 'Celkem',
     orderNew: 'Nová',
     orderShipped: 'Odeslaná',
+    orderTitle: (number: string) => `Objednávka ${number}`,
+    orderItems: 'Zboží',
+    orderAmount: 'Počet',
+    orderPrice: 'Cena za kus',
+    orderLineTotal: 'Celkem',
+    orderPaidAt: (date: string) => `Zaplaceno: ${date}`,
+    orderState: (state: string) => `Stav: ${state}`,
+    backToOrders: 'Zpět na objednávky',
   },
 
   account: {
