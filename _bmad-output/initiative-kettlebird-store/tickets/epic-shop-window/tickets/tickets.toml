@@ -1,0 +1,57 @@
+# E01 Shop window: three chunky journey stories in one code lane, in build order.
+
+[[entry]]
+id = 1
+type = "story"
+title = "Shoppers find every product under its kind and see if it is in stock"
+description = "A shopper opens the shop and sees every visible product grouped by kind with its in-stock state, served by the one Node process from the one SQLite file. It lays the skeleton the next stories build on: package.json, native TypeScript, the kernel's first parts, migrations, the dev seed and the npm run check gate."
+verify = "From a fresh checkout npm ci and npm run check pass; npm run dev plus npm run cli -- seed:dev shows the five kinds with their products, the out-of-stock one marked and the hidden one absent."
+covers = ["R1", "R3", "R4", "R5", "R7", "R12"]
+after = []
+hitl = false
+risk = "medium"
+references = [
+  "parent — _bmad-output/initiative-kettlebird-store/tickets/epic-shop-window/epic-shop-window.md, Requirements",
+  "prd — _bmad-output/initiative-kettlebird-store/prd-kettlebird-store/prd-kettlebird-store.md, Epic map (E01 — Shop window)",
+  "architecture — _bmad-output/initiative-kettlebird-store/arch-spine-kettlebird-store/arch-spine-kettlebird-store.md (AD-1, AD-2, AD-3, AD-4, AD-5, AD-6, AD-8, AD-9, AD-20, AD-25)",
+  "architecture — _bmad-output/initiative-kettlebird-store/arch-spine-kettlebird-store/arch-spine-kettlebird-store.md, Consistency conventions",
+  "architecture — _bmad-output/initiative-kettlebird-store/arch-spine-kettlebird-store/arch-spine-kettlebird-store.md, Stack",
+  "architecture — _bmad-output/initiative-kettlebird-store/arch-spine-kettlebird-store/arch-spine-kettlebird-store.md, Structural seed and operations",
+]
+refine = true
+
+[[entry]]
+id = 2
+type = "story"
+title = "Shoppers open a product and see its photo, text, prices and stock"
+description = "From the listing a shopper opens any visible product and sees its photo, short text and each unit's price in the store's currency with its in-stock state, while hidden and unknown products answer not found. The operator sets currency, home country, locale and time zone once with init before the store serves."
+verify = "After init and seed:dev every seeded product page shows its photo, text, locale-formatted prices and stock state, a hidden product's page answers 404, and npm run check passes."
+covers = ["R2", "R3", "R4", "R6", "R12"]
+after = [1]
+hitl = false
+risk = "medium"
+references = [
+  "parent — _bmad-output/initiative-kettlebird-store/tickets/epic-shop-window/epic-shop-window.md, Requirements",
+  "prd — _bmad-output/initiative-kettlebird-store/prd-kettlebird-store/prd-kettlebird-store.md, Journeys (UJ-1)",
+  "architecture — _bmad-output/initiative-kettlebird-store/arch-spine-kettlebird-store/arch-spine-kettlebird-store.md (AD-3, AD-7, AD-8, AD-9, AD-11, AD-21)",
+  "architecture — _bmad-output/initiative-kettlebird-store/arch-spine-kettlebird-store/arch-spine-kettlebird-store.md, Consistency conventions",
+]
+refine = true
+
+[[entry]]
+id = 3
+type = "story"
+title = "The running store reports its health and speed, backs up before upgrades and guards every request"
+description = "The owners' uptime check and weekly speed read get their sources (/health and request timing kept in the data file), the store copies its data file before new migrations, and the kernel sends the security headers and refuses foreign hosts, cross-site posts and oversized bodies. It completes the kernel's request helpers, so E03 and E02 add routes rather than parsing code."
+verify = "curl shows /health 200, 421 for a foreign Host, 403 for a cross-site POST and the HSTS and CSP headers on an https origin; after a run of shop requests the timing records give a shop p95 within 300 ms; a boot with a new migration leaves a backup copy; npm run check passes."
+covers = ["R8", "R9", "R10", "R11", "R12"]
+after = [2]
+hitl = false
+risk = "high"
+references = [
+  "parent — _bmad-output/initiative-kettlebird-store/tickets/epic-shop-window/epic-shop-window.md, Requirements",
+  "architecture — _bmad-output/initiative-kettlebird-store/arch-spine-kettlebird-store/arch-spine-kettlebird-store.md (AD-3, AD-5, AD-15, AD-18, AD-20, AD-21, AD-22, AD-23, AD-24)",
+  "architecture — _bmad-output/initiative-kettlebird-store/arch-spine-kettlebird-store/arch-spine-kettlebird-store.md, Structural seed and operations (Operational envelope)",
+  "architecture — _bmad-output/initiative-kettlebird-store/arch-spine-kettlebird-store/arch-spine-kettlebird-store.md, Contract index",
+]
+refine = true

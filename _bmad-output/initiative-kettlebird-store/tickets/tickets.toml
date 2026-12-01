@@ -1,0 +1,49 @@
+# Kettlebird online store: the six epics of the PRD's Epic map, verbatim.
+# Table order is build order (PRD A-9): E01, E03, E02, E04, E06, E05. Each `id` equals its E-number.
+
+[[epic]]
+id = 1
+slug = "epic-shop-window"
+title = "Shop window"
+description = "Shoppers browse the products by kind and see each product's photo, short text, price and stock, on the running one-process, one-file skeleton that every other epic stands on."
+covers = ["R1"]
+
+[[epic]]
+id = 3
+slug = "epic-owners-catalog"
+title = "Owners' catalog"
+description = "The two owners sign in to the back office, add a product, change its text, price, stock and photo, and hide a product they stopped selling."
+covers = ["R3"]
+after = [{ epic = 1, needs = "products, sellable units, photos, the in-stock rule and the one web kernel with its form, cookie, multipart and client-IP helpers" }]
+
+[[epic]]
+id = 2
+slug = "epic-buy-online"
+title = "Buy online"
+description = "Shoppers put products in a basket, check out as guests, pay online and get a confirmation email."
+covers = ["R2"]
+after = [{ epic = 1, needs = "products, sellable units, the in-stock rule, and the shop layout's legal-link footer and banner slots" }, { epic = 3, needs = "the owner guard and admin router for the shipping-rule and legal-text pages" }]
+
+[[epic]]
+id = 4
+slug = "epic-order-desk"
+title = "Order desk"
+description = "Owners see new paid orders with what to pack and where to send it, and mark an order shipped."
+covers = ["R4"]
+after = [{ epic = 2, needs = "paid and unfillable orders, the one transition function and unapplied payments" }, { epic = 3, needs = "owner sign-in, the guard and the admin router" }]
+
+[[epic]]
+id = 6
+slug = "epic-run-and-keep"
+title = "Run and keep"
+description = "The owners can start, configure, back up, restore and update the store with written steps and no developer."
+covers = ["R6"]
+after = [{ epic = 1, needs = "the running store, backup() and the boot-time copy before migrations" }, { epic = 3, needs = "the admin guard for the store health page and Download backup" }, { epic = 2, needs = "failed emails, unfillable orders, unapplied payments and reconciliation after a restore" }, { epic = 4, needs = "the order desk, so the rehearsal runs the whole first release" }]
+
+[[epic]]
+id = 5
+slug = "epic-sizes"
+title = "Sizes"
+description = "Teas sell in 50 g, 100 g and 250 g, each size with its own price and stock; teaware stays one size."
+covers = ["R5"]
+after = [{ epic = 4, needs = "shop, basket, orders and back office running (E01 to E04)" }, { epic = 6, needs = "the first release running, so OKR-7 has its 8-week baseline" }]
