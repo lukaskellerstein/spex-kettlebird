@@ -1,0 +1,21 @@
+{
+  "name": "kettlebird",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Kettlebird online store",
+  "type": "module",
+  "engines": {
+    "node": ">=26.1.0 <27"
+  },
+  "scripts": {
+    "dev": "APP_ENV=development node --watch src/main.ts",
+    "test": "node --test \"src/**/*.test.ts\" \"test/**/*.test.ts\"",
+    "typecheck": "tsc -p tsconfig.json",
+    "check": "npm run typecheck && npm test",
+    "cli": "APP_ENV=development node src/cli.ts"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.11",
+    "typescript": "7.0.2"
+  }
+}

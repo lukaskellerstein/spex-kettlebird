@@ -20,3 +20,8 @@ build/
 .DS_Store
 *.swp
 *~
+
+# Store data and settings files (dev data file, dev outbox, dev backups)
+var/
+*.env
+!settings.example.env
