@@ -41,6 +41,18 @@ CREATE TABLE IF NOT EXISTS order_lines (
   quantity      INTEGER NOT NULL CHECK (quantity > 0)
 );
 
+CREATE TABLE IF NOT EXISTS users (
+  id            INTEGER PRIMARY KEY,
+  email         TEXT NOT NULL UNIQUE,
+  password_hash TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS admin_sessions (
+  token      TEXT PRIMARY KEY,
+  user_id    INTEGER NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+  expires_at INTEGER NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS basket_items (
   session    TEXT NOT NULL,
   product_id INTEGER NOT NULL REFERENCES products (id) ON DELETE CASCADE,

@@ -13,6 +13,15 @@ import {
   updateQuantity,
 } from "./basket.ts";
 import { config } from "./config.ts";
+import {
+  SESSION_COOKIE,
+  SESSION_MAX_AGE,
+  checkCredentials,
+  endSession,
+  sessionUser,
+  startSession,
+} from "./auth.ts";
+import { randomBytes } from "node:crypto";
 import { placeOrder } from "./orders.ts";
 import { defaultPayments } from "./payment.ts";
 import type { PaymentProvider } from "./payment.ts";
@@ -24,6 +33,8 @@ export type App = {
   db: DatabaseSync;
   /** The payment interface. The code asks this, never a concrete provider. */
   payments?: PaymentProvider;
+  /** Key that signs the back-office session cookie. A random one per start when not given. */
+  sessionSecret?: string;
 };
 
 type Ctx = {
@@ -301,6 +312,50 @@ const orderDone: Handler = ({ app, res, params }) => {
   );
 };
 
+function adminCookie(req: IncomingMessage): string | undefined {
+  return /(?:^|;\s*)kb_admin=([0-9a-f.]+)/.exec(req.headers.cookie ?? "")?.[1];
+}
+
+function loginHtml(failed: boolean): string {
+  return `<h1>Back office sign-in</h1>
+${failed ? `<p class="error" role="alert">Wrong email or password.</p>` : ""}
+<form method="post" action="/admin/login">
+<p><label>Email<br><input type="email" name="email" autocomplete="username"></label></p>
+<p><label>Password<br><input type="password" name="password" autocomplete="current-password"></label></p>
+<button type="submit">Sign in</button>
+</form>`;
+}
+
+const loginPage: Handler = ({ res }) => sendHtml(res, 200, page("Sign in", loginHtml(false)));
+
+const loginSubmit: Handler = async ({ app, req, res }) => {
+  const form = await readForm(req);
+  const userId = checkCredentials(app.db, form.get("email") ?? "", form.get("password") ?? "");
+  if (userId === undefined) return sendHtml(res, 401, page("Sign in", loginHtml(true)));
+  const value = startSession(app.db, userId, app.sessionSecret!);
+  redirect(
+    res,
+    { "set-cookie": `${SESSION_COOKIE}=${value}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${SESSION_MAX_AGE}` },
+    "/admin",
+  );
+};
+
+const logout: Handler = ({ app, req, res }) => {
+  endSession(app.db, adminCookie(req), app.sessionSecret!);
+  redirect(res, { "set-cookie": `${SESSION_COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0` }, "/admin/login");
+};
+
+const adminHome: Handler = ({ res }) =>
+  sendHtml(
+    res,
+    200,
+    page(
+      "Back office",
+      `<h1>Back office</h1>
+<form method="post" action="/admin/logout"><button type="submit">Sign out</button></form>`,
+    ),
+  );
+
 const photo: Handler = async ({ res, params }) => {
   const name = params[0]!;
   const type = PHOTO_TYPES[extname(name).toLowerCase()];
@@ -325,14 +380,28 @@ const routes: { method: string; pattern: RegExp; handler: Handler }[] = [
   { method: "POST", pattern: /^\/basket\/add$/, handler: basketAdd },
   { method: "POST", pattern: /^\/basket\/update$/, handler: basketUpdate },
   { method: "POST", pattern: /^\/basket\/remove$/, handler: basketRemove },
+  { method: "GET", pattern: /^\/admin\/login$/, handler: loginPage },
+  { method: "POST", pattern: /^\/admin\/login$/, handler: loginSubmit },
+  { method: "POST", pattern: /^\/admin\/logout$/, handler: logout },
+  { method: "GET", pattern: /^\/admin\/?$/, handler: adminHome },
   { method: "GET", pattern: /^\/photos\/([^/]+)$/, handler: photo },
 ];
 
 export function createApp(given: App): Server {
-  const app: App = { ...given, payments: given.payments ?? defaultPayments() };
+  const app: App = {
+    ...given,
+    payments: given.payments ?? defaultPayments(),
+    sessionSecret: given.sessionSecret ?? process.env.KETTLEBIRD_SESSION_SECRET ?? randomBytes(32).toString("hex"),
+  };
   return createServer(async (req, res) => {
     try {
       const path = new URL(req.url ?? "/", "http://localhost").pathname;
+      // Every back-office URL needs a session, except the sign-in page itself.
+      if (/^\/admin(\/|$)/.test(path) && path !== "/admin/login") {
+        if (sessionUser(app.db, adminCookie(req), app.sessionSecret!) === undefined) {
+          return redirect(res, {}, "/admin/login");
+        }
+      }
       for (const r of routes) {
         if (r.method !== req.method) continue;
         const m = r.pattern.exec(path);
