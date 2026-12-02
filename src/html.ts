@@ -48,7 +48,7 @@ img { max-width: 100%; height: auto; }
 </style>
 </head>
 <body>
-<header><a href="/">Kettlebird</a></header>
+<header><a href="/">Kettlebird</a> <a href="/basket" style="font-size:1rem;margin-left:1rem">Basket</a></header>
 <main>
 ${body}
 </main>

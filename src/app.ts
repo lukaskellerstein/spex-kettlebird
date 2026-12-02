@@ -4,6 +4,14 @@ import type { DatabaseSync } from "node:sqlite";
 import { readFile } from "node:fs/promises";
 import { extname, join } from "node:path";
 import { esc, formatCzk, page, stockLabel } from "./html.ts";
+import {
+  addToBasket,
+  getBasket,
+  isSessionId,
+  newSessionId,
+  removeFromBasket,
+  updateQuantity,
+} from "./basket.ts";
 import { KIND_LABELS, getProductBySlug, listVisibleByKind } from "./products.ts";
 
 export type App = {
@@ -73,8 +81,121 @@ const productPage: Handler = ({ app, res, params }) => {
 <p>${esc(product.text)}</p>
 <p class="price">${formatCzk(product.priceHellers)}</p>
 <p>${stockLabel(product.stock)}</p>
+${
+  product.stock > 0
+    ? `<form method="post" action="/basket/add">
+<input type="hidden" name="product" value="${product.id}">
+<label>Quantity <input type="number" name="quantity" value="1" min="1" max="${product.stock}"></label>
+<button type="submit">Add to basket</button>
+</form>`
+    : ""
+}
 </article>`;
   sendHtml(res, 200, page(product.name, body));
+};
+
+function sessionOf(req: IncomingMessage): string | undefined {
+  const m = /(?:^|;\s*)kb_session=([0-9a-f]+)/.exec(req.headers.cookie ?? "");
+  return isSessionId(m?.[1]) ? m![1] : undefined;
+}
+
+/** The basket session of this visitor; sets the cookie when there is none. */
+function ensureSession(req: IncomingMessage, headers: Record<string, string>): string {
+  const existing = sessionOf(req);
+  if (existing) return existing;
+  const id = newSessionId();
+  headers["set-cookie"] = `kb_session=${id}; Path=/; HttpOnly; SameSite=Lax; Max-Age=2592000`;
+  return id;
+}
+
+async function readForm(req: IncomingMessage): Promise<URLSearchParams> {
+  let body = "";
+  for await (const chunk of req) {
+    body += chunk;
+    if (body.length > 10_000) break;
+  }
+  return new URLSearchParams(body);
+}
+
+function toInt(v: string | null): number {
+  return /^-?\d{1,6}$/.test(v ?? "") ? Number(v) : NaN;
+}
+
+function redirect(res: ServerResponse, headers: Record<string, string>, to: string): void {
+  res.writeHead(303, { ...headers, location: to });
+  res.end();
+}
+
+const basketPage: Handler = ({ app, req, res }) => {
+  const session = sessionOf(req);
+  const { lines, totalHellers } = session ? getBasket(app.db, session) : { lines: [], totalHellers: 0 };
+  if (lines.length === 0) {
+    return sendHtml(
+      res,
+      200,
+      page("Basket", `<h1>Your basket</h1><p>Your basket is empty.</p><p><a href="/">Back to the shop</a></p>`),
+    );
+  }
+  const rows = lines
+    .map(
+      (l) => `<tr>
+<td><a href="/products/${encodeURIComponent(l.slug)}">${esc(l.name)}</a></td>
+<td>${formatCzk(l.priceHellers)}</td>
+<td><form method="post" action="/basket/update">
+<input type="hidden" name="product" value="${l.productId}">
+<input type="number" name="quantity" value="${l.quantity}" min="0" max="${l.stock}" aria-label="Quantity of ${esc(l.name)}">
+<button type="submit">Change</button></form></td>
+<td>${formatCzk(l.priceHellers * l.quantity)}</td>
+<td><form method="post" action="/basket/remove"><input type="hidden" name="product" value="${l.productId}">
+<button type="submit">Remove</button></form></td>
+</tr>`,
+    )
+    .join("\n");
+  const body = `<h1>Your basket</h1>
+<table>
+<thead><tr><th>Product</th><th>Price</th><th>Quantity</th><th>Line</th><th></th></tr></thead>
+<tbody>
+${rows}
+</tbody>
+</table>
+<p class="price">Sum: ${formatCzk(totalHellers)}</p>
+<p><a href="/">Keep shopping</a></p>`;
+  sendHtml(res, 200, page("Basket", body));
+};
+
+const basketAdd: Handler = async ({ app, req, res }) => {
+  const form = await readForm(req);
+  const id = toInt(form.get("product"));
+  const qty = form.has("quantity") ? toInt(form.get("quantity")) : 1;
+  if (!Number.isInteger(id) || !Number.isInteger(qty)) return notFound(res);
+  const headers: Record<string, string> = {};
+  const session = ensureSession(req, headers);
+  const result = addToBasket(app.db, session, id, qty);
+  if (result === "not-found") return notFound(res);
+  if (result === "sold-out") {
+    res.writeHead(409, { ...headers, "content-type": "text/html; charset=utf-8" });
+    return void res.end(
+      page("Sold out", `<h1>Sold out</h1><p>Sorry, this product is sold out.</p><p><a href="/">Back to the shop</a></p>`),
+    );
+  }
+  redirect(res, headers, "/basket");
+};
+
+const basketUpdate: Handler = async ({ app, req, res }) => {
+  const form = await readForm(req);
+  const id = toInt(form.get("product"));
+  const qty = toInt(form.get("quantity"));
+  const session = sessionOf(req);
+  if (session && Number.isInteger(id) && Number.isInteger(qty)) updateQuantity(app.db, session, id, qty);
+  redirect(res, {}, "/basket");
+};
+
+const basketRemove: Handler = async ({ app, req, res }) => {
+  const form = await readForm(req);
+  const id = toInt(form.get("product"));
+  const session = sessionOf(req);
+  if (session && Number.isInteger(id)) removeFromBasket(app.db, session, id);
+  redirect(res, {}, "/basket");
 };
 
 const photo: Handler = async ({ res, params }) => {
@@ -94,6 +215,10 @@ const routes: { method: string; pattern: RegExp; handler: Handler }[] = [
   { method: "GET", pattern: /^\/$/, handler: catalog },
   { method: "GET", pattern: /^\/health$/, handler: health },
   { method: "GET", pattern: /^\/products\/([^/]+)$/, handler: productPage },
+  { method: "GET", pattern: /^\/basket$/, handler: basketPage },
+  { method: "POST", pattern: /^\/basket\/add$/, handler: basketAdd },
+  { method: "POST", pattern: /^\/basket\/update$/, handler: basketUpdate },
+  { method: "POST", pattern: /^\/basket\/remove$/, handler: basketRemove },
   { method: "GET", pattern: /^\/photos\/([^/]+)$/, handler: photo },
 ];
 

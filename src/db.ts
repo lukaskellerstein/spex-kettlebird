@@ -15,6 +15,13 @@ CREATE TABLE IF NOT EXISTS products (
   stock         INTEGER NOT NULL CHECK (stock >= 0),
   hidden        INTEGER NOT NULL DEFAULT 0 CHECK (hidden IN (0, 1))
 );
+
+CREATE TABLE IF NOT EXISTS basket_items (
+  session    TEXT NOT NULL,
+  product_id INTEGER NOT NULL REFERENCES products (id) ON DELETE CASCADE,
+  quantity   INTEGER NOT NULL CHECK (quantity > 0),
+  PRIMARY KEY (session, product_id)
+);
 `;
 
 /** Open the SQLite database and make sure the tables exist. Use ":memory:" in tests. */
