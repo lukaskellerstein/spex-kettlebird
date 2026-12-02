@@ -22,7 +22,7 @@ import {
   startSession,
 } from "./auth.ts";
 import { randomBytes } from "node:crypto";
-import { getOrder, listOrders, placeOrder } from "./orders.ts";
+import { getOrder, listOrders, placeOrder, shipOrder } from "./orders.ts";
 import { defaultPayments } from "./payment.ts";
 import type { PaymentProvider } from "./payment.ts";
 import { FORM_FIELDS, orderTotals, validateCheckout } from "./checkout.ts";
@@ -458,7 +458,12 @@ const adminOrderPage: Handler = ({ app, res, params }) => {
     page(
       `Order #${order.id}`,
       `<h1>Order #${order.id}</h1>
-<p>Date: ${esc(order.createdAt.slice(0, 10))} · Status: ${esc(order.status)}</p>
+<p>Date: ${esc(order.createdAt.slice(0, 10))} · Status: ${esc(order.status)}${order.shippedAt ? ` on ${esc(order.shippedAt.slice(0, 10))}` : ""}</p>
+${
+  order.status === "new"
+    ? `<form method="post" action="/admin/orders/${order.id}/ship"><button type="submit">Mark as shipped</button></form>`
+    : ""
+}
 <h2>Lines</h2>
 <table>
 <thead><tr><th>Product</th><th>Quantity</th><th>Price</th><th>Sum</th></tr></thead>
@@ -474,6 +479,12 @@ ${lines}
 <p><a href="/admin/orders">Back to the orders</a></p>`,
     ),
   );
+};
+
+const adminShipOrder: Handler = ({ app, res, params }) => {
+  const id = /^\d{1,9}$/.test(params[0]!) ? Number(params[0]) : NaN;
+  if (!Number.isInteger(id) || !shipOrder(app.db, id)) return notFound(res);
+  redirect(res, {}, `/admin/orders/${id}`);
 };
 
 function adminProduct(app: App, idText: string): Product | undefined {
@@ -627,6 +638,7 @@ const routes: { method: string; pattern: RegExp; handler: Handler }[] = [
   { method: "GET", pattern: /^\/admin\/?$/, handler: adminHome },
   { method: "GET", pattern: /^\/admin\/orders\/?$/, handler: adminOrders },
   { method: "GET", pattern: /^\/admin\/orders\/([^/]+)$/, handler: adminOrderPage },
+  { method: "POST", pattern: /^\/admin\/orders\/([^/]+)\/ship$/, handler: adminShipOrder },
   { method: "GET", pattern: /^\/admin\/products\/new$/, handler: newProductPage },
   { method: "POST", pattern: /^\/admin\/products$/, handler: createProduct },
   { method: "GET", pattern: /^\/admin\/products\/([^/]+)\/edit$/, handler: editProductPage },

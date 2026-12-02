@@ -66,5 +66,8 @@ export function openDb(file: string): DatabaseSync {
   const db = new DatabaseSync(file);
   db.exec("PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;");
   db.exec(SCHEMA);
+  // A database made before orders could be shipped has no shipped_at yet.
+  const cols = db.prepare("PRAGMA table_info(orders)").all() as { name: string }[];
+  if (!cols.some((c) => c.name === "shipped_at")) db.exec("ALTER TABLE orders ADD COLUMN shipped_at TEXT");
   return db;
 }

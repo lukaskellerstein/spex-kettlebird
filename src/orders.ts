@@ -108,7 +108,16 @@ export function listOrders(db: DatabaseSync): OrderRow[] {
     .all() as OrderRow[];
 }
 
+/** Mark an order as shipped. Only a new order changes; the date is kept on a second call. False when there is no such order. */
+export function shipOrder(db: DatabaseSync, id: number): boolean {
+  db.prepare(
+    "UPDATE orders SET status = 'shipped', shipped_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = ? AND status = 'new'",
+  ).run(id);
+  return db.prepare("SELECT 1 FROM orders WHERE id = ?").get(id) !== undefined;
+}
+
 export type OrderDetail = OrderRow & {
+  shippedAt: string | null;
   street: string;
   city: string;
   postcode: string;
@@ -124,7 +133,7 @@ export function getOrder(db: DatabaseSync, id: number): OrderDetail | undefined 
   const order = db
     .prepare(
       `SELECT id, created_at AS createdAt, name, total_hellers AS totalHellers, status,
-              street, city, postcode, country, email,
+              shipped_at AS shippedAt, street, city, postcode, country, email,
               items_hellers AS itemsHellers, shipping_hellers AS shippingHellers
        FROM orders WHERE id = ?`,
     )
