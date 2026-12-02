@@ -20,3 +20,6 @@ build/
 .DS_Store
 *.swp
 *~
+
+# Kettlebird runtime data (database, uploads, outbox)
+data/
