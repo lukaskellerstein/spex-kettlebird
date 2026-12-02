@@ -12,6 +12,9 @@
 # Node
 node_modules/
 
+# Shop data (database, photos)
+data/
+
 # Build output
 dist/
 build/
