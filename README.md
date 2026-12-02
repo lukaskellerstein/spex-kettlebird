@@ -19,6 +19,7 @@ The data is in `data/kettlebird.db` (set `KETTLEBIRD_DB` to use another file).
 ## Basket and checkout
 
 Customers need no account. A basket belongs to the browser (a cookie) and survives a reload.
+A tea is bought in one of its sizes; a basket line holds the size, and the order and the email show it.
 Checkout asks for name, address and email, ships only inside Czechia, and adds a flat
 shipping fee of 99 CZK. Prices include VAT. The country and the fee are set in `src/config.ts`.
 
@@ -56,6 +57,10 @@ Once signed in, the list shows every product, hidden ones too. There you can:
 - **Add a product**: name, kind, text, price in CZK, stock and a photo (PNG, JPEG or WebP, up to 2 MB).
   Uploaded photos are kept in `data/uploads` (set `KETTLEBIRD_UPLOADS` to use another folder).
 - **Edit** the text, price and stock of a product. The change shows in the store at once.
+  A tea has three sizes (50 g, 100 g, 250 g), and each size has its own price and stock, so the
+  edit page of a tea has one row for each size. Teapots and cups have one price and one stock.
+  A new tea starts with the 100 g size at the price and stock you give, and 50 g and 250 g at the
+  same price per gram with stock 0. A store made before sizes is moved the same way when it starts.
 - **Hide** a product we stopped selling, and **Show** it again. A hidden product is not in the
   store and its page is gone, but it stays in the back-office list.
 
