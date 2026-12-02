@@ -59,3 +59,8 @@ export function getProduct(db: DatabaseSync, id: number): Product | undefined {
   const r = db.prepare("SELECT * FROM products WHERE id = ?").get(id) as Row | undefined;
   return r && fromRow(r);
 }
+
+export function getProductBySlug(db: DatabaseSync, slug: string): Product | undefined {
+  const r = db.prepare("SELECT * FROM products WHERE slug = ?").get(slug) as Row | undefined;
+  return r && fromRow(r);
+}

@@ -1,29 +1,97 @@
 import { createServer } from "node:http";
 import type { IncomingMessage, Server, ServerResponse } from "node:http";
 import type { DatabaseSync } from "node:sqlite";
+import { readFile } from "node:fs/promises";
+import { extname, join } from "node:path";
+import { esc, formatCzk, page } from "./html.ts";
+import { getProductBySlug } from "./products.ts";
 
 export type App = {
   db: DatabaseSync;
 };
 
-type Handler = (app: App, req: IncomingMessage, res: ServerResponse) => void;
-
-const routes: Record<string, Handler> = {
-  "GET /health": (_app, _req, res) => {
-    res.writeHead(200, { "content-type": "text/plain; charset=utf-8" });
-    res.end("ok");
-  },
+type Ctx = {
+  app: App;
+  req: IncomingMessage;
+  res: ServerResponse;
+  params: string[];
 };
 
+type Handler = (ctx: Ctx) => void | Promise<void>;
+
+const PHOTO_DIR = join(import.meta.dirname, "..", "public", "photos");
+const PHOTO_TYPES: Record<string, string> = {
+  ".svg": "image/svg+xml",
+  ".png": "image/png",
+  ".jpg": "image/jpeg",
+  ".jpeg": "image/jpeg",
+  ".webp": "image/webp",
+};
+
+export function sendHtml(res: ServerResponse, status: number, html: string): void {
+  res.writeHead(status, { "content-type": "text/html; charset=utf-8" });
+  res.end(html);
+}
+
+export function notFound(res: ServerResponse): void {
+  sendHtml(res, 404, page("Not found", "<h1>Not found</h1><p><a href=\"/\">Back to the shop</a></p>"));
+}
+
+const health: Handler = ({ res }) => {
+  res.writeHead(200, { "content-type": "text/plain; charset=utf-8" });
+  res.end("ok");
+};
+
+const productPage: Handler = ({ app, res, params }) => {
+  const product = getProductBySlug(app.db, params[0]!);
+  if (!product) return notFound(res);
+  const body = `<article>
+<h1>${esc(product.name)}</h1>
+<img src="/photos/${encodeURIComponent(product.photo)}" alt="${esc(product.name)}" width="400">
+<p>${esc(product.text)}</p>
+<p class="price">${formatCzk(product.priceHellers)}</p>
+</article>`;
+  sendHtml(res, 200, page(product.name, body));
+};
+
+const photo: Handler = async ({ res, params }) => {
+  const name = params[0]!;
+  const type = PHOTO_TYPES[extname(name).toLowerCase()];
+  if (!type || !/^[\w.-]+$/.test(name) || name.startsWith(".")) return notFound(res);
+  try {
+    const data = await readFile(join(PHOTO_DIR, name));
+    res.writeHead(200, { "content-type": type, "cache-control": "public, max-age=300" });
+    res.end(data);
+  } catch {
+    notFound(res);
+  }
+};
+
+const routes: { method: string; pattern: RegExp; handler: Handler }[] = [
+  { method: "GET", pattern: /^\/health$/, handler: health },
+  { method: "GET", pattern: /^\/products\/([^/]+)$/, handler: productPage },
+  { method: "GET", pattern: /^\/photos\/([^/]+)$/, handler: photo },
+];
+
 export function createApp(app: App): Server {
-  return createServer((req, res) => {
-    const url = new URL(req.url ?? "/", "http://localhost");
-    const handler = routes[`${req.method} ${url.pathname}`];
-    if (!handler) {
-      res.writeHead(404, { "content-type": "text/plain; charset=utf-8" });
-      res.end("Not found");
-      return;
+  return createServer(async (req, res) => {
+    try {
+      const path = new URL(req.url ?? "/", "http://localhost").pathname;
+      for (const r of routes) {
+        if (r.method !== req.method) continue;
+        const m = r.pattern.exec(path);
+        if (!m) continue;
+        const params = m.slice(1).map((p) => decodeURIComponent(p));
+        await r.handler({ app, req, res, params });
+        return;
+      }
+      notFound(res);
+    } catch (err) {
+      console.error(err);
+      if (!res.headersSent) {
+        res.writeHead(500, { "content-type": "text/plain; charset=utf-8" });
+      }
+      res.end("Something went wrong");
     }
-    handler(app, req, res);
   });
 }
