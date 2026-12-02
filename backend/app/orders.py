@@ -9,6 +9,7 @@ from pydantic import BaseModel, Field, StringConstraints
 
 from .catalogue import OFFERED
 from .db import Database
+from .settlement import find_order
 
 SHIPPING = 9900  # hellers: one flat 99 CZK charge per order
 MAX_QUANTITY = 99
@@ -25,7 +26,9 @@ Text = Annotated[
 Email = Annotated[
     str,
     StringConstraints(
-        strip_whitespace=True, max_length=200, pattern=r"^[^@\s<>,;]+@[^@\s<>,;]+\.[^@\s<>,;]+$"
+        strip_whitespace=True,
+        max_length=200,
+        pattern=r"^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$",
     ),
 ]
 Postcode = Annotated[str, StringConstraints(strip_whitespace=True, pattern=r"^[0-9]{3} ?[0-9]{2}$")]
@@ -69,6 +72,13 @@ class Quote(BaseModel):
 class Placed(BaseModel):
     token: str
     total: int
+    payment_url: str
+
+
+class OrderState(BaseModel):
+    status: str
+    total: int
+    payment_url: str | None
 
 
 def price_basket(conn: sqlite3.Connection, items: list[Item]) -> Quote:
@@ -153,4 +163,16 @@ def place_order(checkout: Checkout, request: Request) -> Placed:
                 "UPDATE variants SET stock = stock - ? WHERE id = ?",
                 (line.quantity, line.variant_id),
             )
-    return Placed(token=token, total=priced.total)
+    payment_url = request.app.state.payments.start(token, priced.total)
+    return Placed(token=token, total=priced.total, payment_url=payment_url)
+
+
+@router.get("/orders/{token}")
+def order_state(token: str, request: Request) -> OrderState:
+    order = find_order(request.app.state.db, token)
+    if order is None:
+        raise HTTPException(404, "Order not found")
+    url = None
+    if order.status == "awaiting_payment":
+        url = request.app.state.payments.start(token, order.total)
+    return OrderState(status=order.status, total=order.total, payment_url=url)

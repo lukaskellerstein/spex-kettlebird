@@ -18,14 +18,13 @@ const FIELDS = [
 ];
 
 interface Placed {
-  token: string;
-  total: number;
+  payment_url: string;
 }
 
 export function CheckoutPage() {
   const { items, quote } = useQuote();
   const [error, setError] = useState("");
-  const [placed, setPlaced] = useState<Placed>();
+  const [leaving, setLeaving] = useState(false);
   const [sending, setSending] = useState(false);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -39,8 +38,9 @@ export function CheckoutPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ ...values, items }),
       });
-      setPlaced(order);
+      setLeaving(true);
       clearBasket();
+      window.location.assign(order.payment_url);
     } catch (failure) {
       setError((failure as Error).message);
     } finally {
@@ -48,9 +48,7 @@ export function CheckoutPage() {
     }
   }
 
-  if (placed) {
-    return <p>Your order of {czk(placed.total)} is saved and awaits payment.</p>;
-  }
+  if (leaving) return <p>Taking you to the payment page…</p>;
   if (items.length === 0) return <p>Your basket is empty.</p>;
   if (!quote) return <p>Loading…</p>;
   return (

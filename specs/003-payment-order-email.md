@@ -37,5 +37,7 @@ IDEA.md lines 11-13 and 25-26.
 - D1 2026-12-02 Offline fake payment provider in test mode behind one interface (answer: "A fake payment provider in test mode that runs offline, behind one interface")
 - D2 2026-12-02 Emails are files in a local outbox folder (answer: "Each email is written as a file into a local outbox folder.")
 - D3 2026-12-02 Unpaid orders release their stock after 30 minutes (my pick, ok)
+- D4 2026-12-02 The basket is emptied when the order is placed, before payment (build)
+- D5 2026-12-02 A payment reported after an order failed or expired changes nothing; a real provider would need a refund here (build)
 
 ## Changes

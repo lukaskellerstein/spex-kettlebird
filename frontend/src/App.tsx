@@ -4,6 +4,7 @@ import { BasketPage } from "./pages/BasketPage";
 import { CheckoutPage } from "./pages/CheckoutPage";
 import { FrontPage } from "./pages/FrontPage";
 import { LegalPage } from "./pages/LegalPage";
+import { OrderPage } from "./pages/OrderPage";
 import { ProductPage } from "./pages/ProductPage";
 
 export function App() {
@@ -22,6 +23,7 @@ export function App() {
           <Route path="/products/:id" element={<ProductPage />} />
           <Route path="/basket" element={<BasketPage />} />
           <Route path="/checkout" element={<CheckoutPage />} />
+          <Route path="/order/:token" element={<OrderPage />} />
           <Route path="/privacy" element={<LegalPage page="privacy" />} />
           <Route path="/terms" element={<LegalPage page="terms" />} />
           <Route path="/returns" element={<LegalPage page="returns" />} />
