@@ -13,12 +13,16 @@ import {
   updateQuantity,
 } from "./basket.ts";
 import { config } from "./config.ts";
+import { defaultPayments } from "./payment.ts";
+import type { PaymentProvider } from "./payment.ts";
 import { FORM_FIELDS, orderTotals, validateCheckout } from "./checkout.ts";
 import type { CheckoutForm, FormErrors } from "./checkout.ts";
 import { KIND_LABELS, getProductBySlug, listVisibleByKind } from "./products.ts";
 
 export type App = {
   db: DatabaseSync;
+  /** The payment interface. The code asks this, never a concrete provider. */
+  payments?: PaymentProvider;
 };
 
 type Ctx = {
@@ -298,7 +302,8 @@ const routes: { method: string; pattern: RegExp; handler: Handler }[] = [
   { method: "GET", pattern: /^\/photos\/([^/]+)$/, handler: photo },
 ];
 
-export function createApp(app: App): Server {
+export function createApp(given: App): Server {
+  const app: App = { ...given, payments: given.payments ?? defaultPayments() };
   return createServer(async (req, res) => {
     try {
       const path = new URL(req.url ?? "/", "http://localhost").pathname;
