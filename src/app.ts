@@ -34,21 +34,26 @@ import {
   addProduct,
   parsePriceHellers,
   priceFieldText,
+  teaFieldNames,
   validateEditForm,
+  validateTeaEditForm,
   validateProductForm,
 } from "./admin-products.ts";
-import type { EditForm, ProductErrors, ProductForm } from "./admin-products.ts";
+import type { EditForm, ProductErrors, ProductForm, TeaEditForm } from "./admin-products.ts";
 import { parseMultipart } from "./multipart.ts";
 import {
   KINDS,
   KIND_LABELS,
+  SIZES,
   getProduct,
   getProductBySlug,
   getSizes,
+  hasSizes,
   listAll,
   listVisibleByKind,
   setHidden,
   updateProduct,
+  updateTea,
 } from "./products.ts";
 import type { Product, ProductSize } from "./products.ts";
 
@@ -96,6 +101,15 @@ const health: Handler = ({ res }) => {
   res.end("ok");
 };
 
+/** The price and stock line of a catalog card. A tea shows its 100 g price, and is in stock when any size is. */
+function catalogPriceStock(app: App, p: Product): string {
+  if (!hasSizes(p.kind)) return `<div class="price">${formatCzk(p.priceHellers)}</div>\n<div>${stockLabel(p.stock)}</div>`;
+  const sizes = getSizes(app.db, p.id);
+  const main = sizes.find((s) => s.grams === 100);
+  return `<div class="price">${main ? `100 g · ${formatCzk(main.priceHellers)}` : ""}</div>
+<div>${stockLabel(sizes.reduce((n, s) => n + s.stock, 0))}</div>`;
+}
+
 const catalog: Handler = ({ app, res }) => {
   const groups = listVisibleByKind(app.db)
     .map(
@@ -107,8 +121,7 @@ ${g.products
     (p) => `<li><a href="/products/${encodeURIComponent(p.slug)}">
 <img src="/photos/${encodeURIComponent(p.photo)}" alt="${esc(p.name)}" width="200">
 <div>${esc(p.name)}</div></a>
-<div class="price">${formatCzk(p.priceHellers)}</div>
-<div>${stockLabel(p.stock)}</div></li>`,
+${catalogPriceStock(app, p)}</li>`,
   )
   .join("\n")}
 </ul>
@@ -410,14 +423,24 @@ const logout: Handler = ({ app, req, res }) => {
   redirect(res, { "set-cookie": `${SESSION_COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0` }, "/admin/login");
 };
 
+/** Price and stock for the back-office list: one value, or one for each size of a tea. */
+function sizeCells(app: App, p: Product): { price: string; stock: string } {
+  if (!hasSizes(p.kind)) return { price: formatCzk(p.priceHellers), stock: String(p.stock) };
+  const sizes = getSizes(app.db, p.id);
+  return {
+    price: sizes.map((s) => `${s.grams} g: ${formatCzk(s.priceHellers)}`).join("<br>"),
+    stock: sizes.map((s) => `${s.grams} g: ${s.stock}`).join("<br>"),
+  };
+}
+
 const adminHome: Handler = ({ app, res }) => {
   const rows = listAll(app.db)
     .map(
       (p) => `<tr>
 <td>${esc(p.name)}${p.hidden ? ` <em class="hidden-mark">(hidden)</em>` : ""}</td>
 <td>${esc(KIND_LABELS[p.kind])}</td>
-<td>${formatCzk(p.priceHellers)}</td>
-<td>${p.stock}</td>
+<td>${sizeCells(app, p).price}</td>
+<td>${sizeCells(app, p).stock}</td>
 <td><a href="/admin/products/${p.id}/edit">Edit</a>
 <form method="post" action="/admin/products/${p.id}/${p.hidden ? "show" : "hide"}" style="display:inline"><button type="submit">${p.hidden ? "Show" : "Hide"}</button></form></td>
 </tr>`,
@@ -544,15 +567,44 @@ function adminProduct(app: App, idText: string): Product | undefined {
   return /^\d{1,9}$/.test(idText) ? getProduct(app.db, Number(idText)) : undefined;
 }
 
+/** The edit form of a tea: the text and a price and stock for each size. */
+function teaEditFormHtml(p: Product, v: Record<string, string>, errors: Record<string, string>): string {
+  const err = (k: string) => (errors[k] ? `<br><span class="error" role="alert">${esc(errors[k]!)}</span>` : "");
+  const rows = SIZES.map((grams) => {
+    const n = teaFieldNames(grams);
+    return `<tr><td>${grams} g</td>
+<td><label>Price in CZK<br><input type="text" name="${n.price}" value="${esc(v[n.price] ?? "")}"></label>${err(n.price)}</td>
+<td><label>Stock<br><input type="text" name="${n.stock}" value="${esc(v[n.stock] ?? "")}"></label>${err(n.stock)}</td></tr>`;
+  }).join("\n");
+  return `<form method="post" action="/admin/products/${p.id}">
+<p><label>Text<br><textarea name="text" rows="4" cols="50">${esc(v.text ?? "")}</textarea></label>${err("text")}</p>
+<table>
+<thead><tr><th>Size</th><th>Price</th><th>Stock</th></tr></thead>
+<tbody>
+${rows}
+</tbody>
+</table>
+<button type="submit">Save</button>
+</form>`;
+}
+
+function teaFormValues(app: App, p: Product): Record<string, string> {
+  const v: Record<string, string> = { text: p.text };
+  for (const s of getSizes(app.db, p.id)) {
+    const n = teaFieldNames(s.grams);
+    v[n.price] = priceFieldText(s.priceHellers);
+    v[n.stock] = String(s.stock);
+  }
+  return v;
+}
+
 const editProductPage: Handler = ({ app, res, params }) => {
   const p = adminProduct(app, params[0]!);
   if (!p) return notFound(res);
-  const v = { text: p.text, price: priceFieldText(p.priceHellers), stock: String(p.stock) };
-  sendHtml(
-    res,
-    200,
-    page(`Edit ${p.name}`, `<h1>Edit ${esc(p.name)}</h1>\n${editFormHtml(p, v, {})}\n<p><a href="/admin">Back</a></p>`),
-  );
+  const form = hasSizes(p.kind)
+    ? teaEditFormHtml(p, teaFormValues(app, p), {})
+    : editFormHtml(p, { text: p.text, price: priceFieldText(p.priceHellers), stock: String(p.stock) }, {});
+  sendHtml(res, 200, page(`Edit ${p.name}`, `<h1>Edit ${esc(p.name)}</h1>\n${form}\n<p><a href="/admin">Back</a></p>`));
 };
 
 const hideShow: Handler = ({ app, res, params }) => {
@@ -566,6 +618,33 @@ const saveProduct: Handler = async ({ app, req, res, params }) => {
   const p = adminProduct(app, params[0]!);
   if (!p) return notFound(res);
   const data = await readForm(req);
+  if (hasSizes(p.kind)) {
+    const tv: Record<string, string> = { text: (data.get("text") ?? "").trim().slice(0, 2000) };
+    for (const grams of SIZES) {
+      const n = teaFieldNames(grams);
+      tv[n.price] = (data.get(n.price) ?? "").trim();
+      tv[n.stock] = (data.get(n.stock) ?? "").trim();
+    }
+    const teaErrors = validateTeaEditForm(tv as TeaEditForm);
+    if (Object.keys(teaErrors).length > 0) {
+      return sendHtml(
+        res,
+        422,
+        page(
+          `Edit ${p.name}`,
+          `<h1>Edit ${esc(p.name)}</h1>\n<p class="error" role="alert">Please fix the marked fields.</p>\n${teaEditFormHtml(p, tv, teaErrors)}`,
+        ),
+      );
+    }
+    updateTea(app.db, p.id, {
+      text: tv.text!,
+      sizes: SIZES.map((grams) => {
+        const n = teaFieldNames(grams);
+        return { grams, priceHellers: parsePriceHellers(tv[n.price]!), stock: Number(tv[n.stock]) };
+      }),
+    });
+    return redirect(res, {}, "/admin");
+  }
   const v: EditForm = {
     text: (data.get("text") ?? "").trim().slice(0, 2000),
     price: (data.get("price") ?? "").trim(),

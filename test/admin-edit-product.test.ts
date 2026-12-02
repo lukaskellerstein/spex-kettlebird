@@ -12,7 +12,7 @@ async function withShop(fn: (base: string, cookie: string, db: ReturnType<typeof
   createUser(db, "owner@example.com", "a long enough password");
   const id = insertProduct(db, {
     slug: "sencha",
-    kind: "green",
+    kind: "teapot",
     name: "Sencha",
     photo: "sencha.svg",
     text: "Old text.",

@@ -2,7 +2,7 @@ import { randomBytes } from "node:crypto";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
-import { KINDS, insertProduct } from "./products.ts";
+import { KINDS, SIZES, insertProduct } from "./products.ts";
 import type { Kind } from "./products.ts";
 
 export const MAX_PHOTO_BYTES = 2 * 1024 * 1024;
@@ -74,6 +74,24 @@ export function validateEditForm(f: EditForm): Partial<Record<keyof EditForm, st
   if (!f.text) e.text = "Enter a text.";
   if (Number.isNaN(parsePriceHellers(f.price))) e.price = "Enter a price in CZK, for example 149 or 129,50.";
   if (!/^\d{1,6}$/.test(f.stock)) e.stock = "Enter the stock as a whole number, 0 or more.";
+  return e;
+}
+
+/** The form of a tea: the text, and a price and stock for each size. Field names: price_100, stock_100. */
+export type TeaEditForm = { text: string } & Record<string, string>;
+
+export function teaFieldNames(grams: number): { price: string; stock: string } {
+  return { price: `price_${grams}`, stock: `stock_${grams}` };
+}
+
+export function validateTeaEditForm(f: TeaEditForm): Record<string, string> {
+  const e: Record<string, string> = {};
+  if (!f.text) e.text = "Enter a text.";
+  for (const grams of SIZES) {
+    const n = teaFieldNames(grams);
+    if (Number.isNaN(parsePriceHellers(f[n.price] ?? ""))) e[n.price] = "Enter a price in CZK, for example 149 or 129,50.";
+    if (!/^\d{1,6}$/.test(f[n.stock] ?? "")) e[n.stock] = "Enter the stock as a whole number, 0 or more.";
+  }
   return e;
 }
 

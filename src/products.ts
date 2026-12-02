@@ -136,7 +136,7 @@ export function listAll(db: DatabaseSync): Product[] {
   return rows.map(fromRow);
 }
 
-/** Change the text, price and stock of a product. Returns false when there is no such product. */
+/** Change the text, price and stock of a teapot or cup. Returns false when there is no such product. */
 export function updateProduct(
   db: DatabaseSync,
   id: number,
@@ -145,19 +145,26 @@ export function updateProduct(
   const r = db
     .prepare("UPDATE products SET text = ?, price_hellers = ?, stock = ? WHERE id = ?")
     .run(change.text, change.priceHellers, change.stock, id);
-  // Until the back office edits each size, this form edits the 100 g size of a tea too.
-  db.prepare("UPDATE product_sizes SET price_hellers = ?, stock = ? WHERE product_id = ? AND grams = 100").run(
-    change.priceHellers,
-    change.stock,
-    id,
-  );
-  // Until the back office edits each size, this form edits the 100 g size of a tea too.
-  db.prepare("UPDATE product_sizes SET price_hellers = ?, stock = ? WHERE product_id = ? AND grams = 100").run(
-    change.priceHellers,
-    change.stock,
-    id,
-  );
   return Number(r.changes) > 0;
+}
+
+/** Change the text of a tea and the price and stock of each of its sizes, all or nothing. */
+export function updateTea(
+  db: DatabaseSync,
+  id: number,
+  change: { text: string; sizes: { grams: Size; priceHellers: number; stock: number }[] },
+): boolean {
+  db.exec("BEGIN");
+  try {
+    const r = db.prepare("UPDATE products SET text = ? WHERE id = ?").run(change.text, id);
+    const set = db.prepare("UPDATE product_sizes SET price_hellers = ?, stock = ? WHERE product_id = ? AND grams = ?");
+    for (const s of change.sizes) set.run(s.priceHellers, s.stock, id, s.grams);
+    db.exec("COMMIT");
+    return Number(r.changes) > 0;
+  } catch (err) {
+    db.exec("ROLLBACK");
+    throw err;
+  }
 }
 
 /** Hide or show a product in the store. Returns false when there is no such product. */
