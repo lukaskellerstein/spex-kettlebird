@@ -1,0 +1,24 @@
+# Draft: epics adopted from the PRD Epic Map (E01..E03). Table order is build order.
+
+[[epic]]
+id = 2
+slug = "epic-back-office"
+title = "Back office"
+description = "Two owners sign in, add, edit and hide teas, edit stock, list new orders and mark them shipped without help."
+covers = ["R2"]
+
+[[epic]]
+id = 1
+slug = "epic-storefront-checkout"
+title = "Storefront and checkout"
+description = "Customers browse teas by kind, see stock, fill a basket and pay as guests, and a confirmation email follows."
+covers = ["R1"]
+after = [{ epic = 2, needs = "product and stock data the storefront reads" }]
+
+[[epic]]
+id = 3
+slug = "epic-sizes"
+title = "Sizes"
+description = "Each tea is sold in 50 g, 100 g and 250 g with its own price and stock; teapots and cups stay unsized."
+covers = ["R3"]
+after = [{ epic = 1, needs = "live checkout" }, { epic = 2, needs = "live back office" }]

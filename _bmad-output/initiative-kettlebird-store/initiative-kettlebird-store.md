@@ -67,3 +67,5 @@ Customers order and pay online, and two non-technical owners fulfil those orders
 - Open question: Legal: VAT/tax display, terms, privacy and withdrawal rules for distance selling (PRD OQ-5, arch OQ-C; owners, before launch)
 - Open question: Owner sign-in method and recovery if one owner is locked out (PRD OQ-6; R2 inception)
 - Open question: Photos: who supplies them, and size limits (PRD OQ-7; owners, R2)
+- Open question: OKR-1 baseline: owners count email and phone orders by hand and no epic owns that count; who counts and when?
+- Decision: 2026-12-02 — three epics adopted from the PRD map (back office, storefront and checkout, sizes). Build order is back office first, because the storefront reads its product data; the PRD map listed the storefront first. Sofia's pick, accepted by the user.
