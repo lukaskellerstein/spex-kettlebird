@@ -60,6 +60,23 @@ export function validateProductForm(f: ProductForm, photo: Buffer | undefined): 
   return e;
 }
 
+/** Hellers as the text of a price field: "149" or "129,50". */
+export function priceFieldText(hellers: number): string {
+  const whole = Math.floor(hellers / 100);
+  const rest = hellers % 100;
+  return rest === 0 ? String(whole) : `${whole},${String(rest).padStart(2, "0")}`;
+}
+
+export type EditForm = { text: string; price: string; stock: string };
+
+export function validateEditForm(f: EditForm): Partial<Record<keyof EditForm, string>> {
+  const e: Partial<Record<keyof EditForm, string>> = {};
+  if (!f.text) e.text = "Enter a text.";
+  if (Number.isNaN(parsePriceHellers(f.price))) e.price = "Enter a price in CZK, for example 149 or 129,50.";
+  if (!/^\d{1,6}$/.test(f.stock)) e.stock = "Enter the stock as a whole number, 0 or more.";
+  return e;
+}
+
 /** Save the photo and the product. The form must be valid. Returns the new product id. */
 export async function addProduct(
   db: DatabaseSync,

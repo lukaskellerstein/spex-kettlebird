@@ -27,10 +27,26 @@ import { defaultPayments } from "./payment.ts";
 import type { PaymentProvider } from "./payment.ts";
 import { FORM_FIELDS, orderTotals, validateCheckout } from "./checkout.ts";
 import type { CheckoutForm, FormErrors } from "./checkout.ts";
-import { MAX_PHOTO_BYTES, addProduct, validateProductForm } from "./admin-products.ts";
-import type { ProductErrors, ProductForm } from "./admin-products.ts";
+import {
+  MAX_PHOTO_BYTES,
+  addProduct,
+  parsePriceHellers,
+  priceFieldText,
+  validateEditForm,
+  validateProductForm,
+} from "./admin-products.ts";
+import type { EditForm, ProductErrors, ProductForm } from "./admin-products.ts";
 import { parseMultipart } from "./multipart.ts";
-import { KINDS, KIND_LABELS, getProductBySlug, listVisibleByKind } from "./products.ts";
+import {
+  KINDS,
+  KIND_LABELS,
+  getProduct,
+  getProductBySlug,
+  listAll,
+  listVisibleByKind,
+  updateProduct,
+} from "./products.ts";
+import type { Product } from "./products.ts";
 
 export type App = {
   db: DatabaseSync;
@@ -350,7 +366,18 @@ const logout: Handler = ({ app, req, res }) => {
   redirect(res, { "set-cookie": `${SESSION_COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0` }, "/admin/login");
 };
 
-const adminHome: Handler = ({ res }) =>
+const adminHome: Handler = ({ app, res }) => {
+  const rows = listAll(app.db)
+    .map(
+      (p) => `<tr>
+<td>${esc(p.name)}${p.hidden ? ` <em class="hidden-mark">(hidden)</em>` : ""}</td>
+<td>${esc(KIND_LABELS[p.kind])}</td>
+<td>${formatCzk(p.priceHellers)}</td>
+<td>${p.stock}</td>
+<td><a href="/admin/products/${p.id}/edit">Edit</a></td>
+</tr>`,
+    )
+    .join("\n");
   sendHtml(
     res,
     200,
@@ -358,9 +385,66 @@ const adminHome: Handler = ({ res }) =>
       "Back office",
       `<h1>Back office</h1>
 <p><a href="/admin/products/new">Add a product</a></p>
+<table>
+<thead><tr><th>Product</th><th>Kind</th><th>Price</th><th>Stock</th><th></th></tr></thead>
+<tbody>
+${rows}
+</tbody>
+</table>
 <form method="post" action="/admin/logout"><button type="submit">Sign out</button></form>`,
     ),
   );
+};
+
+function editFormHtml(p: Product, v: EditForm, errors: Partial<Record<keyof EditForm, string>>): string {
+  const err = (k: keyof EditForm) =>
+    errors[k] ? `<br><span class="error" role="alert">${esc(errors[k]!)}</span>` : "";
+  return `<form method="post" action="/admin/products/${p.id}">
+<p><label>Text<br><textarea name="text" rows="4" cols="50">${esc(v.text)}</textarea></label>${err("text")}</p>
+<p><label>Price in CZK<br><input type="text" name="price" value="${esc(v.price)}"></label>${err("price")}</p>
+<p><label>Stock<br><input type="text" name="stock" value="${esc(v.stock)}"></label>${err("stock")}</p>
+<button type="submit">Save</button>
+</form>`;
+}
+
+function adminProduct(app: App, idText: string): Product | undefined {
+  return /^\d{1,9}$/.test(idText) ? getProduct(app.db, Number(idText)) : undefined;
+}
+
+const editProductPage: Handler = ({ app, res, params }) => {
+  const p = adminProduct(app, params[0]!);
+  if (!p) return notFound(res);
+  const v = { text: p.text, price: priceFieldText(p.priceHellers), stock: String(p.stock) };
+  sendHtml(
+    res,
+    200,
+    page(`Edit ${p.name}`, `<h1>Edit ${esc(p.name)}</h1>\n${editFormHtml(p, v, {})}\n<p><a href="/admin">Back</a></p>`),
+  );
+};
+
+const saveProduct: Handler = async ({ app, req, res, params }) => {
+  const p = adminProduct(app, params[0]!);
+  if (!p) return notFound(res);
+  const data = await readForm(req);
+  const v: EditForm = {
+    text: (data.get("text") ?? "").trim().slice(0, 2000),
+    price: (data.get("price") ?? "").trim(),
+    stock: (data.get("stock") ?? "").trim(),
+  };
+  const errors = validateEditForm(v);
+  if (Object.keys(errors).length > 0) {
+    return sendHtml(
+      res,
+      422,
+      page(
+        `Edit ${p.name}`,
+        `<h1>Edit ${esc(p.name)}</h1>\n<p class="error" role="alert">Please fix the marked fields.</p>\n${editFormHtml(p, v, errors)}`,
+      ),
+    );
+  }
+  updateProduct(app.db, p.id, { text: v.text, priceHellers: parsePriceHellers(v.price), stock: Number(v.stock) });
+  redirect(res, {}, "/admin");
+};
 
 const photo: Handler = async ({ app, res, params }) => {
   const name = params[0]!;
@@ -467,6 +551,8 @@ const routes: { method: string; pattern: RegExp; handler: Handler }[] = [
   { method: "GET", pattern: /^\/admin\/?$/, handler: adminHome },
   { method: "GET", pattern: /^\/admin\/products\/new$/, handler: newProductPage },
   { method: "POST", pattern: /^\/admin\/products$/, handler: createProduct },
+  { method: "GET", pattern: /^\/admin\/products\/([^/]+)\/edit$/, handler: editProductPage },
+  { method: "POST", pattern: /^\/admin\/products\/([^/]+)$/, handler: saveProduct },
   { method: "GET", pattern: /^\/photos\/([^/]+)$/, handler: photo },
 ];
 

@@ -81,6 +81,30 @@ export function listVisibleByKind(db: DatabaseSync): { kind: Kind; products: Pro
   );
 }
 
+/** Every product, hidden ones too, for the back office. */
+export function listAll(db: DatabaseSync): Product[] {
+  const rows = db.prepare("SELECT * FROM products ORDER BY name COLLATE NOCASE").all() as Row[];
+  return rows.map(fromRow);
+}
+
+/** Change the text, price and stock of a product. Returns false when there is no such product. */
+export function updateProduct(
+  db: DatabaseSync,
+  id: number,
+  change: { text: string; priceHellers: number; stock: number },
+): boolean {
+  const r = db
+    .prepare("UPDATE products SET text = ?, price_hellers = ?, stock = ? WHERE id = ?")
+    .run(change.text, change.priceHellers, change.stock, id);
+  return Number(r.changes) > 0;
+}
+
+/** Hide or show a product in the store. Returns false when there is no such product. */
+export function setHidden(db: DatabaseSync, id: number, hidden: boolean): boolean {
+  const r = db.prepare("UPDATE products SET hidden = ? WHERE id = ?").run(hidden ? 1 : 0, id);
+  return Number(r.changes) > 0;
+}
+
 export function getProductBySlug(db: DatabaseSync, slug: string): Product | undefined {
   const r = db.prepare("SELECT * FROM products WHERE slug = ?").get(slug) as Row | undefined;
   return r && fromRow(r);
