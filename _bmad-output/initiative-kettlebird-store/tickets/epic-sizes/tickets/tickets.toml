@@ -1,0 +1,25 @@
+# Sizes stories, build order.
+
+[[entry]]
+id = 1
+type = "story"
+title = "Owners sell each tea in three sizes"
+description = "Owners set price and stock for the 50 g, 100 g and 250 g size of each tea; teapots and cups stay single."
+verify = "An owner gives a tea three sizes with different prices and stocks, edits one size's stock without touching the others, and a teapot offers no sizes."
+covers = ["R2", "R3"]
+after = ["epic-back-office"]
+hitl = false
+risk = "medium"
+refine = true
+
+[[entry]]
+id = 2
+type = "story"
+title = "Customers choose a size and buy it"
+description = "A customer picks a size on a tea page, sees its price and stock, and buys it; basket, hold and order follow that size."
+verify = "A customer buys a 250 g tea; the order line, the hold and the stock all name 250 g and the other sizes are untouched."
+covers = ["R1", "R3"]
+after = [1, "epic-storefront-checkout"]
+hitl = false
+risk = "medium"
+refine = true

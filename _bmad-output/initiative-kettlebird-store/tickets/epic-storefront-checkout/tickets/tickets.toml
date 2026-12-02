@@ -1,0 +1,38 @@
+# Storefront and checkout stories, build order.
+
+[[entry]]
+id = 1
+type = "story"
+title = "Customers browse the shop and fill a basket"
+description = "A visitor browses visible products by kind, sees photo, text, price and stock, and keeps a basket without an account."
+verify = "A visitor opens the green kind, sees only visible teas with stock state, adds two, changes a quantity, removes one, and the total matches."
+covers = ["R1", "R10"]
+after = ["epic-back-office"]
+hitl = false
+risk = "low"
+refine = true
+
+[[entry]]
+id = 2
+type = "story"
+title = "Customers pay as guests and the order appears"
+description = "A customer gives name, address and email, pays on the hosted page, and a paid order appears only after the provider confirms; unpaid checkouts release their stock."
+verify = "In test mode a purchase ends as one paid order with reduced stock; a replayed confirmation adds nothing; an abandoned checkout frees its stock; a foreign address is refused."
+covers = ["R2", "R3", "R4", "R5", "R9"]
+after = [1]
+hitl = false
+risk = "high"
+refine = true
+plan_checkpoint = true
+
+[[entry]]
+id = 3
+type = "story"
+title = "Customers get a confirmation and no order is lost"
+description = "A confirmation email follows every paid order, and a daily check repairs missing orders, releases stale holds, retries emails and the OKR events can be counted."
+verify = "A paid order sends one email; a failed send is retried; a payment with no order is repaired by the daily check; logs show started, paid and expired."
+covers = ["R6", "R7", "R8"]
+after = [2]
+hitl = false
+risk = "medium"
+refine = true

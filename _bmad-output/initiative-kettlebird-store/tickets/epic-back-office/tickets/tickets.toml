@@ -1,0 +1,25 @@
+# Back office stories, build order.
+
+[[entry]]
+id = 1
+type = "story"
+title = "Owners sign in and manage the shop's products"
+description = "Two owners sign in with an emailed link and add, edit, hide and restock teas, teapots and cups, each with a photo, a text and a price. Everyone else is turned away."
+verify = "An allowlisted owner signs in, adds a tea with a photo, edits price and stock, hides it, and a stranger and a signed-out visitor reach nothing."
+covers = ["R1", "R2", "R4", "R5", "R6"]
+after = []
+hitl = false
+risk = "medium"
+refine = true
+
+[[entry]]
+id = 2
+type = "story"
+title = "Owners see new orders and mark them shipped"
+description = "A signed-in owner lists new orders, opens one to see what to pack and where to send it, and marks it shipped."
+verify = "With a paid order in the database, an owner finds it under new orders, reads lines and address, marks it shipped, and it moves to shipped."
+covers = ["R3", "R4"]
+after = [1]
+hitl = false
+risk = "low"
+refine = true

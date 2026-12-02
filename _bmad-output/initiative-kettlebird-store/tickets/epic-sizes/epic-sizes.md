@@ -4,10 +4,10 @@ type: epic
 title: Sizes
 parent: initiative-kettlebird-store
 covers: [R3]
-sources: []
-companions: []
+sources: [_bmad-output/initiative-kettlebird-store/prd-kettlebird-store/prd-kettlebird-store.md]
+companions: [_bmad-output/initiative-kettlebird-store/arch-spine-kettlebird-store/arch-spine-kettlebird-store.md]
 after: [epic-storefront-checkout, epic-back-office]
-refined: false
+refined: true
 risk: low
 ---
 
@@ -27,10 +27,26 @@ Customers pick a size and see that size's price and stock; owners manage each si
 - Touch point: basket, order lines and stock — extended here, owned by epic-storefront-checkout and epic-back-office.
 - Must not change: stock never below zero per size (C3).
 
+## Requirements
+
+- R1 (parent R3, UJ-4): A customer opens a tea, chooses 50 g, 100 g or 250 g, sees that size's price and stock, and buys it; shown by UJ-4 end to end.
+- R2 (parent R3): Owners set price and stock separately for each size of a tea, and teapots and cups keep their single default variant.
+- R3 (parent R3, AD-2): Basket, reservation, order line and stock track each size separately; existing teas and orders stay valid.
+
+## Constraints
+
+- C1 (parent C3): Stock never below zero, per size.
+- C2 (parent C4): One payment still makes exactly one order.
+
 ## Done when
 
 - A customer opens a tea, chooses a size, sees its price and stock, and buys it (UJ-4).
 - Basket, order and stock track per size.
+
+## Notes
+
+- Decision: 2026-12-02 — headless run: each existing tea's current default variant becomes its 100 g size; owners then add 50 g and 250 g.
+- Waits on epic-storefront-checkout and epic-back-office being live; planned now so the order is recorded.
 
 ## References
 

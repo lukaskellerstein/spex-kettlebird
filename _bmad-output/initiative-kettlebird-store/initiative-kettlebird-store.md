@@ -58,14 +58,15 @@ Customers order and pay online, and two non-technical owners fulfil those orders
 
 - Assumption: OKR bands are the PRD author's proposal; the owners have not reacted.
 - Assumption: R1 and R2 are a complete first release; R3 can wait.
-- Open question: Shipping price: flat rate, free above a basket value, amounts set by owners? (PRD OQ-1; owners, before checkout build)
-- Open question: Payment methods: cards only via hosted provider, or add bank transfer; provider and fees (PRD OQ-2; owners and Winston, before R1)
-- Open question: Stock rule: PRD says reduce at payment; the architecture spine (AD-4) reserves at checkout start. Which do the owners want? (PRD OQ-3)
-- Open question: Reservation window: accept the provider's minimum session expiry as the stock hold time? (arch OQ-D; owners, R1)
-- Open question: Build vs buy: would a hosted store builder satisfy the PRD better than custom code? (arch OQ-A; owners decide, before R1 starts)
-- Open question: Monthly running cost the owners accept; needed to pick hosting (PRD OQ-4, arch OQ-B)
-- Open question: Legal: VAT/tax display, terms, privacy and withdrawal rules for distance selling (PRD OQ-5, arch OQ-C; owners, before launch)
-- Open question: Owner sign-in method and recovery if one owner is locked out (PRD OQ-6; R2 inception)
-- Open question: Photos: who supplies them, and size limits (PRD OQ-7; owners, R2)
-- Open question: OKR-1 baseline: owners count email and phone orders by hand and no epic owns that count; who counts and when?
 - Decision: 2026-12-02 — three epics adopted from the PRD map (back office, storefront and checkout, sizes). Build order is back office first, because the storefront reads its product data; the PRD map listed the storefront first. Sofia's pick, accepted by the user.
+- Decision: 2026-12-02 — headless run: the user asked for every open question to be answered with the best option and nothing asked. The decisions below are picks, not owner confirmations; the owners may overrule them.
+- Decision: 2026-12-02 — build vs buy: build the custom modular monolith in the architecture spine (arch OQ-A).
+- Decision: 2026-12-02 — shipping: one flat domestic rate set by owners in config (default 5.00), free above an owner-set basket value (default off) (PRD OQ-1).
+- Decision: 2026-12-02 — payment: cards only through Stripe Checkout hosted page, test mode until launch; a fake provider serves local dev and tests; no bank transfer (PRD OQ-2).
+- Decision: 2026-12-02 — stock: reserve at checkout start, commit at payment, per AD-4 (PRD OQ-3); hold time is the provider's minimum session expiry, 30 minutes (arch OQ-D).
+- Decision: 2026-12-02 — running cost: near-zero fixed cost, pay-per-use only; managed host and managed Postgres on low tiers, vendor pair confirmed at first deploy (PRD OQ-4, arch OQ-B).
+- Decision: 2026-12-02 — legal: prices shown VAT-inclusive; terms, privacy and withdrawal pages ship as marked draft text the owners must review before launch; this is not legal advice (PRD OQ-5, arch OQ-C).
+- Decision: 2026-12-02 — owner sign-in: emailed magic link to an allowlist of two owner emails; either owner can always sign in; the allowlist is a hosting config edit (PRD OQ-6).
+- Decision: 2026-12-02 — photos: owners upload JPEG, PNG or WebP up to 2 MB (PRD OQ-7).
+- Decision: 2026-12-02 — OKR-1 baseline: owners keep counting notebook orders by hand each month; the store marks its orders as source web.
+- Decision: 2026-12-02 — country and currency are not in IDEA.md: both configurable, default country DE and currency EUR.
