@@ -52,6 +52,8 @@ export function updateProduct(db, id, p) {
       checkVariants(category, merged);
       const upd = db.prepare('UPDATE variants SET label=?, price_cents=?, stock=?, sort=? WHERE id=? AND product_id=?');
       const ins = db.prepare('INSERT INTO variants (product_id, label, price_cents, stock, sort) VALUES (?, ?, ?, ?, ?)');
+      const keep = merged.filter(v => v.id).map(v => v.id);
+      for (const old of cur.variants) if (!keep.includes(old.id)) db.prepare('DELETE FROM variants WHERE id = ?').run(old.id);
       merged.forEach((v, i) => v.id ? upd.run(v.label, v.priceCents, v.stock, i, v.id, id) : ins.run(id, v.label, v.priceCents, v.stock, i));
     }
     db.exec('COMMIT');
