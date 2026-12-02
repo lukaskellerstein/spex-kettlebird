@@ -3,6 +3,7 @@ import { shop } from "@/modules/platform/config";
 import { logEvent } from "@/modules/platform/log";
 import { notifyOwners } from "@/modules/platform/mail";
 import type { PaymentProvider, ProviderEvent } from "@/modules/platform/payment";
+import { sendOrderConfirmation } from "@/modules/orders/confirmation";
 import { createPaidOrder } from "@/modules/orders/create";
 import { priceBasket, type BasketItem } from "./basket";
 import { shippingCents } from "./shipping";
@@ -187,7 +188,11 @@ export async function processProviderEvent(db: Db, event: ProviderEvent): Promis
     return { result: "created", orderId };
   });
 
-  if (out.result === "created") logEvent("checkout_paid", { checkout: event.checkoutId, order: out.orderId });
+  if (out.result === "created") {
+    logEvent("checkout_paid", { checkout: event.checkoutId, order: out.orderId });
+    // After the commit; a failed send is recorded and retried daily, never undoing the order (AD-7).
+    await sendOrderConfirmation(db, out.orderId).catch(() => undefined);
+  }
   if (out.result === "flagged") {
     logEvent("checkout_flagged", { checkout: event.checkoutId, reason: out.reason });
     await notifyOwners(

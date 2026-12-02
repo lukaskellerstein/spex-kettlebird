@@ -121,4 +121,11 @@ export const migrations: { id: string; sql: string }[] = [
     CREATE INDEX checkout_line_idx ON checkout_line(checkout_id);
     `,
   },
+  {
+    id: "004_confirmation_tracking",
+    sql: `
+    ALTER TABLE orders ADD COLUMN confirmation_attempts integer NOT NULL DEFAULT 0;
+    ALTER TABLE orders ADD COLUMN confirmation_error text;
+    `,
+  },
 ];

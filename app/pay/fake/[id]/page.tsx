@@ -1,7 +1,7 @@
 import { notFound, redirect } from "next/navigation";
 import { getDb } from "@/modules/platform/db";
 import { processProviderEvent } from "@/modules/checkout/checkout";
-import { fakeProvider, signFake } from "@/modules/platform/payment";
+import { fakePaid, fakeProvider, signFake } from "@/modules/platform/payment";
 import { shop } from "@/modules/platform/config";
 
 export const dynamic = "force-dynamic";
@@ -20,6 +20,7 @@ export default async function FakePayPage({ params }: { params: Promise<{ id: st
     "use server";
     const raw = JSON.stringify({ kind: "paid", sessionId: c.provider_session_id, checkoutId: id, amountCents: c.total_cents });
     const event = fakeProvider.verifyWebhook(raw, signFake(raw));
+    fakePaid.push({ sessionId: c.provider_session_id, checkoutId: id, amountCents: c.total_cents, at: new Date() });
     if (event) await processProviderEvent(await getDb(), event);
     redirect(`/checkout/done?checkout=${id}`);
   }
