@@ -145,6 +145,18 @@ export function updateProduct(
   const r = db
     .prepare("UPDATE products SET text = ?, price_hellers = ?, stock = ? WHERE id = ?")
     .run(change.text, change.priceHellers, change.stock, id);
+  // Until the back office edits each size, this form edits the 100 g size of a tea too.
+  db.prepare("UPDATE product_sizes SET price_hellers = ?, stock = ? WHERE product_id = ? AND grams = 100").run(
+    change.priceHellers,
+    change.stock,
+    id,
+  );
+  // Until the back office edits each size, this form edits the 100 g size of a tea too.
+  db.prepare("UPDATE product_sizes SET price_hellers = ?, stock = ? WHERE product_id = ? AND grams = 100").run(
+    change.priceHellers,
+    change.stock,
+    id,
+  );
   return Number(r.changes) > 0;
 }
 

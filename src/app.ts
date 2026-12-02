@@ -44,12 +44,13 @@ import {
   KIND_LABELS,
   getProduct,
   getProductBySlug,
+  getSizes,
   listAll,
   listVisibleByKind,
   setHidden,
   updateProduct,
 } from "./products.ts";
-import type { Product } from "./products.ts";
+import type { Product, ProductSize } from "./products.ts";
 
 export type App = {
   db: DatabaseSync;
@@ -117,14 +118,9 @@ ${g.products
   sendHtml(res, 200, page("Tea, teapots and cups", `<h1>Our tea</h1>\n${groups}`));
 };
 
-const productPage: Handler = ({ app, res, params }) => {
-  const product = getProductBySlug(app.db, params[0]!);
-  if (!product || product.hidden) return notFound(res);
-  const body = `<article>
-<h1>${esc(product.name)}</h1>
-<img src="/photos/${encodeURIComponent(product.photo)}" alt="${esc(product.name)}" width="400">
-<p>${esc(product.text)}</p>
-<p class="price">${formatCzk(product.priceHellers)}</p>
+/** A teapot or a cup: one price, one stock. */
+function plainBuyHtml(product: Product): string {
+  return `<p class="price">${formatCzk(product.priceHellers)}</p>
 <p>${stockLabel(product.stock)}</p>
 ${
   product.stock > 0
@@ -134,7 +130,42 @@ ${
 <button type="submit">Add to basket</button>
 </form>`
     : ""
+}`;
 }
+
+/** A tea: the choice of size, each with its price and stock. A sold-out size cannot be chosen. */
+function sizeFormHtml(productId: number, sizes: ProductSize[]): string {
+  const first = sizes.find((s) => s.stock > 0);
+  const options = sizes
+    .map(
+      (s) => `<li><label><input type="radio" name="size" value="${s.grams}"${s.stock > 0 ? "" : " disabled"}${s === first ? " checked" : ""}>
+${s.grams} g · <span class="price">${formatCzk(s.priceHellers)}</span> · ${stockLabel(s.stock)}</label></li>`,
+    )
+    .join("\n");
+  return `<form method="post" action="/basket/add">
+<input type="hidden" name="product" value="${productId}">
+<fieldset><legend>Size</legend>
+<ul>
+${options}
+</ul></fieldset>
+${
+  first
+    ? `<label>Quantity <input type="number" name="quantity" value="1" min="1"></label>
+<button type="submit">Add to basket</button>`
+    : ""
+}
+</form>`;
+}
+
+const productPage: Handler = ({ app, res, params }) => {
+  const product = getProductBySlug(app.db, params[0]!);
+  if (!product || product.hidden) return notFound(res);
+  const sizes = getSizes(app.db, product.id);
+  const body = `<article>
+<h1>${esc(product.name)}</h1>
+<img src="/photos/${encodeURIComponent(product.photo)}" alt="${esc(product.name)}" width="400">
+<p>${esc(product.text)}</p>
+${sizes.length > 0 ? sizeFormHtml(product.id, sizes) : plainBuyHtml(product)}
 </article>`;
   sendHtml(res, 200, page(product.name, body));
 };
@@ -184,14 +215,14 @@ const basketPage: Handler = ({ app, req, res }) => {
   const rows = lines
     .map(
       (l) => `<tr>
-<td><a href="/products/${encodeURIComponent(l.slug)}">${esc(l.name)}</a></td>
+<td><a href="/products/${encodeURIComponent(l.slug)}">${esc(l.name)}</a>${l.grams ? ` <span class="size">${l.grams} g</span>` : ""}</td>
 <td>${formatCzk(l.priceHellers)}</td>
 <td><form method="post" action="/basket/update">
-<input type="hidden" name="product" value="${l.productId}">
+<input type="hidden" name="product" value="${l.productId}"><input type="hidden" name="size" value="${l.grams}">
 <input type="number" name="quantity" value="${l.quantity}" min="0" max="${l.stock}" aria-label="Quantity of ${esc(l.name)}">
 <button type="submit">Change</button></form></td>
 <td>${formatCzk(l.priceHellers * l.quantity)}</td>
-<td><form method="post" action="/basket/remove"><input type="hidden" name="product" value="${l.productId}">
+<td><form method="post" action="/basket/remove"><input type="hidden" name="product" value="${l.productId}"><input type="hidden" name="size" value="${l.grams}">
 <button type="submit">Remove</button></form></td>
 </tr>`,
     )
@@ -212,10 +243,12 @@ const basketAdd: Handler = async ({ app, req, res }) => {
   const form = await readForm(req);
   const id = toInt(form.get("product"));
   const qty = form.has("quantity") ? toInt(form.get("quantity")) : 1;
+  const size = form.has("size") ? toInt(form.get("size")) : undefined;
   if (!Number.isInteger(id) || !Number.isInteger(qty)) return notFound(res);
+  if (size !== undefined && !Number.isInteger(size)) return notFound(res);
   const headers: Record<string, string> = {};
   const session = ensureSession(req, headers);
-  const result = addToBasket(app.db, session, id, qty);
+  const result = addToBasket(app.db, session, id, qty, size);
   if (result === "not-found") return notFound(res);
   if (result === "sold-out") {
     res.writeHead(409, { ...headers, "content-type": "text/html; charset=utf-8" });
@@ -231,7 +264,10 @@ const basketUpdate: Handler = async ({ app, req, res }) => {
   const id = toInt(form.get("product"));
   const qty = toInt(form.get("quantity"));
   const session = sessionOf(req);
-  if (session && Number.isInteger(id) && Number.isInteger(qty)) updateQuantity(app.db, session, id, qty);
+  const size = form.has("size") ? toInt(form.get("size")) : undefined;
+  if (session && Number.isInteger(id) && Number.isInteger(qty) && (size === undefined || Number.isInteger(size))) {
+    updateQuantity(app.db, session, id, qty, size);
+  }
   redirect(res, {}, "/basket");
 };
 
@@ -239,7 +275,10 @@ const basketRemove: Handler = async ({ app, req, res }) => {
   const form = await readForm(req);
   const id = toInt(form.get("product"));
   const session = sessionOf(req);
-  if (session && Number.isInteger(id)) removeFromBasket(app.db, session, id);
+  const size = form.has("size") ? toInt(form.get("size")) : undefined;
+  if (session && Number.isInteger(id) && (size === undefined || Number.isInteger(size))) {
+    removeFromBasket(app.db, session, id, size);
+  }
   redirect(res, {}, "/basket");
 };
 

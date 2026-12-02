@@ -73,8 +73,9 @@ CREATE TABLE IF NOT EXISTS admin_sessions (
 CREATE TABLE IF NOT EXISTS basket_items (
   session    TEXT NOT NULL,
   product_id INTEGER NOT NULL REFERENCES products (id) ON DELETE CASCADE,
+  grams      INTEGER NOT NULL DEFAULT 0,
   quantity   INTEGER NOT NULL CHECK (quantity > 0),
-  PRIMARY KEY (session, product_id)
+  PRIMARY KEY (session, product_id, grams)
 );
 `;
 
@@ -82,6 +83,9 @@ CREATE TABLE IF NOT EXISTS basket_items (
 export function openDb(file: string): DatabaseSync {
   const db = new DatabaseSync(file);
   db.exec("PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;");
+  // A basket made before sizes has no size in its lines. Baskets are short-lived: start them again.
+  const basketCols = db.prepare("PRAGMA table_info(basket_items)").all() as { name: string }[];
+  if (basketCols.length > 0 && !basketCols.some((c) => c.name === "grams")) db.exec("DROP TABLE basket_items");
   db.exec(SCHEMA);
   // A database made before orders could be shipped has no shipped_at yet.
   const cols = db.prepare("PRAGMA table_info(orders)").all() as { name: string }[];

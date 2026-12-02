@@ -21,7 +21,8 @@ const base = { kind: "green" as const, photo: "x.svg", text: "t", priceHellers: 
 
 test("stock above 0 shows in stock, on the list and on the product page", async () => {
   await withShop(async (url, db) => {
-    insertProduct(db, { ...base, slug: "a", name: "A", stock: 5 });
+    // A teapot: a tea page lists its sizes, and the sold-out ones say so (see size-basket.test.ts).
+    insertProduct(db, { ...base, kind: "teapot", slug: "a", name: "A", stock: 5 });
     const list = await (await fetch(`${url}/`)).text();
     const page = await (await fetch(`${url}/products/a`)).text();
     for (const html of [list, page]) {
