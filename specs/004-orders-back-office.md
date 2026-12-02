@@ -36,5 +36,10 @@ The two owners need to see new orders and mark them shipped, and nobody else may
 - D2 2026-12-02 Emails and a secret setup code come from the settings, so a stranger cannot claim an account (my pick, ok)
 - D3 2026-12-02 A forgotten password is reset by command (my pick, ok)
 - D4 2026-12-02 The back office is our own few plain pages in the React UI (my pick, ok)
+- D5 2026-12-02 Settings: `KETTLEBIRD_OWNER_EMAILS` (two different emails, comma between; case does not matter) and `KETTLEBIRD_SETUP_CODE`. With none set the back office is closed; any other number of emails stops the start (build)
+- D6 2026-12-02 Passwords have 12 to 200 characters and are kept as salted scrypt hashes (build)
+- D7 2026-12-02 A sign-in lasts 12 hours, in an HttpOnly, SameSite=Strict cookie; the database keeps only its hash. An email taken out of the settings loses access (build)
+- D8 2026-12-02 The reset command asks for the new password twice, changes only an existing account and ends its sign-ins (build)
+- D9 2026-12-02 The back office is at `/office`; the new orders are listed longest waiting first; only paid and shipped orders can be opened; shipped cannot be undone (build)
 
 ## Changes

@@ -21,6 +21,60 @@ for example in your shell or hosting settings).
 - The database and photos are kept in the Docker volume `data`, so they are still
   there after the next start. `docker compose down --volumes` **deletes them**.
 
+## Owner accounts
+
+The back office has two accounts, one for each owner. Nobody else can make one.
+
+**1. Name the owners.** Make a file `.env` next to `compose.yaml` with these two lines, using
+your own emails and a long code that nobody can guess:
+
+    KETTLEBIRD_OWNER_EMAILS=first.owner@example.com,second.owner@example.com
+    KETTLEBIRD_SETUP_CODE=put-a-long-random-text-here
+
+`openssl rand -hex 16` makes a good code. Keep the file private and do not commit it. Then
+start the store again: `docker compose up -d`. Without these lines the back office stays
+closed.
+
+**2. First setup.** Each owner opens <http://localhost:8000/office/setup>, enters their
+email, the setup code and a new password of at least 12 characters. This works once for each
+owner.
+
+**Sign in** at <http://localhost:8000/office>. You stay signed in for 12 hours, or until you
+press *Sign out*.
+
+**Forgot a password?** Run this on the computer of the store. It asks for the new password
+twice and signs that owner out everywhere:
+
+    docker compose exec store /app/venv/bin/python -m kettlebird.reset_password first.owner@example.com
+
+## Handle orders
+
+1. Sign in. **New orders** lists the paid orders that are not shipped yet, the longest
+   waiting first. Unpaid orders are not shown. Reload the page to see newer orders; no email
+   is sent to the owners.
+2. Open an order to see the customer's name, address and email, the goods, shipping and total.
+3. Pack it and send it, then press **Mark as shipped**. The time is recorded and the order
+   leaves the list. This cannot be undone.
+
+## Back up the data
+
+Everything the store keeps is in its data: the database (`kettlebird.db`, with orders and
+owner accounts), the product `photos` and the `mail` folder. To copy it all to your computer:
+
+    docker compose stop
+    docker compose cp store:/data "./backup-$(date +%F-%H%M)"
+    docker compose start
+
+The store is down for that moment, which makes sure the database is copied whole. The copy
+holds customers' names and addresses: move it somewhere safe, such as a disk that is not this computer's.
+
+To bring a backup back (this **replaces** the current data; use your backup's folder name):
+
+    docker compose stop
+    docker compose run --rm --user root -v "$PWD/backup-2026-12-02-1830:/backup:ro" store \
+      sh -c 'rm -rf /data/* && cp -R /backup/. /data/ && chown -R kettlebird:kettlebird /data'
+    docker compose start
+
 ## Orders and payment
 
 An order reserves its stock. It is released if the payment fails or is cancelled, or if
@@ -54,6 +108,10 @@ You need [uv](https://docs.astral.sh/uv/) and Node.js 24 or newer.
 Run the app from the built web UI, with its data in `./data`:
 
     (cd backend && uv run uvicorn kettlebird.main:create_app --factory)
+
+For the back office, set `KETTLEBIRD_OWNER_EMAILS` and `KETTLEBIRD_SETUP_CODE` for that
+command (`.env` is read by Docker Compose only). The password reset is then
+`(cd backend && uv run python -m kettlebird.reset_password <email>)`.
 
 While changing the web UI, keep that running and start `npm run dev` in `frontend/`.
 

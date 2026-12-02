@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { goTo } from './navigate'
 
 export type Kind = 'green' | 'black' | 'oolong' | 'herbal' | 'teaware'
 
@@ -26,6 +27,11 @@ export type Loaded<T> =
 async function load<T>(url: string): Promise<Loaded<T>> {
   try {
     const response = await fetch(url)
+    // Only the back office answers 401: the owner is not, or no longer, signed in.
+    if (response.status === 401) {
+      goTo('/office/sign-in')
+      return { state: 'loading' }
+    }
     if (response.status === 404) return { state: 'missing' }
     if (!response.ok) return { state: 'failed' }
     return { state: 'ready', data: (await response.json()) as T }

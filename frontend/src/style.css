@@ -32,3 +32,4 @@ input, button { font: inherit; }
 .totals dd { margin: 0; text-align: right; }
 .field { display: grid; max-width: 24rem; margin-bottom: 0.75rem; }
 .draft { padding: 0.75rem; border: 2px dashed #9a3b26; }
+address { font-style: normal; }

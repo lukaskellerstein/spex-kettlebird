@@ -325,7 +325,7 @@ def test_a_failed_email_leaves_the_order_paid_and_is_logged(
 
 
 def test_a_store_made_before_payment_keeps_its_orders(data_dir: Path, web_dir: Path) -> None:
-    from kettlebird.db import ORDER_SCHEMA, SCHEMA
+    from kettlebird.db import ORDER_SCHEMA, SCHEMA, SCHEMA_VERSION
 
     data_dir.mkdir()
     old = sqlite3.connect(data_dir / "kettlebird.db", isolation_level=None)
@@ -340,7 +340,7 @@ def test_a_store_made_before_payment_keeps_its_orders(data_dir: Path, web_dir: P
 
     with TestClient(create_app(data_dir, web_dir)) as client:
         assert client.get("/api/orders/t").json()["status"] == "paid"
-    assert old.execute("PRAGMA user_version").fetchone() == (3,)
+    assert old.execute("PRAGMA user_version").fetchone() == (SCHEMA_VERSION,)
     old.close()
 
 

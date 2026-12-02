@@ -1,5 +1,6 @@
 """The SQLite database: its schema and the first fill."""
 
+import os
 import sqlite3
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -10,7 +11,7 @@ from kettlebird.samples import SAMPLES, placeholder_svg
 KINDS = ("green", "black", "oolong", "herbal", "teaware")
 TEA_SIZES_G = (50, 100, 250)
 
-SCHEMA_VERSION = 3
+SCHEMA_VERSION = 4
 
 # "payment_failed" also stands for an order that expired unpaid.
 ORDER_STATUSES = ("awaiting_payment", "paid", "payment_failed", "shipped")
@@ -83,6 +84,31 @@ ORDER_SCHEMA = (
 PAYMENT_SCHEMA = ("ALTER TABLE orders ADD COLUMN payment_url TEXT",)
 
 
+# Version 4. The two owner accounts and who is signed in. A session is kept as a hash of the
+# cookie's value, so a copy of the database does not sign anyone in.
+OWNER_SCHEMA = (
+    """
+    CREATE TABLE owners (
+        email TEXT PRIMARY KEY,
+        password_hash TEXT NOT NULL,
+        created_at TEXT NOT NULL
+    ) STRICT
+    """,
+    """
+    CREATE TABLE sessions (
+        token_hash TEXT PRIMARY KEY,
+        email TEXT NOT NULL REFERENCES owners (email),
+        created_at TEXT NOT NULL
+    ) STRICT
+    """,
+)
+
+
+def data_dir_from_settings() -> Path:
+    default = Path(__file__).resolve().parents[2] / "data"
+    return Path(os.environ.get("KETTLEBIRD_DATA_DIR", default))
+
+
 def database_path(data_dir: Path) -> Path:
     return data_dir / "kettlebird.db"
 
@@ -119,6 +145,9 @@ def init_store(data_dir: Path) -> None:
                 db.execute(statement)
         if version < 3:
             for statement in PAYMENT_SCHEMA:
+                db.execute(statement)
+        if version < 4:
+            for statement in OWNER_SCHEMA:
                 db.execute(statement)
             db.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
         db.execute("COMMIT")

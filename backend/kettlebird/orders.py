@@ -35,12 +35,12 @@ def shipping_from_settings() -> int:
     return int(value)
 
 
-class _Strict(BaseModel):
+class Strict(BaseModel):
     # An unknown field, such as a price or a country, is an error and not silently dropped.
     model_config = ConfigDict(extra="forbid")
 
 
-class LineIn(_Strict):
+class LineIn(Strict):
     product_id: Annotated[StrictInt, Field(ge=1, le=2**63 - 1)]
     quantity: Annotated[StrictInt, Field(ge=1, le=1_000_000)]
 
@@ -76,9 +76,10 @@ Text = Annotated[str, Field(max_length=200), AfterValidator(_text)]
 Postcode = Annotated[
     str, Field(pattern=r"^\s*[0-9]{3} ?[0-9]{2}\s*$"), AfterValidator(_postcode)
 ]
+EMAIL_PATTERN = r"^[^@\s,;<>]+@[^@\s,;<>.]+(\.[^@\s,;<>.]+)+$"
 Email = Annotated[
     str,
-    Field(max_length=254, pattern=r"^[^@\s,;<>]+@[^@\s,;<>.]+(\.[^@\s,;<>.]+)+$"),
+    Field(max_length=254, pattern=EMAIL_PATTERN),
     AfterValidator(_email),
 ]
 
@@ -89,11 +90,11 @@ def _accepted(value: bool) -> bool:
     return value
 
 
-class BasketIn(_Strict):
+class BasketIn(Strict):
     lines: Lines
 
 
-class OrderIn(_Strict):
+class OrderIn(Strict):
     lines: Annotated[Lines, Field(min_length=1)]
     # The total the customer saw. It is only compared, never charged.
     expected_total_czk: StrictInt
@@ -188,7 +189,7 @@ def _price(db: sqlite3.Connection, lines: list[LineIn], shipping_czk: int) -> tu
     return Quote(lines=quoted, shipping_czk=shipping, total_czk=goods + shipping), variants
 
 
-def _now() -> str:
+def now_utc() -> str:
     return datetime.now(UTC).isoformat(timespec="seconds")
 
 
@@ -201,7 +202,7 @@ def _place(db: sqlite3.Connection, order: OrderIn, shipping_czk: int) -> PlacedO
         raise HTTPException(status_code=409, detail={"reason": "price"})
 
     token = secrets.token_urlsafe(32)
-    now = _now()
+    now = now_utc()
     number = db.execute(
         "INSERT INTO orders (token, status, name, street, city, postcode, email,"
         " shipping_czk, total_czk, created_at, terms_accepted_at)"
@@ -247,7 +248,7 @@ def _close_unpaid(db: sqlite3.Connection, number: int) -> None:
     closed = db.execute(
         "UPDATE orders SET status = 'payment_failed', ended_at = ?"
         " WHERE number = ? AND status = 'awaiting_payment'",
-        (_now(), number),
+        (now_utc(), number),
     ).rowcount
     if not closed:
         return
@@ -292,7 +293,7 @@ def settle(data_dir: Path, mailer: Mailer, number: int, outcome: Outcome) -> Non
                 db.execute(
                     "UPDATE orders SET status = 'paid', paid_at = ?"
                     " WHERE number = ? AND status = 'awaiting_payment'",
-                    (_now(), number),
+                    (now_utc(), number),
                 ).rowcount
             )
             row = db.execute("SELECT status FROM orders WHERE number = ?", (number,)).fetchone()

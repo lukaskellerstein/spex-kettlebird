@@ -7,6 +7,16 @@ from fastapi.testclient import TestClient
 
 from kettlebird.main import create_app
 
+OWNERS = ("eva@example.com", "petr@example.com")
+SETUP_CODE = "test-setup-code"
+
+
+@pytest.fixture(autouse=True)
+def owner_settings(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Made-up settings, whatever the machine has set."""
+    monkeypatch.setenv("KETTLEBIRD_OWNER_EMAILS", ",".join(OWNERS))
+    monkeypatch.setenv("KETTLEBIRD_SETUP_CODE", SETUP_CODE)
+
 
 @pytest.fixture
 def data_dir(tmp_path: Path) -> Path:
