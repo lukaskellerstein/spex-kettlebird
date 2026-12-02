@@ -107,3 +107,33 @@ export function listOrders(db: DatabaseSync): OrderRow[] {
     )
     .all() as OrderRow[];
 }
+
+export type OrderDetail = OrderRow & {
+  street: string;
+  city: string;
+  postcode: string;
+  country: string;
+  email: string;
+  itemsHellers: number;
+  shippingHellers: number;
+  lines: { name: string; priceHellers: number; quantity: number }[];
+};
+
+/** One order with its lines, or undefined when there is none. */
+export function getOrder(db: DatabaseSync, id: number): OrderDetail | undefined {
+  const order = db
+    .prepare(
+      `SELECT id, created_at AS createdAt, name, total_hellers AS totalHellers, status,
+              street, city, postcode, country, email,
+              items_hellers AS itemsHellers, shipping_hellers AS shippingHellers
+       FROM orders WHERE id = ?`,
+    )
+    .get(id) as Omit<OrderDetail, "lines"> | undefined;
+  if (!order) return undefined;
+  const lines = db
+    .prepare(
+      "SELECT name, price_hellers AS priceHellers, quantity FROM order_lines WHERE order_id = ? ORDER BY id",
+    )
+    .all(id) as OrderDetail["lines"];
+  return { ...order, lines };
+}

@@ -22,7 +22,7 @@ import {
   startSession,
 } from "./auth.ts";
 import { randomBytes } from "node:crypto";
-import { listOrders, placeOrder } from "./orders.ts";
+import { getOrder, listOrders, placeOrder } from "./orders.ts";
 import { defaultPayments } from "./payment.ts";
 import type { PaymentProvider } from "./payment.ts";
 import { FORM_FIELDS, orderTotals, validateCheckout } from "./checkout.ts";
@@ -413,7 +413,7 @@ const adminOrders: Handler = ({ app, res }) => {
   const rows = listOrders(app.db)
     .map(
       (o) => `<tr>
-<td>#${o.id}</td>
+<td><a href="/admin/orders/${o.id}">#${o.id}</a></td>
 <td>${esc(o.createdAt.slice(0, 10))}</td>
 <td>${esc(o.name)}</td>
 <td>${formatCzk(o.totalHellers)}</td>
@@ -434,6 +434,44 @@ ${rows}
 </tbody>
 </table>
 <p><a href="/admin">Back</a></p>`,
+    ),
+  );
+};
+
+const adminOrderPage: Handler = ({ app, res, params }) => {
+  const id = /^\d{1,9}$/.test(params[0]!) ? Number(params[0]) : NaN;
+  const order = Number.isInteger(id) ? getOrder(app.db, id) : undefined;
+  if (!order) return notFound(res);
+  const lines = order.lines
+    .map(
+      (l) => `<tr>
+<td>${esc(l.name)}</td>
+<td>${l.quantity}</td>
+<td>${formatCzk(l.priceHellers)}</td>
+<td>${formatCzk(l.priceHellers * l.quantity)}</td>
+</tr>`,
+    )
+    .join("\n");
+  sendHtml(
+    res,
+    200,
+    page(
+      `Order #${order.id}`,
+      `<h1>Order #${order.id}</h1>
+<p>Date: ${esc(order.createdAt.slice(0, 10))} · Status: ${esc(order.status)}</p>
+<h2>Lines</h2>
+<table>
+<thead><tr><th>Product</th><th>Quantity</th><th>Price</th><th>Sum</th></tr></thead>
+<tbody>
+${lines}
+</tbody>
+</table>
+<p>Items: ${formatCzk(order.itemsHellers)}<br>Shipping: ${formatCzk(order.shippingHellers)}<br>
+<strong>Total: ${formatCzk(order.totalHellers)}</strong></p>
+<h2>Address</h2>
+<p>${esc(order.name)}<br>${esc(order.street)}<br>${esc(order.postcode)} ${esc(order.city)}<br>${esc(order.country)}</p>
+<p>Email: ${esc(order.email)}</p>
+<p><a href="/admin/orders">Back to the orders</a></p>`,
     ),
   );
 };
@@ -588,6 +626,7 @@ const routes: { method: string; pattern: RegExp; handler: Handler }[] = [
   { method: "POST", pattern: /^\/admin\/logout$/, handler: logout },
   { method: "GET", pattern: /^\/admin\/?$/, handler: adminHome },
   { method: "GET", pattern: /^\/admin\/orders\/?$/, handler: adminOrders },
+  { method: "GET", pattern: /^\/admin\/orders\/([^/]+)$/, handler: adminOrderPage },
   { method: "GET", pattern: /^\/admin\/products\/new$/, handler: newProductPage },
   { method: "POST", pattern: /^\/admin\/products$/, handler: createProduct },
   { method: "GET", pattern: /^\/admin\/products\/([^/]+)\/edit$/, handler: editProductPage },
