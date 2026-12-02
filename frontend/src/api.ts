@@ -48,3 +48,43 @@ export function useLoaded<T>(url: string): Loaded<T> {
   }, [url])
   return result
 }
+
+export type Problem = 'unavailable' | 'out_of_stock' | 'not_enough_stock'
+
+export interface QuoteLine {
+  product_id: number
+  quantity: number
+  name: string | null
+  size_g: number | null
+  photo_url: string | null
+  unit_price_czk: number | null
+  line_total_czk: number | null
+  available: number
+  problem: Problem | null
+}
+
+export interface Quote {
+  lines: QuoteLine[]
+  shipping_czk: number
+  total_czk: number
+}
+
+export interface Order {
+  number: number
+  status: 'awaiting_payment' | 'paid' | 'payment_failed' | 'shipped'
+  lines: { name: string; size_g: number | null; unit_price_czk: number; quantity: number }[]
+  shipping_czk: number
+  total_czk: number
+}
+
+export interface PlacedOrder extends Order {
+  token: string
+}
+
+export function postJson(url: string, body: unknown): Promise<Response> {
+  return fetch(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  })
+}

@@ -12,10 +12,21 @@ For another port: `KETTLEBIRD_PORT=9000 docker compose up --build -d`.
 
 A new store starts with made-up sample products and placeholder photos.
 
+Shipping is one flat charge of 99 CZK for each order. To change it:
+`KETTLEBIRD_SHIPPING_CZK=120 docker compose up -d` (keep it set for every later start,
+for example in your shell or hosting settings).
+
 - Stop it: `docker compose down`
 - See what it does: `docker compose logs -f`
 - The database and photos are kept in the Docker volume `data`, so they are still
   there after the next start. `docker compose down --volumes` **deletes them**.
+
+## Before the store opens
+
+- **It cannot take payments yet.** Customers can place orders, which are saved as awaiting
+  payment and reserve their stock. Until payment is built, nothing releases that stock.
+- **The privacy, terms and withdrawal pages are drafts.** Fill in everything in
+  [brackets] (`frontend/src/LegalPages.tsx`) and have the text checked by a lawyer.
 
 ## Work on the code
 

@@ -4,6 +4,9 @@ services:
     ports:
       # Reachable from this computer only.
       - "127.0.0.1:${KETTLEBIRD_PORT:-8000}:8000"
+    environment:
+      # The flat shipping charge of one order, in CZK.
+      KETTLEBIRD_SHIPPING_CZK: ${KETTLEBIRD_SHIPPING_CZK:-99}
     volumes:
       # The database and the product photos.
       - data:/data

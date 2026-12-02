@@ -5,8 +5,10 @@
   line-height: 1.5;
 }
 body { margin: 0; }
-header, main { max-width: 62rem; margin: 0 auto; padding: 1rem; }
-header a { font-size: 1.5rem; font-weight: 700; }
+header, main, footer { max-width: 62rem; margin: 0 auto; padding: 1rem; }
+header { display: flex; justify-content: space-between; align-items: center; }
+header .brand { font-size: 1.5rem; font-weight: 700; }
+footer { display: flex; gap: 1rem; flex-wrap: wrap; font-size: 0.9rem; }
 a { color: inherit; }
 img { display: block; width: 100%; height: auto; border-radius: 0.5rem; }
 .products {
@@ -21,3 +23,12 @@ img { display: block; width: 100%; height: auto; border-radius: 0.5rem; }
 .in-stock { color: #2f6b34; }
 .out-of-stock { color: #9a3b26; }
 .product { display: grid; grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr)); gap: 2rem; }
+.lines { padding: 0; list-style: none; }
+.lines li { display: flex; gap: 1rem; flex-wrap: wrap; align-items: center; padding: 0.5rem 0; border-bottom: 1px solid #ddd5c8; }
+.controls { display: flex; gap: 0.5rem; align-items: center; }
+.controls input { width: 5rem; }
+input, button { font: inherit; }
+.totals { display: grid; grid-template-columns: max-content max-content; gap: 0.25rem 1rem; }
+.totals dd { margin: 0; text-align: right; }
+.field { display: grid; max-width: 24rem; margin-bottom: 0.75rem; }
+.draft { padding: 0.75rem; border: 2px dashed #9a3b26; }

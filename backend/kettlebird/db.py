@@ -10,7 +10,11 @@ from kettlebird.samples import SAMPLES, placeholder_svg
 KINDS = ("green", "black", "oolong", "herbal", "teaware")
 TEA_SIZES_G = (50, 100, 250)
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
+
+# "payment_failed" also stands for an order that expired unpaid.
+ORDER_STATUSES = ("awaiting_payment", "paid", "payment_failed", "shipped")
+FIRST_ORDER_NUMBER = 1001
 
 SCHEMA = (
     f"""
@@ -37,6 +41,44 @@ SCHEMA = (
 )
 
 
+# Version 2. An order keeps its own copy of names and prices, as they were when it was placed.
+# Times are UTC in ISO 8601.
+ORDER_SCHEMA = (
+    f"""
+    CREATE TABLE orders (
+        number INTEGER PRIMARY KEY AUTOINCREMENT,
+        token TEXT NOT NULL UNIQUE,
+        status TEXT NOT NULL CHECK (status IN {ORDER_STATUSES}),
+        name TEXT NOT NULL,
+        street TEXT NOT NULL,
+        city TEXT NOT NULL,
+        postcode TEXT NOT NULL,
+        email TEXT NOT NULL,
+        shipping_czk INTEGER NOT NULL CHECK (shipping_czk >= 0),
+        total_czk INTEGER NOT NULL CHECK (total_czk >= 0),
+        created_at TEXT NOT NULL,
+        terms_accepted_at TEXT NOT NULL,
+        paid_at TEXT,
+        ended_at TEXT,
+        shipped_at TEXT
+    ) STRICT
+    """,
+    """
+    CREATE TABLE order_lines (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        order_number INTEGER NOT NULL REFERENCES orders (number),
+        product_id INTEGER NOT NULL REFERENCES products (id),
+        variant_id INTEGER NOT NULL REFERENCES variants (id),
+        name TEXT NOT NULL,
+        size_g INTEGER,
+        unit_price_czk INTEGER NOT NULL CHECK (unit_price_czk > 0),
+        quantity INTEGER NOT NULL CHECK (quantity > 0)
+    ) STRICT
+    """,
+    f"INSERT INTO sqlite_sequence (name, seq) VALUES ('orders', {FIRST_ORDER_NUMBER - 1})",
+)
+
+
 def database_path(data_dir: Path) -> Path:
     return data_dir / "kettlebird.db"
 
@@ -57,16 +99,20 @@ def connect(data_dir: Path) -> Iterator[sqlite3.Connection]:
 
 
 def init_store(data_dir: Path) -> None:
-    """Create the database and the sample products, only if the store is new."""
+    """Bring the database up to date. Sample products go only into a new store."""
     photos_dir(data_dir).mkdir(parents=True, exist_ok=True)
     with connect(data_dir) as db:
         db.execute("BEGIN IMMEDIATE")
         # The version is set in the same transaction as the samples, so a start that
         # stopped halfway leaves a store that still counts as new.
-        if db.execute("PRAGMA user_version").fetchone()[0] == 0:
+        version = db.execute("PRAGMA user_version").fetchone()[0]
+        if version == 0:
             for statement in SCHEMA:
                 db.execute(statement)
             _add_samples(db, photos_dir(data_dir))
+        if version < 2:
+            for statement in ORDER_SCHEMA:
+                db.execute(statement)
             db.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
         db.execute("COMMIT")
 

@@ -7,7 +7,7 @@ from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
-from kettlebird import catalogue
+from kettlebird import catalogue, orders
 from kettlebird.db import init_store, photos_dir
 
 _REPO = Path(__file__).resolve().parents[2]
@@ -20,10 +20,13 @@ def create_app(data_dir: Path | None = None, web_dir: Path | None = None) -> Fas
     if not index.is_file():
         raise RuntimeError(f"No built web UI in {web}. Run: npm --prefix frontend run build")
 
+    shipping_czk = orders.shipping_from_settings()
+
     init_store(data)
 
     app = FastAPI(title="Kettlebird")
     app.include_router(catalogue.router(data))
+    app.include_router(orders.router(data, shipping_czk))
     app.mount("/photos", StaticFiles(directory=photos_dir(data)), name="photos")
     app.mount("/assets", StaticFiles(directory=web / "assets"), name="assets")
 

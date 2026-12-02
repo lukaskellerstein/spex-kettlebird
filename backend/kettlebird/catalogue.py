@@ -32,8 +32,8 @@ class Catalogue(BaseModel):
 
 # Until spec 006 the shop offers one variant of each product: 100 g of a tea,
 # and the one variant with no size of teaware.
-_SHOP_PRODUCTS = """
-    SELECT p.id, p.name, p.kind, p.text, p.photo, v.size_g, v.price_czk, v.stock
+SHOP_PRODUCTS = """
+    SELECT p.id, p.name, p.kind, p.text, p.photo, v.id AS variant_id, v.size_g, v.price_czk, v.stock
     FROM products p
     LEFT JOIN variants v
         ON v.product_id = p.id
@@ -61,7 +61,7 @@ def router(data_dir: FilePath) -> APIRouter:
     @api.get("/products")
     def list_products() -> Catalogue:
         with connect(data_dir) as db:
-            rows = db.execute(_SHOP_PRODUCTS + " ORDER BY p.name COLLATE NOCASE, p.id")
+            rows = db.execute(SHOP_PRODUCTS + " ORDER BY p.name COLLATE NOCASE, p.id")
             products = [_product(row) for row in rows]
         groups = [Group(kind=k, products=[p for p in products if p.kind == k]) for k in KINDS]
         return Catalogue(groups=[group for group in groups if group.products])
@@ -69,7 +69,7 @@ def router(data_dir: FilePath) -> APIRouter:
     @api.get("/products/{product_id}")
     def get_product(product_id: Annotated[int, Path(ge=1, le=2**63 - 1)]) -> Product:
         with connect(data_dir) as db:
-            row = db.execute(_SHOP_PRODUCTS + " AND p.id = ?", (product_id,)).fetchone()
+            row = db.execute(SHOP_PRODUCTS + " AND p.id = ?", (product_id,)).fetchone()
         if row is None:
             raise HTTPException(status_code=404, detail="Product not found")
         return _product(row)

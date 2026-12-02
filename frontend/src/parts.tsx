@@ -1,11 +1,13 @@
 import type { Loaded, Product } from './api'
 
+export const czk = (amount: number) => `${amount.toLocaleString('en-US')} CZK`
+
 export function PriceAndStock({ product }: { product: Product }) {
   return (
     <p className="price-and-stock">
       {product.price_czk !== null && (
         <strong>
-          {product.price_czk.toLocaleString('en-US')} CZK
+          {czk(product.price_czk)}
           {product.size_g !== null && ` / ${product.size_g} g`}
         </strong>
       )}
