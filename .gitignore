@@ -20,3 +20,9 @@ build/
 .DS_Store
 *.swp
 *~
+
+# Kettlebird app
+.next/
+data/
+next-env.d.ts
+*.tsbuildinfo

@@ -1,0 +1,58 @@
+// Ordered, append-only migrations. Names and relations follow the arch spine ER sketch.
+export const migrations: { id: string; sql: string }[] = [
+  {
+    id: "001_core",
+    sql: `
+    CREATE TABLE kind (
+      id text PRIMARY KEY,
+      name text NOT NULL,
+      sort integer NOT NULL
+    );
+    INSERT INTO kind (id, name, sort) VALUES
+      ('green', 'Green tea', 1),
+      ('black', 'Black tea', 2),
+      ('oolong', 'Oolong', 3),
+      ('herbal', 'Herbal', 4),
+      ('teaware', 'Teapots and cups', 5);
+
+    CREATE TABLE product (
+      id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+      kind_id text NOT NULL REFERENCES kind(id),
+      name text NOT NULL,
+      description text NOT NULL DEFAULT '',
+      photo_url text,
+      hidden boolean NOT NULL DEFAULT false,
+      created_at timestamptz NOT NULL DEFAULT now()
+    );
+
+    CREATE TABLE variant (
+      id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+      product_id uuid NOT NULL REFERENCES product(id) ON DELETE CASCADE,
+      label text NOT NULL DEFAULT '',
+      price_cents integer NOT NULL CHECK (price_cents >= 0),
+      stock integer NOT NULL CHECK (stock >= 0),
+      hidden boolean NOT NULL DEFAULT false,
+      sort integer NOT NULL DEFAULT 0
+    );
+    CREATE INDEX variant_product_idx ON variant(product_id);
+
+    CREATE TABLE reservation (
+      id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+      variant_id uuid NOT NULL REFERENCES variant(id),
+      quantity integer NOT NULL CHECK (quantity > 0),
+      checkout_ref text NOT NULL DEFAULT '',
+      status text NOT NULL DEFAULT 'held' CHECK (status IN ('held','committed','released')),
+      expires_at timestamptz NOT NULL,
+      created_at timestamptz NOT NULL DEFAULT now()
+    );
+    CREATE INDEX reservation_variant_idx ON reservation(variant_id, status);
+
+    CREATE TABLE login_token (
+      token_hash text PRIMARY KEY,
+      email text NOT NULL,
+      expires_at timestamptz NOT NULL,
+      used_at timestamptz
+    );
+    `,
+  },
+];
