@@ -27,3 +27,4 @@ build/
 .beads-credential-key
 .beads/proxieddb/
 *.gate.lock*
+data/
