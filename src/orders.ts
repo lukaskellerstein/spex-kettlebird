@@ -3,8 +3,8 @@ import { getBasket } from "./basket.ts";
 import { orderTotals } from "./checkout.ts";
 import type { CheckoutForm } from "./checkout.ts";
 import { config } from "./config.ts";
-import { buildConfirmation } from "./confirmation.ts";
 import type { MailProvider } from "./mail.ts";
+import { sendPending } from "./outbox.ts";
 import type { PaymentProvider } from "./payment.ts";
 
 export type PlaceResult =
@@ -69,8 +69,12 @@ export async function placeOrder(
     );
     for (const l of lines) addLine.run(orderId, l.productId, l.name, l.priceHellers, l.quantity);
     db.prepare("DELETE FROM basket_items WHERE session = ?").run(session);
+    // The confirmation is queued in the same transaction as the order, so a paid order always has one.
+    db.prepare("INSERT INTO outbox (order_id) VALUES (?)").run(orderId);
     db.exec("COMMIT");
-    await confirm(db, mail, orderId);
+    // A first try right away. If it fails the order stays and the queue tries again later (spec 004, A4).
+    // The order is committed: nothing here may roll it back or refund it.
+    if (mail) await sendPending(db, mail).catch((err) => console.error("mail queue failed", err));
     return { ok: true, orderId };
   } catch (err) {
     if (db.isTransaction) db.exec("ROLLBACK");
@@ -83,18 +87,6 @@ export async function placeOrder(
       };
     }
     throw err;
-  }
-}
-
-/** Mail the confirmation of a saved, paid order. A failed send never undoes the order. */
-async function confirm(db: DatabaseSync, mail: MailProvider | undefined, orderId: number): Promise<void> {
-  if (!mail) return;
-  const order = getOrder(db, orderId);
-  if (!order) return;
-  try {
-    await mail.send(buildConfirmation(order));
-  } catch (err) {
-    console.error(`confirmation email for order ${orderId} was not sent`, err);
   }
 }
 

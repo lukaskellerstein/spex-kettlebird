@@ -27,6 +27,16 @@ It succeeds by default. To make every payment fail (to try the failure path), st
 `KB_FAKE_PAYMENT=fail npm start`. When a payment succeeds, the order is saved, the stock goes down
 and the customer sees the order number. When it fails, no order is saved and the basket stays.
 
+## Confirmation email
+
+After a paid order the customer gets a plain-text email in English with the order number, the
+lines, the total and the address. Mail is a local fake: it sends nothing out and needs no account.
+Each email is written as a file in `data/mail` (set `KETTLEBIRD_MAIL` to use another folder).
+No email is made for a failed payment.
+
+If sending fails, the order is kept and the email waits in a queue. The store tries again at
+start and every minute. To send the waiting emails by hand: `npm run send-mail`.
+
 ## Back office
 
 The back office is at http://localhost:3000/admin. Every page in it sends you to the sign-in

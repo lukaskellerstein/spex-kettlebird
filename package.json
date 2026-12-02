@@ -8,6 +8,7 @@
     "start": "node src/server.ts",
     "seed": "node src/seed.ts",
     "create-account": "node src/create-account.ts",
+    "send-mail": "node src/send-mail.ts",
     "test": "node --test --test-timeout=10000 \"test/**/*.test.ts\"",
     "typecheck": "tsc --noEmit"
   },

@@ -41,6 +41,15 @@ CREATE TABLE IF NOT EXISTS order_lines (
   quantity      INTEGER NOT NULL CHECK (quantity > 0)
 );
 
+CREATE TABLE IF NOT EXISTS outbox (
+  id         INTEGER PRIMARY KEY,
+  order_id   INTEGER NOT NULL REFERENCES orders (id) ON DELETE CASCADE,
+  attempts   INTEGER NOT NULL DEFAULT 0,
+  last_error TEXT,
+  sent_at    TEXT,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+);
+
 CREATE TABLE IF NOT EXISTS users (
   id            INTEGER PRIMARY KEY,
   email         TEXT NOT NULL UNIQUE,

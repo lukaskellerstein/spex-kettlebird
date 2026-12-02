@@ -11,6 +11,8 @@ export const config = {
   pricesIncludeVat: true,
   /** Where the local fake mail writes its files (spec 004, D1). Set KETTLEBIRD_MAIL to use another folder. */
   mailFolder: process.env.KETTLEBIRD_MAIL ?? "data/mail",
+  /** How often the server tries again to send emails that failed. */
+  mailRetryMs: 60_000,
 } as const;
 
 export type Config = typeof config;
