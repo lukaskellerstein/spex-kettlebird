@@ -108,7 +108,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         static = settings.static_dir
         app.mount("/assets", StaticFiles(directory=static / "assets"), name="assets")
 
-        @app.get("/{path:path}", include_in_schema=False)
+        @app.api_route("/{path:path}", methods=["GET", "HEAD"], include_in_schema=False)
         def web_ui(path: str):
             if path == "api" or path.startswith("api/"):
                 raise ShopError("not_found", 404)
