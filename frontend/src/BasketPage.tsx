@@ -1,18 +1,18 @@
 import { useState } from 'react'
 import type { QuoteLine } from './api'
-import { setQuantity, useBasket } from './basket'
+import { lineKey, setQuantity, useBasket } from './basket'
 import { Waiting } from './parts'
-import { QuoteLines, Totals, useQuote } from './quote'
+import { lineName, QuoteLines, Totals, useQuote } from './quote'
 
 function Controls({ line, quantity }: { line: QuoteLine; quantity: number }) {
   // What is typed, while it is not yet a quantity (empty or 0).
   const [draft, setDraft] = useState<string | null>(null)
-  const name = line.name ?? 'unavailable product'
+  const name = line.name === null ? 'unavailable product' : lineName(line)
 
   function change(value: string) {
     if (/^\d+$/.test(value) && Number(value) >= 1) {
       setDraft(null)
-      setQuantity(line.product_id, Math.min(Number(value), line.available))
+      setQuantity(line, Math.min(Number(value), line.available))
     } else {
       setDraft(value)
     }
@@ -32,14 +32,14 @@ function Controls({ line, quantity }: { line: QuoteLine; quantity: number }) {
         />
       )}
       {line.available > 0 && quantity > line.available && (
-        <button type="button" onClick={() => setQuantity(line.product_id, line.available)}>
+        <button type="button" onClick={() => setQuantity(line, line.available)}>
           Change to {line.available}
         </button>
       )}
       <button
         type="button"
         aria-label={`Remove ${name}`}
-        onClick={() => setQuantity(line.product_id, 0)}
+        onClick={() => setQuantity(line, 0)}
       >
         Remove
       </button>
@@ -58,21 +58,21 @@ export function EmptyBasket() {
 export function BasketPage() {
   const basket = useBasket()
   const { quote, failed, fresh } = useQuote(basket)
-  const quantities = new Map(basket.map((line) => [line.product_id, line.quantity]))
+  const quantities = new Map(basket.map((line) => [lineKey(line), line.quantity]))
 
   function content() {
     if (basket.length === 0) return <EmptyBasket />
     if (failed) return <Waiting state="failed" />
     if (!quote) return <Waiting state="loading" />
     // A line removed a moment ago may still be in the last quote.
-    const lines = quote.lines.filter((line) => quantities.has(line.product_id))
+    const lines = quote.lines.filter((line) => quantities.has(lineKey(line)))
     const blocked = lines.some((line) => line.problem)
     return (
       <>
         <QuoteLines
           lines={lines}
           controls={(line) => (
-            <Controls line={line} quantity={quantities.get(line.product_id)!} />
+            <Controls line={line} quantity={quantities.get(lineKey(line))!} />
           )}
         />
         <Totals {...quote} />

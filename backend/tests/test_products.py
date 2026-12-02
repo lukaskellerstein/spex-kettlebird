@@ -25,14 +25,17 @@ def owner(client: TestClient) -> TestClient:
     return client
 
 
+def variant(size: Any, price: Any, in_stock: Any) -> dict[str, Any]:
+    return {"size_g": size, "price_czk": price, "stock": in_stock}
+
+
 def new(**changes: Any) -> dict[str, Any]:
     return {
         "name": "Spring Dragon",
         "kind": "green",
         "text": "A new spring tea.",
         "photo": b64(PNG),
-        "price_czk": 210,
-        "stock": 7,
+        "variants": [variant(100, 210, 7)],
         **changes,
     }
 
@@ -68,7 +71,7 @@ def test_a_new_product_appears_under_its_kind_in_the_shop_with_its_photo(
     assert "Spring Dragon" in listed(owner)["green"]
     shown = owner.get(f"/api/products/{added['id']}").json()
     assert shown["text"] == "A new spring tea."
-    assert (shown["price_czk"], shown["in_stock"]) == (210, True)
+    assert shown["variants"] == [{"size_g": 100, "price_czk": 210, "in_stock": True}]
     photo = owner.get(shown["photo_url"])
     assert (photo.content, photo.headers["content-type"]) == (PNG, "image/png")
 
@@ -77,7 +80,7 @@ def test_a_new_tea_gets_three_sizes_and_teaware_one_variant(
     owner: TestClient, db: sqlite3.Connection
 ) -> None:
     tea = add(owner)
-    pot = add(owner, name="Iron Pot", kind="teaware", price_czk=900, stock=2)
+    pot = add(owner, name="Iron Pot", kind="teaware", variants=[variant(None, 900, 2)])
 
     assert variants(db, tea["id"]) == [(50, None, 0), (100, 210, 7), (250, None, 0)]
     assert variants(db, pot["id"]) == [(None, 900, 2)]
@@ -131,8 +134,11 @@ def test_other_file_types_and_files_over_5_mb_are_refused_on_add_and_change(
 
 @pytest.mark.parametrize(
     "changes",
-    [{"name": "  "}, {"name": "x" * 101}, {"text": ""}, {"kind": "coffee"}, {"price_czk": 0},
-     {"stock": -1}, {"photo": None}],
+    [{"name": "  "}, {"name": "x" * 101}, {"text": ""}, {"kind": "coffee"},
+     {"variants": [variant(100, 0, 1)]}, {"variants": [variant(100, 1, -1)]}, {"photo": None},
+     {"variants": []}, {"variants": [variant(100, None, 1)]}, {"variants": [variant(None, 1, 1)]},
+     {"variants": [variant(75, 1, 1)]}, {"variants": [variant(100, 1, 1)] * 2},
+     {"kind": "teaware"}],
 )
 def test_a_new_product_with_a_missing_or_invalid_field_is_refused(
     owner: TestClient, data_dir: Path, changes: dict[str, Any]
@@ -171,37 +177,89 @@ def test_a_change_with_no_photo_keeps_the_photo_price_and_stock(owner: TestClien
 
 
 def set_price(
-    client: TestClient, product_id: int, price: Any, new_stock: Any, seen: int
+    client: TestClient,
+    product_id: int,
+    price: Any,
+    new_stock: Any,
+    seen: int,
+    size: int | None = 100,
 ) -> Any:
-    body = {"price_czk": price, "stock": new_stock, "seen_stock": seen}
+    body = {"size_g": size, "price_czk": price, "stock": new_stock, "seen_stock": seen}
     return client.put(f"/api/office/products/{product_id}/price-stock", json=body)
 
 
-def test_price_and_stock_of_a_tea_are_those_of_its_100_g_variant(
+def test_an_owner_adds_a_tea_with_price_and_stock_for_each_size(
+    owner: TestClient, db: sqlite3.Connection
+) -> None:
+    sizes = [variant(50, 60, 3), variant(100, None, 0), variant(250, 250, 1)]
+
+    tea = add(owner, variants=sizes)
+
+    assert tea["variants"] == sizes
+    assert variants(db, tea["id"]) == [(50, 60, 3), (100, None, 0), (250, 250, 1)]
+
+
+def test_an_owner_sets_price_and_stock_for_each_of_the_three_sizes(
     owner: TestClient, db: sqlite3.Connection
 ) -> None:
     tea = add(owner)
 
-    assert set_price(owner, tea["id"], 250, 0, seen=7).status_code == 200
+    assert set_price(owner, tea["id"], 60, 3, seen=0, size=50).status_code == 200
+    assert set_price(owner, tea["id"], 220, 8, seen=7, size=100).status_code == 200
+    response = set_price(owner, tea["id"], 450, 2, seen=0, size=250)
 
-    assert variants(db, tea["id"]) == [(50, None, 0), (100, 250, 0), (250, None, 0)]
+    assert response.json()["variants"] == [
+        variant(50, 60, 3), variant(100, 220, 8), variant(250, 450, 2)
+    ]
+    assert variants(db, tea["id"]) == [(50, 60, 3), (100, 220, 8), (250, 450, 2)]
+
+
+def test_emptying_a_price_stops_that_size_being_offered(
+    owner: TestClient, db: sqlite3.Connection
+) -> None:
+    tea = add(owner, variants=[variant(50, 60, 3), variant(100, 210, 7)])
+
+    assert set_price(owner, tea["id"], None, 7, seen=7).status_code == 200
+
+    assert variants(db, tea["id"]) == [(50, 60, 3), (100, None, 7), (250, None, 0)]
     shown = owner.get(f"/api/products/{tea['id']}").json()
-    assert (shown["price_czk"], shown["in_stock"]) == (250, False)
+    assert [v["size_g"] for v in shown["variants"]] == [50]
+    assert owner.post("/api/orders", json=order([line(tea["id"])], 309)).status_code == 409
 
 
-def test_price_and_stock_of_teaware_can_be_changed(
+def test_a_size_the_database_does_not_have_yet_is_added(
+    owner: TestClient, db: sqlite3.Connection
+) -> None:
+    tea = product(db)
+
+    assert set_price(owner, tea, 60, 4, seen=0, size=50).status_code == 200
+
+    assert variants(db, tea) == [(50, 60, 4), (100, 110, 5)]
+
+
+def test_teaware_has_one_price_and_stock_that_can_be_changed(
     owner: TestClient, db: sqlite3.Connection
 ) -> None:
     pot = product(db, "Pot", price=900, stock=4, kind="teaware")
+    assert owner.get(f"/api/office/products/{pot}").json()["variants"] == [variant(None, 900, 4)]
 
-    assert set_price(owner, pot, 950, 6, seen=4).status_code == 200
+    assert set_price(owner, pot, 950, 6, seen=4, size=None).status_code == 200
+    # No size to give it, and no emptying: hiding takes teaware out of the shop.
+    assert set_price(owner, pot, 950, 6, seen=0, size=50).status_code == 422
+    assert set_price(owner, pot, None, 6, seen=6, size=None).status_code == 422
 
     assert variants(db, pot) == [(None, 950, 6)]
 
 
+def test_a_tea_has_no_price_without_a_size(owner: TestClient, db: sqlite3.Connection) -> None:
+    tea = product(db)
+    assert set_price(owner, tea, 90, 5, seen=0, size=None).status_code == 422
+    assert variants(db, tea) == [(100, 110, 5)]
+
+
 @pytest.mark.parametrize(
     "price, new_stock",
-    [(0, 5), (-10, 5), (99.5, 5), ("100", 5), (None, 5), (1_000_001, 5), (100, -1), (100, 1.5),
+    [(0, 5), (-10, 5), (99.5, 5), ("100", 5), (1_000_001, 5), (100, -1), (100, 1.5),
      (100, None), (100, 1_000_001)],
 )
 def test_a_price_that_is_not_whole_czk_above_zero_or_a_negative_stock_is_refused(
@@ -232,7 +290,7 @@ def test_saving_the_price_does_not_undo_stock_reserved_by_an_order_placed_meanwh
 
     response = set_price(owner, tea, 130, 5, seen=5)
 
-    assert (response.status_code, response.json()["stock"]) == (200, 3)
+    assert (response.status_code, response.json()["variants"][1]["stock"]) == (200, 3)
     assert variants(db, tea) == [(100, 130, 3)]
 
 
@@ -256,7 +314,7 @@ def test_the_back_office_counts_stock_of_expired_orders_as_free_again(
     _, tea = place(owner, db)
     age(db, 31)
 
-    assert owner.get(f"/api/office/products/{tea}").json()["stock"] == 5
+    assert owner.get(f"/api/office/products/{tea}").json()["variants"][1]["stock"] == 5
 
 
 def hide(client: TestClient, product_id: int, hidden: bool = True) -> None:

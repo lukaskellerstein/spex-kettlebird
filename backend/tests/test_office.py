@@ -7,8 +7,8 @@ from typing import Any
 import pytest
 from conftest import OWNERS, SETUP_CODE
 from fastapi.testclient import TestClient
-from test_orders import CUSTOMER
-from test_payment import finish, place
+from test_orders import CUSTOMER, line, order, product, ware
+from test_payment import finish, mails, place
 
 from kettlebird import reset_password
 from kettlebird.main import create_app
@@ -324,3 +324,30 @@ def test_an_unpaid_order_cannot_be_marked_shipped(
     assert owner.post(f"/api/office/orders/{placed['number']}/shipped").status_code == 409
     assert db.execute("SELECT status, shipped_at FROM orders").fetchone() == before
     assert owner.post("/api/office/orders/999999/shipped").status_code == 404
+
+
+def test_back_office_and_email_show_the_size_of_a_tea_and_none_for_teaware(
+    client: TestClient, db: sqlite3.Connection, data_dir: Path
+) -> None:
+    tea = product(db, "Sencha", price=110)
+    db.execute(
+        "INSERT INTO variants (product_id, size_g, price_czk, stock) VALUES (?, 250, 250, 2)",
+        (tea,),
+    )
+    pot = product(db, "Pot", price=900, kind="teaware")
+    lines = [line(tea), line(tea, size=250), ware(pot)]
+    placed = client.post("/api/orders", json=order(lines, 1359)).json()
+    finish(client, placed, "paid")
+
+    [mail] = mails(data_dir)
+    text = mail.get_content()
+    assert "- Sencha, 100 g: 1 x 110 CZK" in text
+    assert "- Sencha, 250 g: 1 x 250 CZK" in text
+    assert "- Pot: 1 x 900 CZK" in text
+    assert set_up(client) == 204
+    shown = client.get(f"/api/office/orders/{placed['number']}").json()
+    assert [(x["name"], x["size_g"]) for x in shown["lines"]] == [
+        ("Sencha", 100),
+        ("Sencha", 250),
+        ("Pot", None),
+    ]

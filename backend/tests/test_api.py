@@ -63,7 +63,11 @@ def test_a_kind_with_nothing_to_show_is_left_out(
     assert [g["kind"] for g in client.get("/api/products").json()["groups"]] == ["black"]
 
 
-def test_listed_tea_has_photo_name_text_and_100_g_price_and_stock(
+def offered(size: int | None, price: int, in_stock: bool) -> dict[str, object]:
+    return {"size_g": size, "price_czk": price, "in_stock": in_stock}
+
+
+def test_listed_tea_has_photo_name_text_and_each_size_with_price_and_stock(
     client: TestClient, empty: sqlite3.Connection
 ) -> None:
     product_id = add_product(empty, "Sencha", "green", TEA)
@@ -75,48 +79,40 @@ def test_listed_tea_has_photo_name_text_and_100_g_price_and_stock(
             "kind": "green",
             "text": "About Sencha.",
             "photo_url": "/photos/photo.svg",
-            "size_g": 100,
-            "price_czk": 110,
-            "in_stock": True,
+            "variants": [offered(50, 60, False), offered(100, 110, True),
+                         offered(250, 250, False)],
         }
     ]
 
 
-@pytest.mark.parametrize(
-    "variants, price",
-    [
-        # 100 g is sold out, other sizes are not: the shop says out of stock.
-        ([(50, 60, 5), (100, 110, 0), (250, 250, 5)], 110),
-        # 100 g is not offered.
-        ([(50, 60, 5), (100, None, 5), (250, 250, 5)], None),
-    ],
-)
-def test_only_the_100_g_variant_decides_price_and_stock_of_a_tea(
-    client: TestClient,
-    empty: sqlite3.Connection,
-    variants: list[tuple[int | None, int | None, int]],
-    price: int | None,
-) -> None:
-    product_id = add_product(empty, "Sencha", "green", variants)
-    product = client.get(f"/api/products/{product_id}").json()
-    assert (product["price_czk"], product["in_stock"]) == (price, False)
-
-
-def test_teaware_uses_its_one_variant(client: TestClient, empty: sqlite3.Connection) -> None:
-    product_id = add_product(empty, "Pot", "teaware", [(None, 900, 2)])
-    product = client.get(f"/api/products/{product_id}").json()
-    assert (product["size_g"], product["price_czk"], product["in_stock"]) == (None, 900, True)
-
-
-def test_product_has_photo_text_price_and_stock(
+def test_a_size_with_no_price_is_not_offered(
     client: TestClient, empty: sqlite3.Connection
 ) -> None:
+    some = add_product(empty, "Sencha", "green", [(250, 250, 5), (50, 60, 0), (100, None, 5)])
+    none = add_product(empty, "Bancha", "green", [(50, None, 5), (100, None, 5)])
+
+    shown = client.get(f"/api/products/{some}").json()
+    assert shown["variants"] == [offered(50, 60, False), offered(250, 250, True)]
+    assert client.get(f"/api/products/{none}").json()["variants"] == []
+    [group] = client.get("/api/products").json()["groups"]
+    assert [p["variants"] for p in group["products"]] == [[], shown["variants"]]
+
+
+def test_teaware_has_its_one_variant_with_no_size(
+    client: TestClient, empty: sqlite3.Connection
+) -> None:
+    product_id = add_product(empty, "Pot", "teaware", [(None, 900, 2)])
+    assert client.get(f"/api/products/{product_id}").json()["variants"] == [
+        offered(None, 900, True)
+    ]
+
+
+def test_product_has_photo_and_text(client: TestClient, empty: sqlite3.Connection) -> None:
     product_id = add_product(empty, "Sencha", "green", TEA)
     response = client.get(f"/api/products/{product_id}")
     assert response.status_code == 200
     assert response.json()["photo_url"] == "/photos/photo.svg"
     assert response.json()["text"] == "About Sencha."
-    assert (response.json()["price_czk"], response.json()["in_stock"]) == (110, True)
 
 
 def test_hidden_product_is_not_found(client: TestClient, empty: sqlite3.Connection) -> None:

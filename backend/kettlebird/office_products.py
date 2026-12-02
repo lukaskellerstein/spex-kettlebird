@@ -8,8 +8,16 @@ from pathlib import Path as FilePath
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, HTTPException, Path
-from pydantic import AfterValidator, BaseModel, Field, StrictBool, StrictInt
+from pydantic import (
+    AfterValidator,
+    BaseModel,
+    Field,
+    StrictBool,
+    StrictInt,
+    model_validator,
+)
 
+from kettlebird.catalogue import OF_ITS_KIND
 from kettlebird.db import TEA_SIZES_G, connect, photos_dir
 from kettlebird.orders import Strict, required_text
 
@@ -22,6 +30,19 @@ Name = Annotated[str, Field(max_length=100), AfterValidator(required_text)]
 Description = Annotated[str, Field(max_length=2000), AfterValidator(required_text)]
 Price = Annotated[StrictInt, Field(ge=1, le=1_000_000)]
 Stock = Annotated[StrictInt, Field(ge=0, le=1_000_000)]
+# The size of a tea; None for teaware.
+Size = Literal[50, 100, 250] | None
+
+
+def _sizes_of(kind: str) -> tuple[int | None, ...]:
+    return (None,) if kind == "teaware" else TEA_SIZES_G
+
+
+class NewVariant(Strict):
+    size_g: Size = None
+    # None: this size of a tea is not offered.
+    price_czk: Price | None
+    stock: Stock
 
 
 class NewProduct(Strict):
@@ -30,8 +51,18 @@ class NewProduct(Strict):
     text: Description
     # The file's bytes in base64.
     photo: str
-    price_czk: Price
-    stock: Stock
+    # One for each size of the kind that gets a price or stock.
+    variants: list[NewVariant]
+
+    @model_validator(mode="after")
+    def _sizes_fit_the_kind(self) -> "NewProduct":
+        sizes = [variant.size_g for variant in self.variants]
+        if len(set(sizes)) != len(sizes) or not set(sizes) <= set(_sizes_of(self.kind)):
+            raise ValueError("The sizes do not fit the kind")
+        # Teaware has its one price; a tea starts with at least one size for sale.
+        if all(variant.price_czk is None for variant in self.variants):
+            raise ValueError("A price is required")
+        return self
 
 
 class Details(Strict):
@@ -42,7 +73,8 @@ class Details(Strict):
 
 
 class PriceAndStock(Strict):
-    price_czk: Price
+    size_g: Size = None
+    price_czk: Price | None
     stock: Stock
     # The stock the owner saw. Orders may have changed it since.
     seen_stock: Stock
@@ -52,15 +84,20 @@ class Hidden(Strict):
     hidden: StrictBool
 
 
+class OfficeVariant(BaseModel):
+    size_g: int | None
+    price_czk: int | None
+    stock: int
+
+
 class OfficeProduct(BaseModel):
     id: int
     name: str
     kind: str
     text: str
     photo_url: str
-    size_g: int | None
-    price_czk: int | None
-    stock: int
+    # All sizes of the kind, with a price or not.
+    variants: list[OfficeVariant]
     hidden: bool
 
 
@@ -68,27 +105,35 @@ class OfficeProducts(BaseModel):
     products: list[OfficeProduct]
 
 
-# The variant the owners edit until spec 006: 100 g of a tea, the only one of teaware.
-_PRODUCTS = """
-    SELECT p.id, p.name, p.kind, p.text, p.photo, p.hidden, v.size_g, v.price_czk,
-        ifnull(v.stock, 0) AS stock
-    FROM products p
-    LEFT JOIN variants v
-        ON v.product_id = p.id
-        AND v.size_g IS (CASE WHEN p.kind = 'teaware' THEN NULL ELSE 100 END)
-"""
+_PRODUCTS = "SELECT p.id, p.name, p.kind, p.text, p.photo, p.hidden FROM products p"
 
 
-def _product(row: sqlite3.Row) -> OfficeProduct:
+def _product(db: sqlite3.Connection, row: sqlite3.Row) -> OfficeProduct:
+    saved = {
+        variant["size_g"]: variant
+        for variant in db.execute(
+            "SELECT v.size_g, v.price_czk, v.stock FROM variants v"
+            f" JOIN products p ON {OF_ITS_KIND} WHERE p.id = ?",
+            (row["id"],),
+        )
+    }
+    variants = [
+        OfficeVariant(**dict(saved[size]))
+        if size in saved
+        else OfficeVariant(size_g=size, price_czk=None, stock=0)
+        for size in _sizes_of(row["kind"])
+    ]
     values = dict(row)
-    return OfficeProduct(photo_url=f"/photos/{values.pop('photo')}", **values)
+    return OfficeProduct(
+        photo_url=f"/photos/{values.pop('photo')}", variants=variants, **values
+    )
 
 
 def _load(db: sqlite3.Connection, product_id: int) -> OfficeProduct:
     row = db.execute(_PRODUCTS + " WHERE p.id = ?", (product_id,)).fetchone()
     if row is None:
         raise HTTPException(status_code=404, detail="Product not found")
-    return _product(row)
+    return _product(db, row)
 
 
 def _photo_type(data: bytes) -> str | None:
@@ -128,7 +173,7 @@ def router(data_dir: FilePath) -> APIRouter:
     def list_products() -> OfficeProducts:
         with connect(data_dir) as db:
             rows = db.execute(_PRODUCTS + " ORDER BY p.name COLLATE NOCASE, p.id")
-            return OfficeProducts(products=[_product(row) for row in rows])
+            return OfficeProducts(products=[_product(db, row) for row in rows.fetchall()])
 
     @api.get("/{product_id}")
     def get_product(product_id: ProductId) -> OfficeProduct:
@@ -145,14 +190,15 @@ def router(data_dir: FilePath) -> APIRouter:
                 (new.name, new.kind, new.text, photo),
             ).lastrowid
             assert product_id is not None
-            # A tea has all its sizes from the start; only 100 g is for sale until spec 006.
-            sizes = (None,) if new.kind == "teaware" else TEA_SIZES_G
-            for size in sizes:
-                sold = size in (None, 100)
+            # A tea has all its sizes from the start, with a price or not.
+            given: dict[int | None, NewVariant] = {v.size_g: v for v in new.variants}
+            for size in _sizes_of(new.kind):
+                variant = given.get(size)
                 db.execute(
                     "INSERT INTO variants (product_id, size_g, price_czk, stock)"
                     " VALUES (?, ?, ?, ?)",
-                    (product_id, size, new.price_czk if sold else None, new.stock if sold else 0),
+                    (product_id, size, variant.price_czk if variant else None,
+                     variant.stock if variant else 0),
                 )
             db.execute("COMMIT")
             return _load(db, product_id)
@@ -175,19 +221,31 @@ def router(data_dir: FilePath) -> APIRouter:
             # The write lock: no order can take stock between the check and the change.
             db.execute("BEGIN IMMEDIATE")
             product = _load(db, product_id)
-            stock = product.stock
+            current = next((v for v in product.variants if v.size_g == change.size_g), None)
+            if current is None:
+                raise HTTPException(status_code=422, detail={"reason": "size"})
+            # Teaware is taken out of the shop by hiding it, not by emptying its price.
+            if change.size_g is None and change.price_czk is None:
+                raise HTTPException(status_code=422, detail={"reason": "price"})
+            stock = current.stock
             # A stock the owner did not touch stays as it is now.
             if change.stock != change.seen_stock:
-                if change.seen_stock != product.stock:
+                if change.seen_stock != current.stock:
                     raise HTTPException(
-                        status_code=409, detail={"reason": "stock", "stock": product.stock}
+                        status_code=409, detail={"reason": "stock", "stock": current.stock}
                     )
                 stock = change.stock
-            db.execute(
+            saved = db.execute(
                 "UPDATE variants SET price_czk = ?, stock = ?"
                 " WHERE product_id = ? AND size_g IS ?",
-                (change.price_czk, stock, product_id, None if product.kind == "teaware" else 100),
-            )
+                (change.price_czk, stock, product_id, change.size_g),
+            ).rowcount
+            if not saved:
+                db.execute(
+                    "INSERT INTO variants (product_id, size_g, price_czk, stock)"
+                    " VALUES (?, ?, ?, ?)",
+                    (product_id, change.size_g, change.price_czk, stock),
+                )
             db.execute("COMMIT")
             return _load(db, product_id)
 

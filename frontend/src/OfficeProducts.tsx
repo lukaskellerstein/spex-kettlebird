@@ -5,15 +5,21 @@ import { goTo } from './navigate'
 import { OfficeNav } from './OfficeOrders'
 import { czk, KIND_NAMES, Waiting } from './parts'
 
+export interface OfficeVariant {
+  /** null for teaware, which has no sizes. */
+  size_g: number | null
+  price_czk: number | null
+  stock: number
+}
+
 export interface OfficeProduct {
   id: number
   name: string
   kind: Kind
   text: string
   photo_url: string
-  size_g: number | null
-  price_czk: number | null
-  stock: number
+  /** All sizes of the kind, with a price or not. */
+  variants: OfficeVariant[]
   hidden: boolean
 }
 
@@ -23,6 +29,8 @@ const PHOTO_TYPES = ['image/jpeg', 'image/png', 'image/webp']
 const PHOTO_RULE = 'The photo must be a JPEG, PNG or WebP of at most 5 MB.'
 const NUMBERS_RULE =
   'The price must be whole CZK from 1 to 1,000,000, the stock a whole number from 0 to 1,000,000.'
+const SIZES = [50, 100, 250]
+const NO_PRICE_RULE = 'A size with no price is not offered in the shop.'
 const FAILED = 'Something went wrong. Please try again.'
 
 interface Refusal {
@@ -96,11 +104,11 @@ function PhotoField({ label }: { label: string }) {
 }
 
 function NumberField(props: { name: string; label: string; min: number } & React.ComponentProps<'input'>) {
-  const { name, label, ...input } = props
+  const { name, label, id = name, ...input } = props
   return (
     <div className="field">
-      <label htmlFor={name}>{label}</label>
-      <input id={name} name={name} type="number" step={1} max={1_000_000} required {...input} />
+      <label htmlFor={id}>{label}</label>
+      <input id={id} name={name} type="number" step={1} max={1_000_000} required {...input} />
     </div>
   )
 }
@@ -158,8 +166,13 @@ function ProductList({ loaded }: { loaded: OfficeProduct[] }) {
           <img className="thumb" src={product.photo_url} alt="" />
           <a href={`/office/products/${product.id}`}>{product.name}</a>
           <span>{KIND_NAMES[product.kind]}</span>
-          <span>{product.price_czk === null ? 'No price' : czk(product.price_czk)}</span>
-          <span>{product.stock} in stock</span>
+          {product.variants.map((variant) => (
+            <span key={variant.size_g}>
+              {variant.size_g !== null && `${variant.size_g} g: `}
+              {variant.price_czk === null ? 'No price' : czk(variant.price_czk)},{' '}
+              {variant.stock} in stock
+            </span>
+          ))}
           <strong>{product.hidden ? 'Hidden' : 'In the shop'}</strong>
           <HideButton product={product} onChange={replace} />
         </li>
@@ -183,7 +196,56 @@ export function OfficeProductsPage() {
   )
 }
 
+/** The price and stock of a new product: one pair for teaware, one for each size of a tea. */
+function NewPrices({ teaware }: { teaware: boolean }) {
+  if (teaware) {
+    return (
+      <>
+        <NumberField name="price_czk" label="Price in CZK" min={1} />
+        <NumberField name="stock" label="Stock" min={0} />
+      </>
+    )
+  }
+  return (
+    <>
+      <p>{NO_PRICE_RULE} Give at least one size a price.</p>
+      {SIZES.map((size) => (
+        <fieldset key={size}>
+          <legend>{size} g</legend>
+          <NumberField
+            name={`price_czk_${size}`}
+            label={`Price of ${size} g in CZK`}
+            min={1}
+            required={false}
+          />
+          <NumberField
+            name={`stock_${size}`}
+            label={`Stock of ${size} g`}
+            min={0}
+            required={false}
+          />
+        </fieldset>
+      ))}
+    </>
+  )
+}
+
+/** An empty price is no price; an empty stock is none. */
+function newVariants(form: HTMLFormElement, teaware: boolean) {
+  const variant = (size_g: number | null, suffix: string) => {
+    const price = value(form, `price_czk${suffix}`)
+    return {
+      size_g,
+      price_czk: price === '' ? null : Number(price),
+      stock: Number(value(form, `stock${suffix}`)),
+    }
+  }
+  return teaware ? [variant(null, '')] : SIZES.map((size) => variant(size, `_${size}`))
+}
+
 export function NewProductPage() {
+  const [kind, setKind] = useState('')
+  const teaware = kind === 'teaware'
   const [message, setMessage] = useState<string | null>(null)
   const [sending, setSending] = useState(false)
 
@@ -193,6 +255,8 @@ export function NewProductPage() {
     const photo = chosenPhoto(form)
     if (!photo) return setMessage('Choose a photo.')
     if (photoRefused(photo)) return setMessage(PHOTO_RULE)
+    const variants = newVariants(form, teaware)
+    if (variants.every((v) => v.price_czk === null)) return setMessage('Give a price.')
     setMessage(null)
     setSending(true)
     try {
@@ -201,8 +265,7 @@ export function NewProductPage() {
         kind: value(form, 'kind'),
         text: value(form, 'text'),
         photo: await base64(photo),
-        price_czk: Number(value(form, 'price_czk')),
-        stock: Number(value(form, 'stock')),
+        variants,
       })
       if (!answer) return
       if (answer.ok) return goTo('/office/products')
@@ -223,7 +286,13 @@ export function NewProductPage() {
         <TextFields />
         <div className="field">
           <label htmlFor="kind">Kind</label>
-          <select id="kind" name="kind" required defaultValue="">
+          <select
+            id="kind"
+            name="kind"
+            required
+            value={kind}
+            onChange={(e) => setKind(e.target.value)}
+          >
             <option value="" disabled>
               Choose…
             </option>
@@ -233,11 +302,10 @@ export function NewProductPage() {
               </option>
             ))}
           </select>
-          <small>The kind cannot be changed later. A tea is sold as 100 g.</small>
+          <small>The kind cannot be changed later.</small>
         </div>
         <PhotoField label="Photo" />
-        <NumberField name="price_czk" label="Price in CZK" min={1} />
-        <NumberField name="stock" label="Stock" min={0} />
+        {kind !== '' && <NewPrices teaware={teaware} />}
         {message && <p role="alert">{message}</p>}
         <button type="submit" disabled={sending}>
           Add product
@@ -302,15 +370,19 @@ function DetailsForm({
 
 function PriceForm({
   product,
+  variant,
   onChange,
 }: {
   product: OfficeProduct
+  variant: OfficeVariant
   onChange: (changed: OfficeProduct) => void
 }) {
-  const [price, setPrice] = useState(String(product.price_czk ?? ''))
-  const [stock, setStock] = useState(String(product.stock))
+  const size = variant.size_g
+  const of = size === null ? '' : ` of ${size} g`
+  const [price, setPrice] = useState(String(variant.price_czk ?? ''))
+  const [stock, setStock] = useState(String(variant.stock))
   // The stock as last heard from the server.
-  const [seen, setSeen] = useState(product.stock)
+  const [seen, setSeen] = useState(variant.stock)
   const [message, setMessage] = useState<{ ok: boolean; words: string } | null>(null)
   const [sending, setSending] = useState(false)
   const refuse = (words: string) => setMessage({ ok: false, words })
@@ -321,16 +393,18 @@ function PriceForm({
     setSending(true)
     try {
       const answer = await send('PUT', `/api/office/products/${product.id}/price-stock`, {
-        price_czk: Number(price),
+        size_g: size,
+        price_czk: price === '' ? null : Number(price),
         stock: Number(stock),
         seen_stock: seen,
       })
       if (!answer) return
       if (answer.ok) {
         onChange(answer.data)
-        setStock(String(answer.data.stock))
-        setSeen(answer.data.stock)
-        setMessage({ ok: true, words: `Saved. ${answer.data.stock} in stock.` })
+        const saved = answer.data.variants.find((v) => v.size_g === size)!
+        setStock(String(saved.stock))
+        setSeen(saved.stock)
+        setMessage({ ok: true, words: `Saved. ${saved.stock} in stock.` })
       } else if (answer.refusal?.reason === 'stock' && answer.refusal.stock !== undefined) {
         const now = answer.refusal.stock
         setStock(String(now))
@@ -345,16 +419,19 @@ function PriceForm({
   }
 
   return (
-    <form aria-label="Price and stock" method="post" onSubmit={(e) => void submit(e)}>
-      <h2>Price and stock{product.size_g !== null && ` of ${product.size_g} g`}</h2>
+    <form aria-label={`Price and stock${of}`} method="post" onSubmit={(e) => void submit(e)}>
+      <h2>Price and stock{of}</h2>
       <NumberField
+        id={`price_czk${size ?? ''}`}
         name="price_czk"
         label="Price in CZK"
         min={1}
+        required={size === null}
         value={price}
         onChange={(e) => setPrice(e.target.value)}
       />
       <NumberField
+        id={`stock${size ?? ''}`}
         name="stock"
         label="Stock"
         min={0}
@@ -363,7 +440,7 @@ function PriceForm({
       />
       {message && <p role={message.ok ? 'status' : 'alert'}>{message.words}</p>}
       <button type="submit" disabled={sending}>
-        Save price and stock
+        Save price and stock{of}
       </button>
     </form>
   )
@@ -380,7 +457,15 @@ function ProductEditor({ loaded }: { loaded: OfficeProduct }) {
         <HideButton product={product} onChange={setProduct} />
       </p>
       <DetailsForm product={product} onChange={setProduct} />
-      <PriceForm product={product} onChange={setProduct} />
+      {product.kind !== 'teaware' && <p>{NO_PRICE_RULE}</p>}
+      {product.variants.map((variant) => (
+        <PriceForm
+          key={variant.size_g}
+          product={product}
+          variant={variant}
+          onChange={setProduct}
+        />
+      ))}
     </>
   )
 }

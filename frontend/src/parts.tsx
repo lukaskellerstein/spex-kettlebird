@@ -1,4 +1,4 @@
-import type { Kind, Loaded, Product } from './api'
+import type { Kind, Loaded, Product, Variant } from './api'
 
 export const KIND_NAMES: Record<Kind, string> = {
   green: 'Green tea',
@@ -10,18 +10,29 @@ export const KIND_NAMES: Record<Kind, string> = {
 
 export const czk = (amount: number) => `${amount.toLocaleString('en-US')} CZK`
 
+export const priceOfSize = ({ price_czk, size_g }: Pick<Variant, 'price_czk' | 'size_g'>) =>
+  `${czk(price_czk)}${size_g === null ? '' : ` / ${size_g} g`}`
+
+export function StockStatus({ inStock }: { inStock: boolean }) {
+  return (
+    <span className={inStock ? 'in-stock' : 'out-of-stock'}>
+      {inStock ? 'In stock' : 'Out of stock'}
+    </span>
+  )
+}
+
+/** The summary of a product: its lowest price, "from" for a tea, and whether any size is there. */
 export function PriceAndStock({ product }: { product: Product }) {
+  const [cheapest] = [...product.variants].sort((a, b) => a.price_czk - b.price_czk)
   return (
     <p className="price-and-stock">
-      {product.price_czk !== null && (
+      {cheapest && (
         <strong>
-          {czk(product.price_czk)}
-          {product.size_g !== null && ` / ${product.size_g} g`}
+          {cheapest.size_g !== null && 'from '}
+          {priceOfSize(cheapest)}
         </strong>
       )}
-      <span className={product.in_stock ? 'in-stock' : 'out-of-stock'}>
-        {product.in_stock ? 'In stock' : 'Out of stock'}
-      </span>
+      <StockStatus inStock={product.variants.some((v) => v.in_stock)} />
     </p>
   )
 }

@@ -154,3 +154,11 @@ test('an owner signs out', async () => {
   await waitFor(() => expect(goTo).toHaveBeenCalledWith('/office/sign-in'))
   expect(fetch).toHaveBeenCalledWith('/api/office/sign-out', expect.anything())
 })
+
+test('an order shows no size for teaware', async () => {
+  const pot = { name: 'Clay Pot', size_g: null, unit_price_czk: 890, quantity: 1 }
+  server({ '/api/office/orders/1001': [200, { ...order, lines: [pot] }] })
+  render(<App path="/office/orders/1001" />)
+
+  expect(await screen.findByText('Clay Pot')).toBeTruthy()
+})

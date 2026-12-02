@@ -13,7 +13,7 @@ from typing import Any
 import pytest
 from fastapi import APIRouter
 from fastapi.testclient import TestClient
-from test_orders import line, order, product, stock
+from test_orders import line, order, product, stock, ware
 
 from kettlebird import orders
 from kettlebird.main import create_app
@@ -269,7 +269,7 @@ def test_the_confirmation_email_is_saved_with_everything(
 ) -> None:
     tea = product(db, "Sencha", price=110)
     pot = product(db, "Pot", price=900, kind="teaware")
-    placed = client.post("/api/orders", json=order([line(tea, 2), line(pot)], 1219)).json()
+    placed = client.post("/api/orders", json=order([line(tea, 2), ware(pot)], 1219)).json()
     assert mails(data_dir) == []
 
     finish(client, placed, "paid")

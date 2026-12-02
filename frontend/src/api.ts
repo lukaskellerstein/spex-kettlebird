@@ -3,15 +3,21 @@ import { goTo } from './navigate'
 
 export type Kind = 'green' | 'black' | 'oolong' | 'herbal' | 'teaware'
 
+export interface Variant {
+  /** null for teaware, which has no sizes. */
+  size_g: number | null
+  price_czk: number
+  in_stock: boolean
+}
+
 export interface Product {
   id: number
   name: string
   kind: Kind
   text: string
   photo_url: string
-  size_g: number | null
-  price_czk: number | null
-  in_stock: boolean
+  /** The offered sizes, smallest first; teaware has its one variant. */
+  variants: Variant[]
 }
 
 export interface Catalogue {

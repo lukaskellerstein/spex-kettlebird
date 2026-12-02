@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, expect, test, vi } from 'vitest'
 import { App } from './App'
 import { goTo } from './navigate'
@@ -12,10 +12,20 @@ const tea: OfficeProduct = {
   kind: 'green',
   text: 'Grassy.',
   photo_url: '/photos/sencha.svg',
-  size_g: 100,
-  price_czk: 170,
-  stock: 5,
+  variants: [
+    { size_g: 50, price_czk: null, stock: 0 },
+    { size_g: 100, price_czk: 170, stock: 5 },
+    { size_g: 250, price_czk: 390, stock: 2 },
+  ],
   hidden: false,
+}
+
+const pot: OfficeProduct = {
+  ...tea,
+  id: 4,
+  name: 'Pot',
+  kind: 'teaware',
+  variants: [{ size_g: null, price_czk: 900, stock: 1 }],
 }
 
 /** Answers "METHOD url" with its status and body, and keeps what was sent. */
@@ -52,11 +62,18 @@ function fillNewProduct() {
   type('Name', 'Spring Dragon')
   type('Text', 'New.')
   type('Kind', 'oolong')
-  type('Price in CZK', '210')
-  type('Stock', '7')
+  type('Price of 100 g in CZK', '210')
+  type('Stock of 100 g', '7')
 }
 
-test('an owner adds a product with name, kind, text, photo, price and stock', async () => {
+/** The form of one size, or of teaware with ''. */
+const form = (of: string) => within(screen.getByRole('form', { name: `Price and stock${of}` }))
+const typeIn = (of: string, label: string, value: string) =>
+  fireEvent.change(form(of).getByLabelText(label), { target: { value } })
+const save = (of: string) =>
+  fireEvent.click(form(of).getByRole('button', { name: `Save price and stock${of}` }))
+
+test('an owner adds a tea with name, kind, text, photo, and price and stock of its sizes', async () => {
   const fetch = server({ 'POST /api/office/products': [201, tea] })
   render(<App path="/office/products/new" />)
 
@@ -70,9 +87,29 @@ test('an owner adds a product with name, kind, text, photo, price and stock', as
     kind: 'oolong',
     text: 'New.',
     photo: btoa('pixels'),
-    price_czk: 210,
-    stock: 7,
+    variants: [
+      { size_g: 50, price_czk: null, stock: 0 },
+      { size_g: 100, price_czk: 210, stock: 7 },
+      { size_g: 250, price_czk: null, stock: 0 },
+    ],
   })
+})
+
+test('an owner adds teaware with one price and stock and no size', async () => {
+  const fetch = server({ 'POST /api/office/products': [201, pot] })
+  render(<App path="/office/products/new" />)
+
+  type('Name', 'Pot')
+  type('Text', 'Clay.')
+  type('Kind', 'teaware')
+  expect(screen.getByRole('main').textContent).not.toMatch(/\d g\b|size/i)
+  type('Price in CZK', '900')
+  type('Stock', '1')
+  choose('Photo', png)
+  press('Add product')
+
+  await waitFor(() => expect(goTo).toHaveBeenCalledWith('/office/products'))
+  expect(sent(fetch).variants).toEqual([{ size_g: null, price_czk: 900, stock: 1 }])
 })
 
 test.each([
@@ -132,19 +169,61 @@ test('a new photo of the wrong type is not sent on change', async () => {
   expect(fetch).toHaveBeenCalledTimes(1)
 })
 
-test('an owner changes the price of a tea, for 100 g', async () => {
+test('an owner sets price and stock for each of the three sizes', async () => {
   const fetch = server({
     'GET /api/office/products/3': [200, tea],
-    'PUT /api/office/products/3/price-stock': [200, { ...tea, price_czk: 190 }],
+    'PUT /api/office/products/3/price-stock': [200, tea],
+  })
+  render(<App path="/office/products/3" />)
+  await screen.findByRole('heading', { name: 'Sencha' })
+
+  for (const size of [50, 100, 250]) {
+    const of = ` of ${size} g`
+    typeIn(of, 'Price in CZK', String(size * 2))
+    save(of)
+    await form(of).findByRole('status')
+  }
+
+  const bodies = fetch.mock.calls
+    .filter(([, init]) => init?.method)
+    .map(([, init]) => JSON.parse(String(init!.body)))
+  expect(bodies).toEqual([
+    { size_g: 50, price_czk: 100, stock: 0, seen_stock: 0 },
+    { size_g: 100, price_czk: 200, stock: 5, seen_stock: 5 },
+    { size_g: 250, price_czk: 500, stock: 2, seen_stock: 2 },
+  ])
+})
+
+test('an emptied price is sent as no price', async () => {
+  const fetch = server({
+    'GET /api/office/products/3': [200, tea],
+    'PUT /api/office/products/3/price-stock': [200, tea],
   })
   render(<App path="/office/products/3" />)
   await screen.findByRole('heading', { name: 'Price and stock of 100 g' })
 
-  type('Price in CZK', '190')
-  press('Save price and stock')
+  typeIn(' of 100 g', 'Price in CZK', '')
+  save(' of 100 g')
 
   expect((await screen.findByRole('status')).textContent).toBe('Saved. 5 in stock.')
-  expect(sent(fetch)).toEqual({ price_czk: 190, stock: 5, seen_stock: 5 })
+  expect(sent(fetch)).toEqual({ size_g: 100, price_czk: null, stock: 5, seen_stock: 5 })
+})
+
+test('teaware has one price and stock to edit and shows no size', async () => {
+  const fetch = server({
+    'GET /api/office/products/4': [200, pot],
+    'PUT /api/office/products/4/price-stock': [200, pot],
+  })
+  render(<App path="/office/products/4" />)
+  await screen.findByRole('heading', { name: 'Pot' })
+
+  expect(screen.getAllByRole('button', { name: /Save price and stock/ })).toHaveLength(1)
+  expect(screen.getByRole('main').textContent).not.toMatch(/\d g\b|size/i)
+  typeIn('', 'Price in CZK', '950')
+  save('')
+
+  await screen.findByRole('status')
+  expect(sent(fetch)).toEqual({ size_g: null, price_czk: 950, stock: 1, seen_stock: 1 })
 })
 
 test('when the stock changed meanwhile, the owner sees the new one and nothing is saved', async () => {
@@ -155,17 +234,17 @@ test('when the stock changed meanwhile, the owner sees the new one and nothing i
   render(<App path="/office/products/3" />)
   await screen.findByRole('heading', { name: 'Sencha' })
 
-  type('Stock', '8')
-  press('Save price and stock')
+  typeIn(' of 100 g', 'Stock', '8')
+  save(' of 100 g')
 
   expect((await screen.findByRole('alert')).textContent).toContain('is now 3')
-  expect((screen.getByLabelText('Stock') as HTMLInputElement).value).toBe('3')
+  expect((form(' of 100 g').getByLabelText('Stock') as HTMLInputElement).value).toBe('3')
 })
 
 test('the list shows hidden products too, and an owner hides and shows one', async () => {
-  const pot = { ...tea, id: 4, name: 'Pot', kind: 'teaware', size_g: null, hidden: true }
+  const hidden = { ...pot, hidden: true }
   const fetch = server({
-    'GET /api/office/products': [200, { products: [tea, pot] }],
+    'GET /api/office/products': [200, { products: [tea, hidden] }],
     'PUT /api/office/products/3/hidden': [200, { ...tea, hidden: true }],
     'PUT /api/office/products/4/hidden': [200, { ...pot, hidden: false }],
   })

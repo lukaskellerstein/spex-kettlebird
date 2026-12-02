@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { postJson, type Quote, type QuoteLine } from './api'
-import type { BasketLine } from './basket'
+import { lineKey, type BasketLine } from './basket'
 import { czk } from './parts'
 
 export async function fetchQuote(lines: BasketLine[]): Promise<Quote> {
@@ -36,8 +36,12 @@ export function useQuote(lines: BasketLine[]) {
   }
 }
 
-export function problemText(line: Pick<QuoteLine, 'problem' | 'available'>) {
-  if (line.problem === 'unavailable') return 'This product is no longer sold.'
+export function problemText(line: Pick<QuoteLine, 'problem' | 'available' | 'name' | 'size_g'>) {
+  if (line.problem === 'unavailable') {
+    // A name with it: the product is still in the shop, only this size is not.
+    const what = line.name !== null && line.size_g !== null ? 'size' : 'product'
+    return `This ${what} is no longer sold.`
+  }
   if (line.problem === 'out_of_stock') return 'Out of stock.'
   if (line.problem === 'not_enough_stock') return `Only ${line.available} in stock.`
   return null
@@ -70,7 +74,7 @@ export function QuoteLines({
   return (
     <ul className="lines">
       {lines.map((line) => (
-        <li key={line.product_id}>
+        <li key={lineKey(line)}>
           <span>
             <span>{line.name ?? 'Unavailable product'}</span>
             {line.size_g !== null && <span> {line.size_g} g</span>}

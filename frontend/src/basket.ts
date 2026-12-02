@@ -1,18 +1,25 @@
 import { useMemo, useSyncExternalStore } from 'react'
 
-/** The basket is all the store keeps in the browser: which products, and how many, */
+/** The basket is all the store keeps in the browser: which products and sizes, and how many, */
 export const BASKET_KEY = 'kettlebird.basket'
 /** and the secret link of the order made from it, to empty it once that order is paid. */
 export const ORDERED_KEY = 'kettlebird.basket.ordered'
 
+/** One line for each size of a tea; size_g is null for teaware. */
 export interface BasketLine {
   product_id: number
+  size_g: number | null
   quantity: number
 }
+
+type LineId = Pick<BasketLine, 'product_id' | 'size_g'>
+
+export const lineKey = (line: LineId) => `${line.product_id}-${line.size_g}`
 
 // The API's limits.
 const MAX_LINES = 100
 const MAX_QUANTITY = 1_000_000
+const SIZES: unknown[] = [50, 100, 250]
 
 const isCount = (value: unknown): value is number => Number.isSafeInteger(value) && Number(value) >= 1
 
@@ -25,13 +32,18 @@ function parse(stored: string): BasketLine[] {
     return []
   }
   if (!Array.isArray(data)) return []
-  const lines = new Map<number, number>()
+  const lines = new Map<string, BasketLine>()
   for (const item of data as (Partial<BasketLine> | null)[]) {
     if (isCount(item?.product_id) && isCount(item.quantity)) {
-      lines.set(item.product_id, Math.min(item.quantity, MAX_QUANTITY))
+      const line = {
+        product_id: item.product_id,
+        size_g: SIZES.includes(item.size_g) ? item.size_g! : null,
+        quantity: Math.min(item.quantity, MAX_QUANTITY),
+      }
+      lines.set(lineKey(line), line)
     }
   }
-  return [...lines].slice(0, MAX_LINES).map(([product_id, quantity]) => ({ product_id, quantity }))
+  return [...lines.values()].slice(0, MAX_LINES)
 }
 
 const stored = () => localStorage.getItem(BASKET_KEY) ?? '[]'
@@ -51,10 +63,10 @@ const changed = () => listeners.forEach((listener) => listener())
 export const readBasket = () => parse(stored())
 
 /** Adds the line or changes its quantity; 0 removes it. */
-export function setQuantity(productId: number, quantity: number) {
+export function setQuantity({ product_id, size_g }: LineId, quantity: number) {
   const lines = readBasket()
-  const index = lines.findIndex((line) => line.product_id === productId)
-  const line = { product_id: productId, quantity }
+  const line = { product_id, size_g, quantity }
+  const index = lines.findIndex((other) => lineKey(other) === lineKey(line))
   if (index === -1) lines.push(line)
   else lines[index] = line
   localStorage.setItem(BASKET_KEY, JSON.stringify(lines.filter((l) => l.quantity > 0)))

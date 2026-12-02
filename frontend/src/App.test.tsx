@@ -9,9 +9,7 @@ const sencha: Product = {
   kind: 'green',
   text: 'A grassy green tea.',
   photo_url: '/photos/sencha.svg',
-  size_g: 100,
-  price_czk: 1170,
-  in_stock: true,
+  variants: [{ size_g: 100, price_czk: 1170, in_stock: true }],
 }
 const pot: Product = {
   id: 8,
@@ -19,9 +17,15 @@ const pot: Product = {
   kind: 'teaware',
   text: 'A plain pot.',
   photo_url: '/photos/pot.svg',
-  size_g: null,
-  price_czk: 890,
-  in_stock: false,
+  variants: [{ size_g: null, price_czk: 890, in_stock: false }],
+}
+const sizes: Product = {
+  ...sencha,
+  variants: [
+    { size_g: 50, price_czk: 95, in_stock: false },
+    { size_g: 100, price_czk: 170, in_stock: true },
+    { size_g: 250, price_czk: 390, in_stock: false },
+  ],
 }
 
 function answer(status: number, body: unknown) {
@@ -60,26 +64,64 @@ test('each listed product shows photo, name, short text, price in CZK and stock'
   expect(within(tea).getByRole('link').getAttribute('href')).toBe('/products/3')
   expect(within(tea).getByText('Sencha')).toBeTruthy()
   expect(within(tea).getByText('A grassy green tea.')).toBeTruthy()
-  expect(within(tea).getByText('1,170 CZK / 100 g')).toBeTruthy()
+  expect(within(tea).getByText('from 1,170 CZK / 100 g')).toBeTruthy()
   expect(within(tea).getByText('In stock')).toBeTruthy()
   expect(within(ware).getByText('890 CZK')).toBeTruthy()
   expect(within(ware).getByText('Out of stock')).toBeTruthy()
 })
 
-test('the product page shows photo, text, price and stock status', async () => {
-  const fetch = answer(200, sencha)
+test('the shop page shows a tea from its lowest price, in stock if any size is', async () => {
+  answer(200, { groups: [{ kind: 'green', products: [sizes] }] })
+  render(<App path="/" />)
+
+  expect(await screen.findByText('from 95 CZK / 50 g')).toBeTruthy()
+  expect(screen.getByText('In stock')).toBeTruthy()
+  expect(screen.queryByText(/170|390/)).toBeNull()
+})
+
+test('a tea with no size in stock is out of stock on the shop page', async () => {
+  const sold = sizes.variants.map((v) => ({ ...v, in_stock: false }))
+  answer(200, { groups: [{ kind: 'green', products: [{ ...sizes, variants: sold }] }] })
+  render(<App path="/" />)
+
+  expect(await screen.findByText('Out of stock')).toBeTruthy()
+})
+
+test('the product page offers each size with its own price and stock status', async () => {
+  const fetch = answer(200, sizes)
   render(<App path="/products/3" />)
 
   expect(await screen.findByRole('heading', { name: 'Sencha' })).toBeTruthy()
   expect(fetch).toHaveBeenCalledWith('/api/products/3')
   expect(screen.getByRole('img').getAttribute('src')).toBe('/photos/sencha.svg')
   expect(screen.getByText('A grassy green tea.')).toBeTruthy()
-  expect(screen.getByText('1,170 CZK / 100 g')).toBeTruthy()
-  expect(screen.getByText('In stock')).toBeTruthy()
+  const radios = screen.getAllByRole<HTMLInputElement>('radio')
+  expect(radios.map((r) => r.closest('label')!.textContent)).toEqual([
+    '95 CZK / 50 gOut of stock',
+    '170 CZK / 100 gIn stock',
+    '390 CZK / 250 gOut of stock',
+  ])
+  // The first size in stock is chosen; one with none cannot be.
+  expect(radios.map((r) => [r.checked, r.disabled])).toEqual([
+    [false, true],
+    [true, false],
+    [false, true],
+  ])
+  expect(screen.getByRole('button', { name: 'Add to basket' })).toBeTruthy()
+})
+
+test('a teapot or cup shows a price and stock status and no size choice', async () => {
+  answer(200, { ...pot, variants: [{ size_g: null, price_czk: 890, in_stock: true }] })
+  render(<App path="/products/8" />)
+
+  expect(await screen.findByText('890 CZK')).toBeTruthy()
+  expect(screen.queryByRole('radio')).toBeNull()
+  expect(screen.getByRole('main').textContent).not.toMatch(/\d g\b|size|from/i)
+  expect(screen.getByRole('button', { name: 'Add to basket' })).toBeTruthy()
 })
 
 test('a product with no price shows no price and is out of stock', async () => {
-  answer(200, { ...sencha, price_czk: null, in_stock: false })
+  answer(200, { ...sencha, variants: [] })
   render(<App path="/products/3" />)
 
   expect(await screen.findByText('Out of stock')).toBeTruthy()

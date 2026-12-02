@@ -14,7 +14,7 @@ from typing import Annotated, Literal
 from fastapi import APIRouter, HTTPException
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, StrictBool, StrictInt
 
-from kettlebird.catalogue import SHOP_PRODUCTS
+from kettlebird.catalogue import OF_ITS_KIND
 from kettlebird.confirmation import confirmation
 from kettlebird.db import connect
 from kettlebird.mail import Mailer
@@ -42,16 +42,18 @@ class Strict(BaseModel):
 
 class LineIn(Strict):
     product_id: Annotated[StrictInt, Field(ge=1, le=2**63 - 1)]
+    # The size of a tea; None for teaware.
+    size_g: Literal[50, 100, 250] | None = None
     quantity: Annotated[StrictInt, Field(ge=1, le=1_000_000)]
 
 
-def _each_product_once(lines: list[LineIn]) -> list[LineIn]:
-    if len({line.product_id for line in lines}) != len(lines):
-        raise ValueError("Each product may be on one line only")
+def _each_size_once(lines: list[LineIn]) -> list[LineIn]:
+    if len({(line.product_id, line.size_g) for line in lines}) != len(lines):
+        raise ValueError("Each size of a product may be on one line only")
     return lines
 
 
-Lines = Annotated[list[LineIn], Field(max_length=100), AfterValidator(_each_product_once)]
+Lines = Annotated[list[LineIn], Field(max_length=100), AfterValidator(_each_size_once)]
 
 
 def required_text(value: str) -> str:
@@ -147,6 +149,15 @@ class PlacedOrder(Order):
     token: str
 
 
+# A product in the shop, with the variant of the asked size if it has one.
+_LINE = f"""
+    SELECT p.name, p.photo, v.id AS variant_id, v.price_czk, v.stock
+    FROM products p
+    LEFT JOIN variants v ON {OF_ITS_KIND} AND v.size_g IS ?
+    WHERE p.hidden = 0 AND p.id = ?
+"""
+
+
 def _price(db: sqlite3.Connection, lines: list[LineIn], shipping_czk: int) -> tuple[
     Quote, list[int | None]
 ]:
@@ -155,8 +166,9 @@ def _price(db: sqlite3.Connection, lines: list[LineIn], shipping_czk: int) -> tu
     variants: list[int | None] = []
     goods = 0
     for line in lines:
-        # No row: unknown or hidden. No price: not offered. Both say nothing about the product.
-        row = db.execute(SHOP_PRODUCTS + " AND p.id = ?", (line.product_id,)).fetchone()
+        # No row: unknown or hidden, and nothing is said about it. A row with no price: the
+        # product is in the shop, but this size of it is not offered.
+        row = db.execute(_LINE, (line.size_g, line.product_id)).fetchone()
         offered = row is not None and row["price_czk"] is not None
         price: int | None = row["price_czk"] if offered else None
         line_total = None if price is None else price * line.quantity
@@ -174,9 +186,10 @@ def _price(db: sqlite3.Connection, lines: list[LineIn], shipping_czk: int) -> tu
             QuoteLine(
                 product_id=line.product_id,
                 quantity=line.quantity,
-                name=row["name"] if offered else None,
-                size_g=row["size_g"] if offered else None,
-                photo_url=f"/photos/{row['photo']}" if offered else None,
+                name=None if row is None else row["name"],
+                # As asked, so that the browser knows which of its lines this is.
+                size_g=line.size_g,
+                photo_url=None if row is None else f"/photos/{row['photo']}",
                 unit_price_czk=price,
                 line_total_czk=line_total,
                 available=available,

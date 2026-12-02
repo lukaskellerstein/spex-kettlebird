@@ -15,9 +15,7 @@ const sencha: Product = {
   kind: 'green',
   text: 'A grassy green tea.',
   photo_url: '/photos/sencha.svg',
-  size_g: 100,
-  price_czk: 170,
-  in_stock: true,
+  variants: [{ size_g: 100, price_czk: 170, in_stock: true }],
 }
 
 /** A stand-in for the API: it prices whatever basket it is sent, as the server does. */
@@ -43,7 +41,7 @@ const placed = {
 }
 
 function quote(lines: BasketLine[]): Quote {
-  const quoted: QuoteLine[] = lines.map(({ product_id, quantity }) => {
+  const quoted: QuoteLine[] = lines.map(({ product_id, size_g, quantity }) => {
     const available = store.stock[product_id] ?? 0
     const known = product_id in store.stock
     const price = known ? store.price[product_id] : null
@@ -52,7 +50,7 @@ function quote(lines: BasketLine[]): Quote {
       quantity,
       available,
       name: known ? `Tea ${product_id}` : null,
-      size_g: known ? 100 : null,
+      size_g,
       photo_url: known ? '/photos/p.svg' : null,
       unit_price_czk: price,
       line_total_czk: price === null ? null : price * quantity,
@@ -93,7 +91,21 @@ beforeEach(() => {
       }
       if (url === '/api/orders/secret-token') return reply(200, { ...placed, ...store.saved })
       if (url === '/api/products/3') return reply(200, sencha)
-      if (url === '/api/products/5') return reply(200, { ...sencha, id: 5, in_stock: false })
+      if (url === '/api/products/5') return reply(200, {
+          ...sencha,
+          id: 5,
+          variants: [{ size_g: 100, price_czk: 170, in_stock: false }],
+        })
+      if (url === '/api/products/6') {
+        return reply(200, {
+          ...sencha,
+          id: 3,
+          variants: [
+            { size_g: 50, price_czk: 95, in_stock: true },
+            { size_g: 250, price_czk: 390, in_stock: true },
+          ],
+        })
+      }
       if (url === '/api/products') return reply(200, { groups: [] })
       return reply(404, {})
     }),
@@ -121,14 +133,14 @@ test('a product in stock can be added, up to its stock and no further', async ()
 
   fireEvent.click(add)
   await screen.findByText('Added to your basket.')
-  expect(saved()).toEqual([{ product_id: 3, quantity: 1 }])
+  expect(saved()).toEqual([{ product_id: 3, size_g: 100, quantity: 1 }])
   fireEvent.click(add)
-  await waitFor(() => expect(saved()).toEqual([{ product_id: 3, quantity: 2 }]))
+  await waitFor(() => expect(saved()).toEqual([{ product_id: 3, size_g: 100, quantity: 2 }]))
   expect(screen.getByRole('link', { name: 'Basket (2)' })).toBeTruthy()
 
   fireEvent.click(add)
   await screen.findByText('Only 2 in stock.')
-  expect(saved()).toEqual([{ product_id: 3, quantity: 2 }])
+  expect(saved()).toEqual([{ product_id: 3, size_g: 100, quantity: 2 }])
 })
 
 test('an out-of-stock product has no button to add it', async () => {
@@ -139,19 +151,19 @@ test('an out-of-stock product has no button to add it', async () => {
 })
 
 test('the quantity can be changed, never above the stock, and the line removed', async () => {
-  fill([{ product_id: 3, quantity: 1 }])
+  fill([{ product_id: 3, size_g: 100, quantity: 1 }])
   render(<App path="/basket" />)
-  const quantity = await screen.findByLabelText('Quantity of Tea 3')
+  const quantity = await screen.findByLabelText('Quantity of Tea 3, 100 g')
 
   fireEvent.change(quantity, { target: { value: '2' } })
-  expect(saved()).toEqual([{ product_id: 3, quantity: 2 }])
+  expect(saved()).toEqual([{ product_id: 3, size_g: 100, quantity: 2 }])
   fireEvent.change(quantity, { target: { value: '50' } })
-  expect(saved()).toEqual([{ product_id: 3, quantity: 2 }])
+  expect(saved()).toEqual([{ product_id: 3, size_g: 100, quantity: 2 }])
   fireEvent.change(quantity, { target: { value: '0' } })
   fireEvent.change(quantity, { target: { value: '' } })
-  expect(saved()).toEqual([{ product_id: 3, quantity: 2 }])
+  expect(saved()).toEqual([{ product_id: 3, size_g: 100, quantity: 2 }])
 
-  fireEvent.click(screen.getByRole('button', { name: 'Remove Tea 3' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Remove Tea 3, 100 g' }))
   expect(saved()).toEqual([])
   expect(await screen.findByText(/Your basket is empty/)).toBeTruthy()
 })
@@ -165,7 +177,7 @@ test('the basket survives a page reload', async () => {
   render(<App path="/basket" />)
 
   expect(await screen.findByText('Tea 3')).toBeTruthy()
-  expect((screen.getByLabelText('Quantity of Tea 3') as HTMLInputElement).value).toBe('1')
+  expect((screen.getByLabelText('Quantity of Tea 3, 100 g') as HTMLInputElement).value).toBe('1')
 })
 
 test.each(['not json', '{"a":1}', '[{"product_id":"3","quantity":-1}, null]'])(
@@ -182,8 +194,8 @@ test.each(['/basket', '/checkout'])(
   '%s shows each line, the shipping charge and the total from the server',
   async (path) => {
     fill([
-      { product_id: 3, quantity: 2 },
-      { product_id: 4, quantity: 1 },
+      { product_id: 3, size_g: 100, quantity: 2 },
+      { product_id: 4, size_g: null, quantity: 1 },
     ])
     render(<App path={path} />)
 
@@ -197,8 +209,8 @@ test.each(['/basket', '/checkout'])(
 
 test('lines that are hidden or short of stock are reported and stop the checkout', async () => {
   fill([
-    { product_id: 3, quantity: 4 },
-    { product_id: 9, quantity: 1 },
+    { product_id: 3, size_g: 100, quantity: 4 },
+    { product_id: 9, size_g: 100, quantity: 1 },
   ])
   render(<App path="/basket" />)
 
@@ -209,11 +221,11 @@ test('lines that are hidden or short of stock are reported and stop the checkout
   fireEvent.click(screen.getByRole('button', { name: 'Change to 2' }))
   fireEvent.click(screen.getByRole('button', { name: 'Remove unavailable product' }))
   expect(await screen.findByRole('link', { name: 'Go to checkout' })).toBeTruthy()
-  expect(saved()).toEqual([{ product_id: 3, quantity: 2 }])
+  expect(saved()).toEqual([{ product_id: 3, size_g: 100, quantity: 2 }])
 })
 
 async function checkout() {
-  fill([{ product_id: 3, quantity: 2 }])
+  fill([{ product_id: 3, size_g: 100, quantity: 2 }])
   render(<App path="/checkout" />)
   await screen.findByText('Tea 3')
 }
@@ -291,11 +303,11 @@ test.each(['602 00', '60200'])(
         postcode,
         email: 'jana@example.com',
         accept_terms: true,
-        lines: [{ product_id: 3, quantity: 2 }],
+        lines: [{ product_id: 3, size_g: 100, quantity: 2 }],
         expected_total_czk: 439,
       },
     ])
-    expect(saved()).toEqual([{ product_id: 3, quantity: 2 }])
+    expect(saved()).toEqual([{ product_id: 3, size_g: 100, quantity: 2 }])
   },
 )
 
@@ -350,14 +362,14 @@ test('a paid order shows its number and empties the basket it came from, once', 
 
   // A later basket is not emptied by opening the old order again.
   cleanup()
-  fill([{ product_id: 4, quantity: 1 }])
+  fill([{ product_id: 4, size_g: null, quantity: 1 }])
   render(<App path="/orders/secret-token" />)
   await screen.findByRole('heading', { name: 'Order 1001' })
-  expect(saved()).toEqual([{ product_id: 4, quantity: 1 }])
+  expect(saved()).toEqual([{ product_id: 4, size_g: null, quantity: 1 }])
 })
 
 test('a failed or cancelled payment is said and the basket is kept', async () => {
-  fill([{ product_id: 3, quantity: 2 }])
+  fill([{ product_id: 3, size_g: 100, quantity: 2 }])
   localStorage.setItem(ORDERED_KEY, 'secret-token')
   store.saved = { status: 'payment_failed', payment_url: null }
   render(<App path="/orders/secret-token" />)
@@ -366,7 +378,7 @@ test('a failed or cancelled payment is said and the basket is kept', async () =>
   expect(screen.getByText(/no longer reserved/)).toBeTruthy()
   expect(screen.getByRole('link', { name: 'Go to your basket' })).toBeTruthy()
   expect(screen.queryByRole('link', { name: 'Pay now' })).toBeNull()
-  expect(saved()).toEqual([{ product_id: 3, quantity: 2 }])
+  expect(saved()).toEqual([{ product_id: 3, size_g: 100, quantity: 2 }])
 })
 
 test.each([
@@ -415,11 +427,67 @@ test('only the basket is stored: no cookie, no session storage, no customer deta
   expect(sessionStorage.length).toBe(0)
   expect(Object.keys(localStorage).sort()).toEqual([BASKET_KEY, ORDERED_KEY])
   expect(localStorage.getItem(ORDERED_KEY)).toBe('secret-token')
-  expect(saved().map((l) => Object.keys(l))).toEqual([['product_id', 'quantity']])
+  expect(saved().map((l) => Object.keys(l))).toEqual([['product_id', 'size_g', 'quantity']])
 })
 
 test('the page loads no script, style or picture from another site', () => {
   expect(html).not.toMatch(/(src|href)=["'](https?:)?\/\//)
   const { dependencies } = JSON.parse(manifest)
   expect(Object.keys(dependencies)).toEqual(['react', 'react-dom'])
+})
+
+test('two sizes of one tea are two lines, each changed and removed on its own', async () => {
+  fill([
+    { product_id: 3, size_g: 50, quantity: 1 },
+    { product_id: 3, size_g: 250, quantity: 1 },
+  ])
+  render(<App path="/basket" />)
+  const small = await screen.findByLabelText('Quantity of Tea 3, 50 g')
+  expect(screen.getByText('50 g')).toBeTruthy()
+  expect(screen.getByText('250 g')).toBeTruthy()
+
+  fireEvent.change(small, { target: { value: '2' } })
+  expect(saved().map((l) => [l.size_g, l.quantity])).toEqual([
+    [50, 2],
+    [250, 1],
+  ])
+  fireEvent.click(await screen.findByRole('button', { name: 'Remove Tea 3, 250 g' }))
+  expect(saved()).toEqual([{ product_id: 3, size_g: 50, quantity: 2 }])
+})
+
+test('teaware in the basket shows no size', async () => {
+  fill([{ product_id: 4, size_g: null, quantity: 1 }])
+  render(<App path="/basket" />)
+
+  expect(await screen.findByLabelText('Quantity of Tea 4')).toBeTruthy()
+  expect(screen.getByRole('main').textContent).not.toMatch(/\d g\b|size/i)
+})
+
+test('the size picked on the product page is the one added to the basket', async () => {
+  render(<App path="/products/6" />)
+
+  fireEvent.click(await addButton())
+  await screen.findByText('Added to your basket.')
+  fireEvent.click(screen.getByRole('radio', { name: /250 g/ }))
+  expect(screen.queryByText('Added to your basket.')).toBeNull()
+  fireEvent.click(await addButton())
+  await screen.findByText('Added to your basket.')
+
+  expect(saved()).toEqual([
+    { product_id: 3, size_g: 50, quantity: 1 },
+    { product_id: 3, size_g: 250, quantity: 1 },
+  ])
+})
+
+test('the saved order shows the size of each tea', async () => {
+  store.saved = {
+    lines: [
+      { name: 'Sencha', size_g: 50, unit_price_czk: 95, quantity: 1 },
+      { name: 'Sencha', size_g: 250, unit_price_czk: 390, quantity: 1 },
+    ],
+  }
+  render(<App path="/orders/secret-token" />)
+
+  expect(await screen.findByText('Sencha, 50 g')).toBeTruthy()
+  expect(screen.getByText('Sencha, 250 g')).toBeTruthy()
 })

@@ -62,8 +62,12 @@ Sign in and open **Products**. It lists every product, also the hidden ones.
 
 - **Add a product:** press *Add a product* and fill in the name, kind, text, photo, price and
   stock. The photo must be a JPEG, PNG or WebP of at most 5 MB. The kind cannot be changed
-  later. A tea is sold as 100 g for now.
-- **Change it:** open the product. *Name, text and photo* and *Price and stock* are saved
+  later.
+- **Sizes:** a tea is sold as 50 g, 100 g and 250 g, each with its own price and stock. A size
+  with no price is not offered; empty the price to stop selling that size. Teapots and cups
+  have one price and stock. A store set up before sizes may already hold a 50 g or 250 g
+  price, which is now on sale: check these for each tea.
+- **Change it:** open the product. *Name, text and photo* and each *Price and stock* are saved
   separately. Orders already placed keep their old names and prices.
 - **Stock** is what can still be ordered. Goods in orders, paid or awaiting payment, are
   already taken out of it. If it changed while you were editing, nothing is saved: check the
