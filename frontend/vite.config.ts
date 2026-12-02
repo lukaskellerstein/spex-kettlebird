@@ -5,6 +5,6 @@ const api = 'http://localhost:8000'
 
 export default defineConfig({
   plugins: [react()],
-  server: { proxy: { '/api': api, '/photos': api } },
+  server: { proxy: { '/api': api, '/photos': api, '/fake-pay': api } },
   test: { environment: 'jsdom', testTimeout: 10000 },
 })

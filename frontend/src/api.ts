@@ -75,6 +75,8 @@ export interface Order {
   lines: { name: string; size_g: number | null; unit_price_czk: number; quantity: number }[]
   shipping_czk: number
   total_czk: number
+  /** Where to pay, only while the order can still be paid. */
+  payment_url: string | null
 }
 
 export interface PlacedOrder extends Order {

@@ -1,19 +1,28 @@
 """One app that serves the API, the product photos and the built web UI."""
 
 import os
+from functools import partial
 from pathlib import Path
 
-from fastapi import FastAPI, HTTPException
+from fastapi import Depends, FastAPI, HTTPException
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
 from kettlebird import catalogue, orders
 from kettlebird.db import init_store, photos_dir
+from kettlebird.fake_payments import FakePayments
+from kettlebird.mail import FolderMailer, Mailer
+from kettlebird.payments import PaymentProvider
 
 _REPO = Path(__file__).resolve().parents[2]
 
 
-def create_app(data_dir: Path | None = None, web_dir: Path | None = None) -> FastAPI:
+def create_app(
+    data_dir: Path | None = None,
+    web_dir: Path | None = None,
+    payments: PaymentProvider | None = None,
+    mailer: Mailer | None = None,
+) -> FastAPI:
     data = data_dir or Path(os.environ.get("KETTLEBIRD_DATA_DIR", _REPO / "data"))
     web = web_dir or Path(os.environ.get("KETTLEBIRD_WEB_DIR", _REPO / "frontend" / "dist"))
     index = web / "index.html"
@@ -23,10 +32,16 @@ def create_app(data_dir: Path | None = None, web_dir: Path | None = None) -> Fas
     shipping_czk = orders.shipping_from_settings()
 
     init_store(data)
+    # The fakes, until a real provider and real mail replace them here.
+    payments = payments or FakePayments(data / "fake-payments")
+    mailer = mailer or FolderMailer(data / "mail")
 
     app = FastAPI(title="Kettlebird")
-    app.include_router(catalogue.router(data))
-    app.include_router(orders.router(data, shipping_czk))
+    # Orders not paid in time are closed before anything reads the stock or an order.
+    expire = [Depends(partial(orders.expire_unpaid, data))]
+    app.include_router(catalogue.router(data), dependencies=expire)
+    app.include_router(orders.router(data, shipping_czk, payments), dependencies=expire)
+    app.include_router(payments.router(partial(orders.settle, data, mailer)))
     app.mount("/photos", StaticFiles(directory=photos_dir(data)), name="photos")
     app.mount("/assets", StaticFiles(directory=web / "assets"), name="assets")
 

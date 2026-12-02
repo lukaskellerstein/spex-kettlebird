@@ -21,10 +21,26 @@ for example in your shell or hosting settings).
 - The database and photos are kept in the Docker volume `data`, so they are still
   there after the next start. `docker compose down --volumes` **deletes them**.
 
+## Orders and payment
+
+An order reserves its stock. It is released if the payment fails or is cancelled, or if
+the order is not paid within 30 minutes.
+
+Each paid order gets one confirmation email, saved as an `.eml` file in the `mail` folder
+of the data. In Docker:
+
+    docker compose exec store ls /data/mail
+    docker compose cp store:/data/mail ./mail-copy
+
+These files hold customers' names and addresses. If an email cannot be saved, the order
+stays paid, `docker compose logs` names the order number, and it is not sent again.
+
 ## Before the store opens
 
-- **It cannot take payments yet.** Customers can place orders, which are saved as awaiting
-  payment and reserve their stock. Until payment is built, nothing releases that stock.
+- **Payment is fake.** After ordering, the customer gets a test-mode page with Pay, Fail and
+  Cancel. No money is taken, so anyone can "pay" for free.
+- **Email is fake.** Nothing is sent. Each confirmation is saved as a file (see below).
+- Do not open the store to the public until both are replaced with real ones.
 - **The privacy, terms and withdrawal pages are drafts.** Fill in everything in
   [brackets] (`frontend/src/LegalPages.tsx`) and have the text checked by a lawyer.
 

@@ -10,7 +10,7 @@ from kettlebird.samples import SAMPLES, placeholder_svg
 KINDS = ("green", "black", "oolong", "herbal", "teaware")
 TEA_SIZES_G = (50, 100, 250)
 
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 
 # "payment_failed" also stands for an order that expired unpaid.
 ORDER_STATUSES = ("awaiting_payment", "paid", "payment_failed", "shipped")
@@ -79,6 +79,10 @@ ORDER_SCHEMA = (
 )
 
 
+# Version 3. Where the customer pays an order.
+PAYMENT_SCHEMA = ("ALTER TABLE orders ADD COLUMN payment_url TEXT",)
+
+
 def database_path(data_dir: Path) -> Path:
     return data_dir / "kettlebird.db"
 
@@ -112,6 +116,9 @@ def init_store(data_dir: Path) -> None:
             _add_samples(db, photos_dir(data_dir))
         if version < 2:
             for statement in ORDER_SCHEMA:
+                db.execute(statement)
+        if version < 3:
+            for statement in PAYMENT_SCHEMA:
                 db.execute(statement)
             db.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
         db.execute("COMMIT")

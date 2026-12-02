@@ -1,7 +1,8 @@
 import { useState, type FormEvent } from 'react'
 import { postJson, type PlacedOrder } from './api'
 import { EmptyBasket } from './BasketPage'
-import { useBasket } from './basket'
+import { basketOrdered, useBasket } from './basket'
+import { goTo } from './navigate'
 import { OrderSummary } from './OrderPage'
 import { Waiting } from './parts'
 import { QuoteLines, Totals, useQuote } from './quote'
@@ -73,7 +74,7 @@ export function CheckoutPage() {
   const [sending, setSending] = useState(false)
   const [placed, setPlaced] = useState<PlacedOrder | null>(null)
 
-  if (placed) return <OrderSummary order={placed} />
+  if (placed) return <OrderSummary order={placed} token={placed.token} />
 
   const blocked = quote?.lines.some((line) => line.problem) ?? false
 
@@ -96,9 +97,11 @@ export function CheckoutPage() {
       })
       if (response.status === 201) {
         const order = (await response.json()) as PlacedOrder
-        // A reload now shows the saved order and cannot place it a second time.
+        basketOrdered(order.token)
+        // A reload or a step back now shows the saved order and cannot place it a second time.
         window.history.replaceState(null, '', `/orders/${order.token}`)
         setPlaced(order)
+        if (order.payment_url) goTo(order.payment_url)
         return
       }
       if (response.status === 409) {

@@ -1,9 +1,13 @@
-"""The basket's price and the placing of orders. Every price comes from the database."""
+"""The basket's price, the placing of orders and what payment does to them.
 
+Every price comes from the database. Payment is used only through kettlebird.payments.
+"""
+
+import logging
 import os
 import secrets
 import sqlite3
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Annotated, Literal
 
@@ -11,9 +15,15 @@ from fastapi import APIRouter, HTTPException
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, StrictBool, StrictInt
 
 from kettlebird.catalogue import SHOP_PRODUCTS
+from kettlebird.confirmation import confirmation
 from kettlebird.db import connect
+from kettlebird.mail import Mailer
+from kettlebird.payments import Outcome, PaymentProvider, PaymentRequest
 
 DEFAULT_SHIPPING_CZK = 99
+PAY_WITHIN = timedelta(minutes=30)
+
+log = logging.getLogger(__name__)
 
 Problem = Literal["unavailable", "out_of_stock", "not_enough_stock"]
 
@@ -128,6 +138,8 @@ class Order(BaseModel):
     lines: list[OrderLine]
     shipping_czk: int
     total_czk: int
+    # Only while the order can still be paid.
+    payment_url: str | None
 
 
 class PlacedOrder(Order):
@@ -176,6 +188,10 @@ def _price(db: sqlite3.Connection, lines: list[LineIn], shipping_czk: int) -> tu
     return Quote(lines=quoted, shipping_czk=shipping, total_czk=goods + shipping), variants
 
 
+def _now() -> str:
+    return datetime.now(UTC).isoformat(timespec="seconds")
+
+
 def _place(db: sqlite3.Connection, order: OrderIn, shipping_czk: int) -> PlacedOrder:
     """Save the order and take its stock. The caller holds the write lock."""
     quote, variants = _price(db, order.lines, shipping_czk)
@@ -185,7 +201,7 @@ def _place(db: sqlite3.Connection, order: OrderIn, shipping_czk: int) -> PlacedO
         raise HTTPException(status_code=409, detail={"reason": "price"})
 
     token = secrets.token_urlsafe(32)
-    now = datetime.now(UTC).isoformat(timespec="seconds")
+    now = _now()
     number = db.execute(
         "INSERT INTO orders (token, status, name, street, city, postcode, email,"
         " shipping_czk, total_czk, created_at, terms_accepted_at)"
@@ -211,7 +227,10 @@ def _place(db: sqlite3.Connection, order: OrderIn, shipping_czk: int) -> PlacedO
 
 def _load(db: sqlite3.Connection, token: str) -> Order | None:
     row = db.execute(
-        "SELECT number, status, shipping_czk, total_czk FROM orders WHERE token = ?", (token,)
+        "SELECT number, status, shipping_czk, total_czk,"
+        " CASE status WHEN 'awaiting_payment' THEN payment_url END AS payment_url"
+        " FROM orders WHERE token = ?",
+        (token,),
     ).fetchone()
     if row is None:
         return None
@@ -223,7 +242,74 @@ def _load(db: sqlite3.Connection, token: str) -> Order | None:
     return Order(**dict(row), lines=[OrderLine(**dict(line)) for line in lines])
 
 
-def router(data_dir: Path, shipping_czk: int) -> APIRouter:
+def _close_unpaid(db: sqlite3.Connection, number: int) -> None:
+    """End an order that is still unpaid and put its stock back, once."""
+    closed = db.execute(
+        "UPDATE orders SET status = 'payment_failed', ended_at = ?"
+        " WHERE number = ? AND status = 'awaiting_payment'",
+        (_now(), number),
+    ).rowcount
+    if not closed:
+        return
+    for line in db.execute(
+        "SELECT variant_id, quantity FROM order_lines WHERE order_number = ?", (number,)
+    ).fetchall():
+        db.execute(
+            "UPDATE variants SET stock = stock + ? WHERE id = ?",
+            (line["quantity"], line["variant_id"]),
+        )
+
+
+_OVERDUE = "SELECT number FROM orders WHERE status = 'awaiting_payment' AND created_at <= ?"
+
+
+def _expire(db: sqlite3.Connection) -> None:
+    """Close the orders that were not paid in time. The caller holds the write lock."""
+    cutoff = (datetime.now(UTC) - PAY_WITHIN).isoformat(timespec="seconds")
+    for row in db.execute(_OVERDUE, (cutoff,)).fetchall():
+        _close_unpaid(db, row["number"])
+
+
+def expire_unpaid(data_dir: Path) -> None:
+    cutoff = (datetime.now(UTC) - PAY_WITHIN).isoformat(timespec="seconds")
+    with connect(data_dir) as db:
+        # Most requests find nothing, and then take no write lock.
+        if db.execute(_OVERDUE, (cutoff,)).fetchone() is None:
+            return
+        db.execute("BEGIN IMMEDIATE")
+        _expire(db)
+        db.execute("COMMIT")
+
+
+def settle(data_dir: Path, mailer: Mailer, number: int, outcome: Outcome) -> None:
+    """Take in the provider's result. Only an order that awaits payment changes."""
+    with connect(data_dir) as db:
+        db.execute("BEGIN IMMEDIATE")
+        _expire(db)
+        newly_paid = False
+        if outcome == "paid":
+            newly_paid = bool(
+                db.execute(
+                    "UPDATE orders SET status = 'paid', paid_at = ?"
+                    " WHERE number = ? AND status = 'awaiting_payment'",
+                    (_now(), number),
+                ).rowcount
+            )
+            row = db.execute("SELECT status FROM orders WHERE number = ?", (number,)).fetchone()
+            if row is not None and row["status"] == "payment_failed":
+                log.warning("Order %s was paid after it was closed; it stays closed", number)
+        else:
+            _close_unpaid(db, number)
+        db.execute("COMMIT")
+        # After COMMIT, and only for the one call that made the order paid.
+        if newly_paid:
+            try:
+                mailer.send(confirmation(db, number))
+            except Exception:
+                log.exception("The confirmation email of order %s was not sent", number)
+
+
+def router(data_dir: Path, shipping_czk: int, payments: PaymentProvider) -> APIRouter:
     api = APIRouter(prefix="/api")
 
     @api.post("/basket")
@@ -239,6 +325,19 @@ def router(data_dir: Path, shipping_czk: int) -> APIRouter:
             db.execute("BEGIN IMMEDIATE")
             placed = _place(db, order, shipping_czk)
             db.execute("COMMIT")
+            # Outside the lock: a real provider takes its time to answer.
+            try:
+                url = payments.start(
+                    PaymentRequest(placed.number, placed.total_czk, f"/orders/{placed.token}")
+                )
+            except Exception:
+                log.exception("The payment of order %s could not be started", placed.number)
+                db.execute("BEGIN IMMEDIATE")
+                _close_unpaid(db, placed.number)
+                db.execute("COMMIT")
+                raise HTTPException(status_code=502, detail="Payment is not available") from None
+            db.execute("UPDATE orders SET payment_url = ? WHERE number = ?", (url, placed.number))
+        placed.payment_url = url
         return placed
 
     @api.get("/orders/{token}")

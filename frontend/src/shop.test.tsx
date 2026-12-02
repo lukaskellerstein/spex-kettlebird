@@ -2,9 +2,12 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import html from '../index.html?raw'
 import manifest from '../package.json?raw'
-import type { Product, Quote, QuoteLine } from './api'
+import type { Order, Product, Quote, QuoteLine } from './api'
 import { App } from './App'
-import { BASKET_KEY, type BasketLine } from './basket'
+import { BASKET_KEY, ORDERED_KEY, type BasketLine } from './basket'
+import { goTo } from './navigate'
+
+vi.mock('./navigate', () => ({ goTo: vi.fn() }))
 
 const sencha: Product = {
   id: 3,
@@ -22,6 +25,8 @@ interface Store {
   stock: Record<number, number>
   price: Record<number, number>
   orders: unknown[]
+  /** What the saved order looks like when its link is opened. */
+  saved: Partial<Order>
   answerOrder: () => { status: number; body: unknown }
 }
 
@@ -34,6 +39,7 @@ const placed = {
   lines: [{ name: 'Sencha', size_g: 100, unit_price_czk: 170, quantity: 2 }],
   shipping_czk: 99,
   total_czk: 439,
+  payment_url: '/fake-pay/abc',
 }
 
 function quote(lines: BasketLine[]): Quote {
@@ -71,6 +77,7 @@ beforeEach(() => {
     stock: { 3: 2, 4: 5 },
     price: { 3: 170, 4: 900 },
     orders: [],
+    saved: {},
     answerOrder: () => ({ status: 201, body: placed }),
   }
   vi.stubGlobal(
@@ -84,7 +91,7 @@ beforeEach(() => {
         const { status, body } = store.answerOrder()
         return reply(status, body)
       }
-      if (url === '/api/orders/secret-token') return reply(200, placed)
+      if (url === '/api/orders/secret-token') return reply(200, { ...placed, ...store.saved })
       if (url === '/api/products/3') return reply(200, sencha)
       if (url === '/api/products/5') return reply(200, { ...sencha, id: 5, in_stock: false })
       if (url === '/api/products') return reply(200, { groups: [] })
@@ -96,6 +103,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup()
   vi.unstubAllGlobals()
+  vi.mocked(goTo).mockClear()
 })
 
 const fill = (lines: BasketLine[]) => localStorage.setItem(BASKET_KEY, JSON.stringify(lines))
@@ -273,6 +281,8 @@ test.each(['602 00', '60200'])(
     expect(await screen.findByRole('heading', { name: 'Order 1001' })).toBeTruthy()
     expect(screen.getByText(/awaiting payment/)).toBeTruthy()
     expect(window.location.pathname).toBe('/orders/secret-token')
+    expect(goTo).toHaveBeenCalledExactlyOnceWith('/fake-pay/abc')
+    expect(screen.getByRole('link', { name: 'Pay now' }).getAttribute('href')).toBe('/fake-pay/abc')
     expect(store.orders).toEqual([
       {
         name: 'Jana Nováková',
@@ -321,6 +331,44 @@ test('the saved order can be opened again by its link', async () => {
   expect(screen.getByTestId('total').textContent).toBe('439 CZK')
 })
 
+test('a paid order shows its number and empties the basket it came from, once', async () => {
+  await checkout()
+  fillForm()
+  acceptTerms()
+  submit()
+  await screen.findByRole('heading', { name: 'Order 1001' })
+  cleanup()
+
+  store.saved = { status: 'paid', payment_url: null }
+  render(<App path="/orders/secret-token" />)
+
+  expect(await screen.findByRole('heading', { name: 'Order 1001' })).toBeTruthy()
+  expect(screen.getByText(/Your order is paid/)).toBeTruthy()
+  expect(screen.queryByRole('link', { name: 'Pay now' })).toBeNull()
+  await waitFor(() => expect(saved()).toEqual([]))
+  expect(screen.getByRole('link', { name: 'Basket' })).toBeTruthy()
+
+  // A later basket is not emptied by opening the old order again.
+  cleanup()
+  fill([{ product_id: 4, quantity: 1 }])
+  render(<App path="/orders/secret-token" />)
+  await screen.findByRole('heading', { name: 'Order 1001' })
+  expect(saved()).toEqual([{ product_id: 4, quantity: 1 }])
+})
+
+test('a failed or cancelled payment is said and the basket is kept', async () => {
+  fill([{ product_id: 3, quantity: 2 }])
+  localStorage.setItem(ORDERED_KEY, 'secret-token')
+  store.saved = { status: 'payment_failed', payment_url: null }
+  render(<App path="/orders/secret-token" />)
+
+  expect(await screen.findByText(/payment did not happen/)).toBeTruthy()
+  expect(screen.getByText(/no longer reserved/)).toBeTruthy()
+  expect(screen.getByRole('link', { name: 'Go to your basket' })).toBeTruthy()
+  expect(screen.queryByRole('link', { name: 'Pay now' })).toBeNull()
+  expect(saved()).toEqual([{ product_id: 3, quantity: 2 }])
+})
+
 test.each([
   '/',
   '/products/3',
@@ -365,7 +413,8 @@ test('only the basket is stored: no cookie, no session storage, no customer deta
 
   expect(cookies).not.toHaveBeenCalled()
   expect(sessionStorage.length).toBe(0)
-  expect(Object.keys(localStorage)).toEqual([BASKET_KEY])
+  expect(Object.keys(localStorage).sort()).toEqual([BASKET_KEY, ORDERED_KEY])
+  expect(localStorage.getItem(ORDERED_KEY)).toBe('secret-token')
   expect(saved().map((l) => Object.keys(l))).toEqual([['product_id', 'quantity']])
 })
 
