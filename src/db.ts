@@ -45,6 +45,7 @@ CREATE TABLE IF NOT EXISTS order_lines (
   order_id      INTEGER NOT NULL REFERENCES orders (id) ON DELETE CASCADE,
   product_id    INTEGER NOT NULL,
   name          TEXT NOT NULL,
+  grams         INTEGER NOT NULL DEFAULT 0,
   price_hellers INTEGER NOT NULL,
   quantity      INTEGER NOT NULL CHECK (quantity > 0)
 );
@@ -90,6 +91,9 @@ export function openDb(file: string): DatabaseSync {
   // A database made before orders could be shipped has no shipped_at yet.
   const cols = db.prepare("PRAGMA table_info(orders)").all() as { name: string }[];
   if (!cols.some((c) => c.name === "shipped_at")) db.exec("ALTER TABLE orders ADD COLUMN shipped_at TEXT");
+  // Order lines made before sizes have no size: 0 means "no size".
+  const lineCols = db.prepare("PRAGMA table_info(order_lines)").all() as { name: string }[];
+  if (!lineCols.some((c) => c.name === "grams")) db.exec("ALTER TABLE order_lines ADD COLUMN grams INTEGER NOT NULL DEFAULT 0");
   // Teas made before sizes existed move to the sizes table.
   moveTeasToSizes(db);
   return db;

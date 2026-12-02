@@ -4,7 +4,12 @@ import type { AddressInfo } from "node:net";
 import { createApp } from "../src/app.ts";
 import { openDb } from "../src/db.ts";
 import { addToBasket, getBasket } from "../src/basket.ts";
-import { getProduct, insertProduct } from "../src/products.ts";
+import { getSizes, insertProduct } from "../src/products.ts";
+
+/** The stock of a tea in the default 100 g size, which is what a basket line without a size buys. */
+function stockOf(db: ReturnType<typeof openDb>, id: number): number {
+  return getSizes(db, id).find((s) => s.grams === 100)!.stock;
+}
 import { placeOrder } from "../src/orders.ts";
 import { createFakePayments } from "../src/payment.ts";
 
@@ -57,8 +62,8 @@ test("a good payment saves the order with lines, prices, address, email, status 
       { product_id: b, name: "Tea B", price_hellers: 25050, quantity: 1 },
     ],
   );
-  assert.equal(getProduct(db, a)!.stock, 3);
-  assert.equal(getProduct(db, b)!.stock, 2);
+  assert.equal(stockOf(db, a), 3);
+  assert.equal(stockOf(db, b), 2);
   assert.equal(getBasket(db, "s1").lines.length, 0);
 });
 
@@ -81,7 +86,7 @@ test("a failed payment leaves no order, the same stock and the basket", async ()
   if (!r.ok) assert.equal(r.reason, "payment");
   assert.equal((db.prepare("SELECT count(*) AS n FROM orders").get() as { n: number }).n, 0);
   assert.equal((db.prepare("SELECT count(*) AS n FROM order_lines").get() as { n: number }).n, 0);
-  assert.equal(getProduct(db, a)!.stock, 5);
+  assert.equal(stockOf(db, a), 5);
   assert.equal(getBasket(db, "s1").lines[0]!.quantity, 2);
 });
 
@@ -90,7 +95,7 @@ test("the magic token fails the payment too", async () => {
   addToBasket(db, "s1", a, 1);
   const r = await placeOrder(db, createFakePayments(), "s1", form, "fail");
   assert.equal(r.ok, false);
-  assert.equal(getProduct(db, a)!.stock, 5);
+  assert.equal(stockOf(db, a), 5);
 });
 
 test("an empty basket is not charged", async () => {
@@ -114,7 +119,7 @@ test("two orders at once cannot take the same last item", async () => {
   assert.equal([r1, r2].filter((r) => r.ok).length, 1);
   const loser = [r1, r2].find((r) => !r.ok)!;
   assert.ok(!loser.ok && loser.reason === "stock");
-  assert.equal(getProduct(db, last)!.stock, 0);
+  assert.equal(stockOf(db, last), 0);
   assert.equal((db.prepare("SELECT count(*) AS n FROM orders").get() as { n: number }).n, 1);
   assert.equal(payments.refunds.length, 1); // the customer who lost is not charged
 });
@@ -126,7 +131,7 @@ test("stock never goes below 0 even when the basket asks for more than is left",
   addToBasket(db, "s2", p, 2);
   const payments = createFakePayments();
   await Promise.all([placeOrder(db, payments, "s1", form), placeOrder(db, payments, "s2", form)]);
-  assert.equal(getProduct(db, p)!.stock, 0);
+  assert.equal(stockOf(db, p), 0);
 });
 
 test("over HTTP: a good payment redirects to the order, a failed one keeps the basket", async () => {
@@ -154,13 +159,13 @@ test("over HTTP: a good payment redirects to the order, a failed one keeps the b
     const failed = await post({ payment_token: "fail" });
     assert.equal(failed.status, 402);
     assert.ok((await failed.text()).includes("Your basket is kept"));
-    assert.equal(getProduct(db, a)!.stock, 5);
+    assert.equal(stockOf(db, a), 5);
     assert.ok((await (await fetch(`${url}/basket`, { headers: { cookie } })).text()).includes("Tea A"));
 
     const ok = await post();
     assert.equal(ok.status, 303);
     assert.match(ok.headers.get("location")!, /^\/order\/1\/done$/);
-    assert.equal(getProduct(db, a)!.stock, 4);
+    assert.equal(stockOf(db, a), 4);
   } finally {
     await new Promise((resolve) => server.close(resolve));
   }

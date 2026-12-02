@@ -40,8 +40,16 @@ export async function placeOrder(
   try {
     db.exec("BEGIN IMMEDIATE");
     const take = db.prepare("UPDATE products SET stock = stock - ? WHERE id = ? AND hidden = 0 AND stock >= ?");
+    // A tea line takes the stock of its size only.
+    const takeSize = db.prepare(
+      `UPDATE product_sizes SET stock = stock - ?1 WHERE product_id = ?2 AND grams = ?3 AND stock >= ?1
+         AND EXISTS (SELECT 1 FROM products WHERE id = ?2 AND hidden = 0)`,
+    );
     for (const l of lines) {
-      if (Number(take.run(l.quantity, l.productId, l.quantity).changes) !== 1) {
+      const taken = l.grams
+        ? takeSize.run(l.quantity, l.productId, l.grams)
+        : take.run(l.quantity, l.productId, l.quantity);
+      if (Number(taken.changes) !== 1) {
         throw new StockGone(l.name);
       }
     }
@@ -65,9 +73,9 @@ export async function placeOrder(
       );
     const orderId = Number(order.lastInsertRowid);
     const addLine = db.prepare(
-      "INSERT INTO order_lines (order_id, product_id, name, price_hellers, quantity) VALUES (?, ?, ?, ?, ?)",
+      "INSERT INTO order_lines (order_id, product_id, name, grams, price_hellers, quantity) VALUES (?, ?, ?, ?, ?, ?)",
     );
-    for (const l of lines) addLine.run(orderId, l.productId, l.name, l.priceHellers, l.quantity);
+    for (const l of lines) addLine.run(orderId, l.productId, l.name, l.grams, l.priceHellers, l.quantity);
     db.prepare("DELETE FROM basket_items WHERE session = ?").run(session);
     // The confirmation is queued in the same transaction as the order, so a paid order always has one.
     db.prepare("INSERT INTO outbox (order_id) VALUES (?)").run(orderId);
