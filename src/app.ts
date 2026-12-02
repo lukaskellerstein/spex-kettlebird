@@ -4,7 +4,7 @@ import type { DatabaseSync } from "node:sqlite";
 import { readFile } from "node:fs/promises";
 import { extname, join } from "node:path";
 import { esc, formatCzk, page } from "./html.ts";
-import { getProductBySlug } from "./products.ts";
+import { KIND_LABELS, getProductBySlug, listVisibleByKind } from "./products.ts";
 
 export type App = {
   db: DatabaseSync;
@@ -42,6 +42,27 @@ const health: Handler = ({ res }) => {
   res.end("ok");
 };
 
+const catalog: Handler = ({ app, res }) => {
+  const groups = listVisibleByKind(app.db)
+    .map(
+      (g) => `<section>
+<h2>${esc(KIND_LABELS[g.kind])}</h2>
+<ul class="grid">
+${g.products
+  .map(
+    (p) => `<li><a href="/products/${encodeURIComponent(p.slug)}">
+<img src="/photos/${encodeURIComponent(p.photo)}" alt="${esc(p.name)}" width="200">
+<div>${esc(p.name)}</div></a>
+<div class="price">${formatCzk(p.priceHellers)}</div></li>`,
+  )
+  .join("\n")}
+</ul>
+</section>`,
+    )
+    .join("\n");
+  sendHtml(res, 200, page("Tea, teapots and cups", `<h1>Our tea</h1>\n${groups}`));
+};
+
 const productPage: Handler = ({ app, res, params }) => {
   const product = getProductBySlug(app.db, params[0]!);
   if (!product) return notFound(res);
@@ -68,6 +89,7 @@ const photo: Handler = async ({ res, params }) => {
 };
 
 const routes: { method: string; pattern: RegExp; handler: Handler }[] = [
+  { method: "GET", pattern: /^\/$/, handler: catalog },
   { method: "GET", pattern: /^\/health$/, handler: health },
   { method: "GET", pattern: /^\/products\/([^/]+)$/, handler: productPage },
   { method: "GET", pattern: /^\/photos\/([^/]+)$/, handler: photo },

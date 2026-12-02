@@ -60,6 +60,27 @@ export function getProduct(db: DatabaseSync, id: number): Product | undefined {
   return r && fromRow(r);
 }
 
+/** The heading of each group in the catalog. */
+export const KIND_LABELS: Record<Kind, string> = {
+  green: "Green tea",
+  black: "Black tea",
+  oolong: "Oolong tea",
+  herbal: "Herbal tea",
+  teapot: "Teapots",
+  cup: "Cups",
+};
+
+/** Visible products, grouped by kind in the order of KINDS. Empty groups are left out. */
+export function listVisibleByKind(db: DatabaseSync): { kind: Kind; products: Product[] }[] {
+  const rows = db
+    .prepare("SELECT * FROM products WHERE hidden = 0 ORDER BY name COLLATE NOCASE")
+    .all() as Row[];
+  const all = rows.map(fromRow);
+  return KINDS.map((kind) => ({ kind, products: all.filter((p) => p.kind === kind) })).filter(
+    (g) => g.products.length > 0,
+  );
+}
+
 export function getProductBySlug(db: DatabaseSync, slug: string): Product | undefined {
   const r = db.prepare("SELECT * FROM products WHERE slug = ?").get(slug) as Row | undefined;
   return r && fromRow(r);
