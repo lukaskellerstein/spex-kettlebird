@@ -89,3 +89,21 @@ class StockGone extends Error {
     this.product = product;
   }
 }
+
+export type OrderRow = {
+  id: number;
+  createdAt: string;
+  name: string;
+  totalHellers: number;
+  status: string;
+};
+
+/** All orders for the back office, newest first. */
+export function listOrders(db: DatabaseSync): OrderRow[] {
+  return db
+    .prepare(
+      `SELECT id, created_at AS createdAt, name, total_hellers AS totalHellers, status
+       FROM orders ORDER BY created_at DESC, id DESC`,
+    )
+    .all() as OrderRow[];
+}

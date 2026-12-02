@@ -22,7 +22,7 @@ import {
   startSession,
 } from "./auth.ts";
 import { randomBytes } from "node:crypto";
-import { placeOrder } from "./orders.ts";
+import { listOrders, placeOrder } from "./orders.ts";
 import { defaultPayments } from "./payment.ts";
 import type { PaymentProvider } from "./payment.ts";
 import { FORM_FIELDS, orderTotals, validateCheckout } from "./checkout.ts";
@@ -386,7 +386,7 @@ const adminHome: Handler = ({ app, res }) => {
     page(
       "Back office",
       `<h1>Back office</h1>
-<p><a href="/admin/products/new">Add a product</a></p>
+<p><a href="/admin/products/new">Add a product</a> · <a href="/admin/orders">Orders</a></p>
 <table>
 <thead><tr><th>Product</th><th>Kind</th><th>Price</th><th>Stock</th><th></th></tr></thead>
 <tbody>
@@ -408,6 +408,35 @@ function editFormHtml(p: Product, v: EditForm, errors: Partial<Record<keyof Edit
 <button type="submit">Save</button>
 </form>`;
 }
+
+const adminOrders: Handler = ({ app, res }) => {
+  const rows = listOrders(app.db)
+    .map(
+      (o) => `<tr>
+<td>#${o.id}</td>
+<td>${esc(o.createdAt.slice(0, 10))}</td>
+<td>${esc(o.name)}</td>
+<td>${formatCzk(o.totalHellers)}</td>
+<td>${esc(o.status)}</td>
+</tr>`,
+    )
+    .join("\n");
+  sendHtml(
+    res,
+    200,
+    page(
+      "Orders",
+      `<h1>Orders</h1>
+<table>
+<thead><tr><th>Number</th><th>Date</th><th>Name</th><th>Total</th><th>Status</th></tr></thead>
+<tbody>
+${rows}
+</tbody>
+</table>
+<p><a href="/admin">Back</a></p>`,
+    ),
+  );
+};
 
 function adminProduct(app: App, idText: string): Product | undefined {
   return /^\d{1,9}$/.test(idText) ? getProduct(app.db, Number(idText)) : undefined;
@@ -558,6 +587,7 @@ const routes: { method: string; pattern: RegExp; handler: Handler }[] = [
   { method: "POST", pattern: /^\/admin\/login$/, handler: loginSubmit },
   { method: "POST", pattern: /^\/admin\/logout$/, handler: logout },
   { method: "GET", pattern: /^\/admin\/?$/, handler: adminHome },
+  { method: "GET", pattern: /^\/admin\/orders\/?$/, handler: adminOrders },
   { method: "GET", pattern: /^\/admin\/products\/new$/, handler: newProductPage },
   { method: "POST", pattern: /^\/admin\/products$/, handler: createProduct },
   { method: "GET", pattern: /^\/admin\/products\/([^/]+)\/edit$/, handler: editProductPage },
