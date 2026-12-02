@@ -1,23 +1,13 @@
 """Spec 001. A5 and A6 are also checked on the page in frontend/src/test/001.test.tsx."""
 
-import sqlite3
 from pathlib import Path
-from typing import Any
 
 from fastapi.testclient import TestClient
+from helpers import sql
 
 from app.main import create_app
 
 ROOT = Path(__file__).resolve().parents[2]
-
-
-def sql(data_dir: Path, query: str, *args: Any) -> list[Any]:
-    conn = sqlite3.connect(data_dir / "kettlebird.db")
-    try:
-        with conn:
-            return conn.execute(query, args).fetchall()
-    finally:
-        conn.close()
 
 
 def test_a1_one_command_starts_front_page_and_api(client: TestClient) -> None:

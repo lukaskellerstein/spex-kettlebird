@@ -21,12 +21,13 @@ package = false
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-pythonpath = ["."]
+pythonpath = [".", "tests"]
 timeout = 30
 
 [tool.mypy]
 strict = true
 files = ["app", "tests"]
+mypy_path = "tests"
 
 [tool.ruff]
 line-length = 100

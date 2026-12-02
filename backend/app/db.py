@@ -26,6 +26,30 @@ CREATE TABLE IF NOT EXISTS variants (
     stock INTEGER NOT NULL DEFAULT 0 CHECK (stock >= 0)
 );
 CREATE UNIQUE INDEX IF NOT EXISTS variants_size ON variants (product_id, ifnull(size, 0));
+CREATE TABLE IF NOT EXISTS orders (
+    id INTEGER PRIMARY KEY,
+    token TEXT NOT NULL UNIQUE,  -- the order's secret address, so ids cannot be guessed
+    created_at REAL NOT NULL,
+    status TEXT NOT NULL CHECK (status IN ('awaiting_payment', 'paid', 'failed', 'expired')),
+    shipped_at REAL,
+    name TEXT NOT NULL,
+    email TEXT NOT NULL,
+    street TEXT NOT NULL,
+    city TEXT NOT NULL,
+    postcode TEXT NOT NULL,
+    shipping INTEGER NOT NULL,
+    total INTEGER NOT NULL
+);
+-- Name and price are copied, so a later product change leaves the order as it was.
+CREATE TABLE IF NOT EXISTS order_lines (
+    id INTEGER PRIMARY KEY,
+    order_id INTEGER NOT NULL REFERENCES orders (id),
+    variant_id INTEGER NOT NULL REFERENCES variants (id),
+    name TEXT NOT NULL,
+    size INTEGER,
+    unit_price INTEGER NOT NULL,
+    quantity INTEGER NOT NULL CHECK (quantity > 0)
+);
 """
 
 

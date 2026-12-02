@@ -40,5 +40,6 @@ IDEA.md lines 11-13.
 - D2 2026-12-02 Czech addresses only, with a 5-digit postcode (my pick, ok)
 - D3 2026-12-02 Stock is reserved when the order is placed (my pick, ok)
 - D4 2026-12-02 Draft legal pages, marked unchecked; someone qualified must review them before real sales (my pick, ok)
+- D5 2026-12-02 The basket is kept in the browser; one line holds at most 99 pieces (build)
 
 ## Changes
