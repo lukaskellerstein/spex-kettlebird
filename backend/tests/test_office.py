@@ -140,7 +140,7 @@ def test_a_wrong_email_and_a_wrong_password_get_the_same_refusal(client: TestCli
 def office_calls(client: TestClient) -> list[tuple[str, str]]:
     paths = client.app.openapi()["paths"]  # type: ignore[attr-defined]
     return [
-        (method, path.replace("{number}", "1001"))
+        (method, path.replace("{number}", "1001").replace("{product_id}", "1"))
         for path, methods in paths.items()
         if path.startswith("/api/office/")
         and path not in ("/api/office/setup", "/api/office/sign-in")
@@ -159,7 +159,7 @@ def test_every_back_office_call_is_refused_without_a_session(
 
     calls = office_calls(client)
 
-    assert len(calls) == 4
+    assert len(calls) == 10
     for method, path in calls:
         response = client.request(method, path)
         assert response.status_code == 401, path

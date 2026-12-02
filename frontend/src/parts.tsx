@@ -1,4 +1,12 @@
-import type { Loaded, Product } from './api'
+import type { Kind, Loaded, Product } from './api'
+
+export const KIND_NAMES: Record<Kind, string> = {
+  green: 'Green tea',
+  black: 'Black tea',
+  oolong: 'Oolong',
+  herbal: 'Herbal tea',
+  teaware: 'Teaware',
+}
 
 export const czk = (amount: number) => `${amount.toLocaleString('en-US')} CZK`
 

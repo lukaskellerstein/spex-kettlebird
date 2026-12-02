@@ -3,6 +3,7 @@ import { useBasket } from './basket'
 import { CheckoutPage } from './CheckoutPage'
 import { PrivacyPage, TermsPage, WithdrawalPage } from './LegalPages'
 import { NewOrdersPage, OfficeOrderPage } from './OfficeOrders'
+import { EditProductPage, NewProductPage, OfficeProductsPage } from './OfficeProducts'
 import { SetupPage, SignInPage } from './OfficeSignIn'
 import { OrderPage } from './OrderPage'
 import { NotFound } from './parts'
@@ -14,6 +15,8 @@ const PAGES: Record<string, () => React.JSX.Element> = {
   '/basket': BasketPage,
   '/checkout': CheckoutPage,
   '/office': NewOrdersPage,
+  '/office/products': OfficeProductsPage,
+  '/office/products/new': NewProductPage,
   '/office/sign-in': SignInPage,
   '/office/setup': SetupPage,
   '/privacy': PrivacyPage,
@@ -33,6 +36,8 @@ function page(path: string) {
   if (order) return <OrderPage token={order[1]} />
   const officeOrder = /^\/office\/orders\/([1-9]\d{0,14})\/?$/.exec(path)
   if (officeOrder) return <OfficeOrderPage number={officeOrder[1]} />
+  const officeProduct = /^\/office\/products\/([1-9]\d{0,14})\/?$/.exec(path)
+  if (officeProduct) return <EditProductPage id={officeProduct[1]} />
   return <NotFound />
 }
 

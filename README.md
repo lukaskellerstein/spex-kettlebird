@@ -56,6 +56,21 @@ twice and signs that owner out everywhere:
 3. Pack it and send it, then press **Mark as shipped**. The time is recorded and the order
    leaves the list. This cannot be undone.
 
+## Handle products
+
+Sign in and open **Products**. It lists every product, also the hidden ones.
+
+- **Add a product:** press *Add a product* and fill in the name, kind, text, photo, price and
+  stock. The photo must be a JPEG, PNG or WebP of at most 5 MB. The kind cannot be changed
+  later. A tea is sold as 100 g for now.
+- **Change it:** open the product. *Name, text and photo* and *Price and stock* are saved
+  separately. Orders already placed keep their old names and prices.
+- **Stock** is what can still be ordered. Goods in orders, paid or awaiting payment, are
+  already taken out of it. If it changed while you were editing, nothing is saved: check the
+  new number and save again.
+- **Stop selling:** press **Hide**. The product leaves the shop and cannot be ordered.
+  **Show** brings it back. Products cannot be deleted.
+
 ## Back up the data
 
 Everything the store keeps is in its data: the database (`kettlebird.db`, with orders and

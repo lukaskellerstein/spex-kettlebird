@@ -1,4 +1,4 @@
-"""The back office: the orders to ship. Every route here needs a signed-in owner."""
+"""The back office: the orders to ship and the products. Every route needs a signed-in owner."""
 
 import sqlite3
 from pathlib import Path as FilePath
@@ -7,6 +7,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException, Path, Request, Response
 from pydantic import BaseModel
 
+from kettlebird import office_products
 from kettlebird.db import connect
 from kettlebird.orders import OrderLine, now_utc
 from kettlebird.owners import COOKIE, Settings, forget_session, signed_in
@@ -102,4 +103,5 @@ def router(data_dir: FilePath, settings: Settings) -> APIRouter:
                 raise HTTPException(status_code=409, detail="The order is not paid")
             return _load(db, number)
 
+    api.include_router(office_products.router(data_dir))
     return api

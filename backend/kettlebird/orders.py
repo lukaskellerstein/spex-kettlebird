@@ -54,7 +54,7 @@ def _each_product_once(lines: list[LineIn]) -> list[LineIn]:
 Lines = Annotated[list[LineIn], Field(max_length=100), AfterValidator(_each_product_once)]
 
 
-def _text(value: str) -> str:
+def required_text(value: str) -> str:
     value = " ".join(value.split())
     if not value or not value.isprintable():
         raise ValueError("Required")
@@ -71,7 +71,7 @@ def _email(value: str) -> str:
     return value
 
 
-Text = Annotated[str, Field(max_length=200), AfterValidator(_text)]
+Text = Annotated[str, Field(max_length=200), AfterValidator(required_text)]
 # The same rules as the form: frontend/src/CheckoutPage.tsx
 Postcode = Annotated[
     str, Field(pattern=r"^\s*[0-9]{3} ?[0-9]{2}\s*$"), AfterValidator(_postcode)

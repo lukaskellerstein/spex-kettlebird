@@ -44,7 +44,7 @@ def create_app(
     app.include_router(orders.router(data, shipping_czk, payments), dependencies=expire)
     app.include_router(payments.router(partial(orders.settle, data, mailer)))
     app.include_router(owners.router(data, settings))
-    app.include_router(office.router(data, settings))
+    app.include_router(office.router(data, settings), dependencies=expire)
     app.mount("/photos", StaticFiles(directory=photos_dir(data)), name="photos")
     app.mount("/assets", StaticFiles(directory=web / "assets"), name="assets")
 

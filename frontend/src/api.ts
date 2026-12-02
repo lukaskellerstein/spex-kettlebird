@@ -89,9 +89,11 @@ export interface PlacedOrder extends Order {
   token: string
 }
 
-export function postJson(url: string, body: unknown): Promise<Response> {
+export const postJson = (url: string, body: unknown) => sendJson('POST', url, body)
+
+export function sendJson(method: 'POST' | 'PUT', url: string, body: unknown): Promise<Response> {
   return fetch(url, {
-    method: 'POST',
+    method,
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
   })

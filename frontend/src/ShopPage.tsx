@@ -1,13 +1,5 @@
-import { useLoaded, type Catalogue, type Kind } from './api'
-import { PriceAndStock, Waiting } from './parts'
-
-const KIND_NAMES: Record<Kind, string> = {
-  green: 'Green tea',
-  black: 'Black tea',
-  oolong: 'Oolong',
-  herbal: 'Herbal tea',
-  teaware: 'Teaware',
-}
+import { useLoaded, type Catalogue } from './api'
+import { KIND_NAMES, PriceAndStock, Waiting } from './parts'
 
 export function ShopPage() {
   const catalogue = useLoaded<Catalogue>('/api/products')

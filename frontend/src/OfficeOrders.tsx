@@ -30,6 +30,16 @@ export interface OfficeOrder {
 const when = (time: string) =>
   new Date(time).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })
 
+export function OfficeNav() {
+  return (
+    <nav className="office-nav">
+      <a href="/office">New orders</a>
+      <a href="/office/products">Products</a>
+      <SignOut />
+    </nav>
+  )
+}
+
 function SignOut() {
   const [failed, setFailed] = useState(false)
 
@@ -61,7 +71,7 @@ export function NewOrdersPage() {
   const { orders } = loaded.data
   return (
     <>
-      <SignOut />
+      <OfficeNav />
       <h1>New orders</h1>
       {orders.length === 0 ? (
         <p>No paid orders are waiting to be shipped.</p>
@@ -102,10 +112,7 @@ function OrderDetail({ loaded }: { loaded: OfficeOrder }) {
 
   return (
     <>
-      <SignOut />
-      <p>
-        <a href="/office">Back to new orders</a>
-      </p>
+      <OfficeNav />
       <h1>Order {order.number}</h1>
       <p>Paid {when(order.paid_at)}</p>
       {order.shipped_at ? (
