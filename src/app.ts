@@ -12,6 +12,8 @@ import {
   removeFromBasket,
   updateQuantity,
 } from "./basket.ts";
+import { config } from "./config.ts";
+import { orderTotals } from "./checkout.ts";
 import { KIND_LABELS, getProductBySlug, listVisibleByKind } from "./products.ts";
 
 export type App = {
@@ -159,7 +161,7 @@ ${rows}
 </tbody>
 </table>
 <p class="price">Sum: ${formatCzk(totalHellers)}</p>
-<p><a href="/">Keep shopping</a></p>`;
+<p><a href="/">Keep shopping</a> · <a href="/checkout">Go to checkout</a></p>`;
   sendHtml(res, 200, page("Basket", body));
 };
 
@@ -198,6 +200,33 @@ const basketRemove: Handler = async ({ app, req, res }) => {
   redirect(res, {}, "/basket");
 };
 
+/** The lines, shipping and total, shown to the customer before paying. */
+function summaryHtml(lines: ReturnType<typeof getBasket>["lines"]): string {
+  const t = orderTotals(lines);
+  const rows = lines
+    .map(
+      (l) =>
+        `<tr><td>${esc(l.name)} × ${l.quantity}</td><td>${formatCzk(l.priceHellers * l.quantity)}</td></tr>`,
+    )
+    .join("\n");
+  return `<table class="summary">
+<tbody>
+${rows}
+<tr><td>Items</td><td>${formatCzk(t.itemsHellers)}</td></tr>
+<tr><td>Shipping (${esc(config.country)})</td><td>${formatCzk(t.shippingHellers)}</td></tr>
+<tr class="price"><td>Total</td><td>${formatCzk(t.totalHellers)}</td></tr>
+</tbody>
+</table>
+<p>Prices include VAT. We ship only inside ${esc(config.country)}.</p>`;
+}
+
+const checkoutPage: Handler = ({ app, req, res }) => {
+  const session = sessionOf(req);
+  const { lines } = session ? getBasket(app.db, session) : { lines: [] };
+  if (lines.length === 0) return redirect(res, {}, "/basket");
+  sendHtml(res, 200, page("Checkout", `<h1>Checkout</h1>\n${summaryHtml(lines)}`));
+};
+
 const photo: Handler = async ({ res, params }) => {
   const name = params[0]!;
   const type = PHOTO_TYPES[extname(name).toLowerCase()];
@@ -216,6 +245,7 @@ const routes: { method: string; pattern: RegExp; handler: Handler }[] = [
   { method: "GET", pattern: /^\/health$/, handler: health },
   { method: "GET", pattern: /^\/products\/([^/]+)$/, handler: productPage },
   { method: "GET", pattern: /^\/basket$/, handler: basketPage },
+  { method: "GET", pattern: /^\/checkout$/, handler: checkoutPage },
   { method: "POST", pattern: /^\/basket\/add$/, handler: basketAdd },
   { method: "POST", pattern: /^\/basket\/update$/, handler: basketUpdate },
   { method: "POST", pattern: /^\/basket\/remove$/, handler: basketRemove },
