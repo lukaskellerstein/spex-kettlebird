@@ -49,6 +49,11 @@ Once signed in, the list shows every product, hidden ones too. There you can:
 - **Hide** a product we stopped selling, and **Show** it again. A hidden product is not in the
   store and its page is gone, but it stays in the back-office list.
 
+Click **Orders** to see the orders, newest first, with number, date, name, total and status.
+Filter them to **New** or **Shipped**. Click an order number to see its lines, address, email
+and total. There, **Mark as shipped** sets the status to shipped and keeps the date; once an
+order is shipped the button is gone and nothing more changes.
+
 The sign-in cookie is signed with a key. Set `KETTLEBIRD_SESSION_SECRET` to a long random text
 to stay signed in across restarts; without it a new key is made at each start.
 
