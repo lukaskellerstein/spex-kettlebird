@@ -46,7 +46,7 @@ Customers pick a size and see that size's price and stock; owners manage each si
 ## Notes
 
 - Decision: 2026-12-02 — headless run: each existing tea's current default variant becomes its 100 g size; owners then add 50 g and 250 g.
-- Waits on epic-storefront-checkout and epic-back-office being live; planned now so the order is recorded.
+- Decision: 2026-12-02 — built right after the first two epics are built, not after they run in production, per the user's instruction to build all of IDEA.md (see the initiative Notes).
 
 ## References
 

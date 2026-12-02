@@ -24,8 +24,9 @@ const back = (path: string, e: unknown): never => {
   throw e;
 };
 
-export async function addItem(variantId: string, productId: string) {
+export async function addItem(productId: string, form: FormData) {
   try {
+    const variantId = String(form.get("variant") ?? "");
     await writeBasket(await addToBasket(await getDb(), await readBasket(), variantId, 1));
   } catch (e) {
     back(`/product/${productId}`, e);

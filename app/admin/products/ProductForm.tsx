@@ -6,11 +6,13 @@ export function ProductForm({
   kinds,
   product,
   withStock,
+  withPrice = true,
 }: {
   action: (form: FormData) => void | Promise<void>;
   kinds: Kind[];
   product?: AdminProduct;
   withStock?: boolean;
+  withPrice?: boolean;
 }) {
   return (
     <form action={action} encType="multipart/form-data">
@@ -22,8 +24,12 @@ export function ProductForm({
       </select>
       <label htmlFor="description">Short text</label>
       <textarea id="description" name="description" defaultValue={product?.description} />
-      <label htmlFor="price">Price</label>
-      <input id="price" name="price" required inputMode="decimal" defaultValue={product ? plainMoney(product.price_cents) : ""} />
+      {withPrice && (
+        <>
+          <label htmlFor="price">Price{!product ? " (of the 100 g size for teas; add other sizes after saving)" : ""}</label>
+          <input id="price" name="price" required inputMode="decimal" defaultValue={product ? plainMoney(product.price_cents) : ""} />
+        </>
+      )}
       {withStock && (
         <>
           <label htmlFor="stock">Stock</label>

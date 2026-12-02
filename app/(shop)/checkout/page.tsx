@@ -21,7 +21,7 @@ export default async function CheckoutPage({ searchParams }: { searchParams: Pro
       <table>
         <tbody>
           {q.lines.map((l) => (
-            <tr key={l.variant_id}><td>{l.quantity} × {l.name}</td><td>{money(l.line_cents)}</td></tr>
+            <tr key={l.variant_id}><td>{l.quantity} × {l.name}{l.label && ` (${l.label})`}</td><td>{money(l.line_cents)}</td></tr>
           ))}
           <tr><td>Shipping within {shop.country}</td><td>{q.shipping_cents === 0 ? "Free" : money(q.shipping_cents)}</td></tr>
           <tr><th>Total (incl. VAT)</th><th>{money(q.total_cents)}</th></tr>

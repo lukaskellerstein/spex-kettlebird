@@ -79,14 +79,14 @@ export async function startCheckout(
         )
       ).rows[0].held;
       if (!v.rows.length || v.rows[0].stock - held < l.quantity) {
-        throw new CheckoutError(`Sorry, ${l.name} is no longer available in that quantity.`);
+        throw new CheckoutError(`Sorry, ${l.label ? `${l.name} (${l.label})` : l.name} is no longer available in that quantity.`);
       }
       await t.query(`INSERT INTO reservation (variant_id, quantity, checkout_ref, expires_at) VALUES ($1,$2,$3,$4)`, [
         l.variant_id, l.quantity, id, expiresAt.toISOString(),
       ]);
       await t.query(
-        `INSERT INTO checkout_line (checkout_id, variant_id, product_name, unit_price_cents, quantity) VALUES ($1,$2,$3,$4,$5)`,
-        [id, l.variant_id, l.name, l.price_cents, l.quantity],
+        `INSERT INTO checkout_line (checkout_id, variant_id, product_name, variant_label, unit_price_cents, quantity) VALUES ($1,$2,$3,$4,$5,$6)`,
+        [id, l.variant_id, l.name, l.label, l.price_cents, l.quantity],
       );
     }
     return id;
@@ -94,14 +94,14 @@ export async function startCheckout(
   logEvent("checkout_started", { checkout: checkoutId });
 
   try {
-    const q = await db.query<{ product_name: string; unit_price_cents: number; quantity: number; shipping_cents: number; total_cents: number }>(
-      `SELECT l.product_name, l.unit_price_cents, l.quantity, c.shipping_cents, c.total_cents
+    const q = await db.query<{ product_name: string; variant_label: string; unit_price_cents: number; quantity: number; shipping_cents: number; total_cents: number }>(
+      `SELECT l.product_name, l.variant_label, l.unit_price_cents, l.quantity, c.shipping_cents, c.total_cents
        FROM checkout_line l JOIN checkout c ON c.id = l.checkout_id WHERE c.id = $1`,
       [checkoutId],
     );
     const session = await provider.createSession({
       checkoutId,
-      lines: q.rows.map((r) => ({ name: r.product_name, unitCents: r.unit_price_cents, quantity: r.quantity })),
+      lines: q.rows.map((r) => ({ name: r.variant_label ? `${r.product_name} (${r.variant_label})` : r.product_name, unitCents: r.unit_price_cents, quantity: r.quantity })),
       shippingCents: q.rows[0].shipping_cents,
       currency: shop.currency,
       email: customer.email,

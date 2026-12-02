@@ -23,7 +23,7 @@ export default async function BasketPage({ searchParams }: { searchParams: Promi
             <tbody>
               {basket.lines.map((l) => (
                 <tr key={l.variant_id}>
-                  <td><Link href={`/product/${l.id}`}>{l.name}</Link></td>
+                  <td><Link href={`/product/${l.id}`}>{l.name}{l.label && ` (${l.label})`}</Link></td>
                   <td>{money(l.price_cents)}</td>
                   <td>
                     <form action={changeQuantity.bind(null, l.variant_id)} className="row">

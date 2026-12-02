@@ -128,4 +128,13 @@ export const migrations: { id: string; sql: string }[] = [
     ALTER TABLE orders ADD COLUMN confirmation_error text;
     `,
   },
+  {
+    // Sizes: each existing tea's default variant becomes its 100 g size; teapots and cups stay unsized (label '').
+    id: "005_sizes",
+    sql: `
+    UPDATE variant v SET label = '100 g', sort = 1
+      FROM product p WHERE p.id = v.product_id AND p.kind_id <> 'teaware' AND v.label = '';
+    CREATE UNIQUE INDEX variant_product_label_idx ON variant(product_id, label);
+    `,
+  },
 ];

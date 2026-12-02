@@ -17,7 +17,7 @@ export function ProductGrid({ products }: { products: ShopProduct[] }) {
         <Link key={p.id} href={`/product/${p.id}`} className="card">
           {p.photo_url ? <img src={p.photo_url} alt={p.name} /> : <div className="ph" />}
           <strong>{p.name}</strong>
-          <span>{formatMoney(p.price_cents, shop.currency, shop.locale)}</span>
+          <span>{p.sized && "from "}{formatMoney(p.price_cents, shop.currency, shop.locale)}</span>
           <StockLabel available={p.available} />
         </Link>
       ))}

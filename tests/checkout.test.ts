@@ -57,7 +57,7 @@ describe("guest checkout starts (criterion 1)", () => {
     const hold = (await db.query<{ mins: number }>(`SELECT extract(epoch FROM (expires_at - created_at))/60 AS mins FROM reservation`)).rows[0];
     expect(Math.round(hold.mins)).toBe(30);
     const sent = fakeSessions[0].input;
-    expect(sent.lines).toEqual([{ name: "Sencha", unitCents: 1290, quantity: 2 }]);
+    expect(sent.lines).toEqual([{ name: "Sencha (100 g)", unitCents: 1290, quantity: 2 }]);
     expect(sent.shippingCents).toBe(500);
     expect(r.total).toBe(2 * 1290 + 500);
     expect(await orders()).toHaveLength(0); // no order before confirmation

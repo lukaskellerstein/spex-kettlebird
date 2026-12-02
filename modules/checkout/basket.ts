@@ -1,10 +1,10 @@
 import type { Db } from "@/modules/platform/db";
-import { getShopVariants, type ShopProduct } from "@/modules/catalog/storefront";
+import { getShopVariants, type ShopVariant } from "@/modules/catalog/storefront";
 
 /** The basket is a small cookie of [variantId, quantity]; prices always come from the database. */
 export type BasketItem = { v: string; q: number };
 
-export interface BasketLine extends ShopProduct {
+export interface BasketLine extends ShopVariant {
   quantity: number;
   line_cents: number;
 }

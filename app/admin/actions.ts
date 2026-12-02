@@ -3,7 +3,7 @@
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { requireOwner } from "@/modules/backoffice/guard";
-import { CatalogError, createProduct, setHidden, setStock, updateProduct } from "@/modules/catalog/catalog";
+import { CatalogError, addSize, createProduct, setHidden, setStock, setVariantHidden, setVariantPrice, updateProduct } from "@/modules/catalog/catalog";
 import { markShipped } from "@/modules/orders/orders";
 import { getDb } from "@/modules/platform/db";
 import { parseMoney } from "@/modules/platform/money";
@@ -50,7 +50,8 @@ export async function saveProduct(id: string, form: FormData) {
   await requireOwner();
   const path = `/admin/products/${id}`;
   try {
-    const price = parseMoney(String(form.get("price") ?? ""));
+    const rawPrice = form.get("price");
+    const price = rawPrice === null ? undefined : parseMoney(String(rawPrice));
     if (price === null) throw new CatalogError("Price must be an amount like 12.90.");
     const photoUrl = await readPhotoField(form);
     await updateProduct(await getDb(), id, {
@@ -79,6 +80,47 @@ export async function saveStock(id: string, variantId: string, form: FormData) {
   }
   revalidatePath("/admin");
   redirect(`${path}?saved=1`);
+}
+
+export async function saveSize(id: string, variantId: string, form: FormData) {
+  await requireOwner();
+  const path = `/admin/products/${id}`;
+  try {
+    const price = parseMoney(String(form.get("price") ?? ""));
+    if (price === null) throw new CatalogError("Price must be an amount like 12.90.");
+    const raw = String(form.get("stock") ?? "").trim();
+    if (!/^-?\d+$/.test(raw)) throw new CatalogError("Stock must be a whole number.");
+    const db = await getDb();
+    await setVariantPrice(db, variantId, price);
+    await setStock(db, variantId, Number(raw));
+  } catch (e) {
+    fail(path, e);
+  }
+  revalidatePath("/admin");
+  redirect(`${path}?saved=1`);
+}
+
+export async function addSizeAction(id: string, form: FormData) {
+  await requireOwner();
+  const path = `/admin/products/${id}`;
+  try {
+    const price = parseMoney(String(form.get("price") ?? ""));
+    if (price === null) throw new CatalogError("Price must be an amount like 12.90.");
+    const raw = String(form.get("stock") ?? "").trim();
+    if (!/^\d+$/.test(raw)) throw new CatalogError("Stock must be a whole number.");
+    await addSize(await getDb(), id, String(form.get("size") ?? ""), price, Number(raw));
+  } catch (e) {
+    fail(path, e);
+  }
+  revalidatePath("/admin");
+  redirect(`${path}?saved=1`);
+}
+
+export async function toggleSizeHidden(id: string, variantId: string, hidden: boolean) {
+  await requireOwner();
+  await setVariantHidden(await getDb(), variantId, hidden);
+  revalidatePath("/admin");
+  redirect(`/admin/products/${id}?saved=1`);
 }
 
 export async function shipOrder(id: string) {

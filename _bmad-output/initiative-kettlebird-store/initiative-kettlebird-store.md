@@ -70,3 +70,4 @@ Customers order and pay online, and two non-technical owners fulfil those orders
 - Decision: 2026-12-02 — photos: owners upload JPEG, PNG or WebP up to 2 MB (PRD OQ-7).
 - Decision: 2026-12-02 — OKR-1 baseline: owners keep counting notebook orders by hand each month; the store marks its orders as source web.
 - Decision: 2026-12-02 — country and currency are not in IDEA.md: both configurable, default country DE and currency EUR.
+- Decision: 2026-12-02 — sizes (R3) is built now, before production: the user's headless instruction was to build all of IDEA.md, which overrides the gate that R3 starts once R1 and R2 run in production. The change is additive, so the gate costs nothing to skip.

@@ -4,7 +4,7 @@ import { parseMoney, formatMoney } from "@/modules/platform/money";
 import { checkPhoto } from "@/modules/platform/storage";
 import { outbox } from "@/modules/platform/mail";
 import {
-  CatalogError, createProduct, getAdminProduct, listAdminProducts, setHidden, setStock, updateProduct,
+  CatalogError, createProduct, getAdminProduct, listAdminProducts, setHidden, setStock, setVariantPrice, updateProduct,
 } from "@/modules/catalog/catalog";
 import { consumeLoginToken, createSession, ownerFromSession, requestLoginLink } from "@/modules/backoffice/auth";
 
@@ -63,7 +63,8 @@ describe("products (criteria 3, 5, 7)", () => {
     expect(p.stock).toBe(5);
     expect(p.photo_url).toBe("/uploads/x.jpg");
     expect((await db.query(`SELECT 1 FROM variant WHERE product_id=$1`, [id])).rows).toHaveLength(1);
-    await updateProduct(db, id, { kindId: "oolong", name: "Tieguanyin", description: "Floral", priceCents: 1500 });
+    await updateProduct(db, id, { kindId: "oolong", name: "Tieguanyin", description: "Floral" });
+    await setVariantPrice(db, p.variant_id, 1500);
     p = (await getAdminProduct(db, id))!;
     expect([p.kind_id, p.name, p.price_cents, p.photo_url]).toEqual(["oolong", "Tieguanyin", 1500, "/uploads/x.jpg"]);
   });
