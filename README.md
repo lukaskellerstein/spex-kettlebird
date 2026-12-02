@@ -41,6 +41,14 @@ It asks for a password (at least 10 characters). To give the password without be
 `KB_PASSWORD` for that one command. A second account with the same email is refused. Passwords
 are stored hashed, never as text.
 
+Once signed in, the list shows every product, hidden ones too. There you can:
+
+- **Add a product**: name, kind, text, price in CZK, stock and a photo (PNG, JPEG or WebP, up to 2 MB).
+  Uploaded photos are kept in `data/uploads` (set `KETTLEBIRD_UPLOADS` to use another folder).
+- **Edit** the text, price and stock of a product. The change shows in the store at once.
+- **Hide** a product we stopped selling, and **Show** it again. A hidden product is not in the
+  store and its page is gone, but it stays in the back-office list.
+
 The sign-in cookie is signed with a key. Set `KETTLEBIRD_SESSION_SECRET` to a long random text
 to stay signed in across restarts; without it a new key is made at each start.
 
