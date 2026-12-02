@@ -9,6 +9,8 @@ export const config = {
   shippingFeeHellers: 9900,
   /** Prices already include VAT. */
   pricesIncludeVat: true,
+  /** Where the local fake mail writes its files (spec 004, D1). Set KETTLEBIRD_MAIL to use another folder. */
+  mailFolder: process.env.KETTLEBIRD_MAIL ?? "data/mail",
 } as const;
 
 export type Config = typeof config;
