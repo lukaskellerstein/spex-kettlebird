@@ -8,6 +8,7 @@
 .env
 .env.local
 .env.*.local
+k8s/secrets.env
 
 # Node
 node_modules/
@@ -38,3 +39,7 @@ __pycache__/
 # The store's local data and its backups
 /data/
 /backup-*/
+/backup-*.tar
+
+# Saved emails copied from the store
+/mail-copy*

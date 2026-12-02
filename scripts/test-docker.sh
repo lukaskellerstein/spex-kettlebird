@@ -9,13 +9,16 @@ cd "$(dirname "$0")/.."
 PROJECT="kettlebird-test-$$"
 export KETTLEBIRD_PORT="${KETTLEBIRD_TEST_PORT:-18765}"
 URL="http://127.0.0.1:$KETTLEBIRD_PORT"
+# Made-up settings; they win over any .env file.
+export KETTLEBIRD_OWNER_EMAILS="first@example.com,second@example.com"
+export KETTLEBIRD_SETUP_CODE="test-setup-code"
 
 compose() { docker compose -p "$PROJECT" "$@"; }
 get() { curl -fsS --max-time 5 "$URL$1"; }
 fail() { echo "FAIL: $1" >&2; exit 1; }
 wait_for_store() {
     tries=0
-    until get /api/products >/dev/null 2>&1; do
+    until get /api/health >/dev/null 2>&1; do
         tries=$((tries + 1))
         [ "$tries" -lt 60 ] || { compose logs; fail "the store did not answer"; }
         sleep 1

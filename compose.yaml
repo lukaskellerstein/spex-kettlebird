@@ -8,7 +8,8 @@ services:
       # The flat shipping charge of one order, in CZK.
       KETTLEBIRD_SHIPPING_CZK: ${KETTLEBIRD_SHIPPING_CZK:-99}
       # The two owners of the back office, as "first@…,second@…", and the secret code that
-      # their first setup asks for. No values here: set them in a .env file (see README.md).
+      # their first setup asks for. Both are required: the store does not start without them.
+      # No values here: set them in a .env file (see README.md).
       KETTLEBIRD_OWNER_EMAILS: ${KETTLEBIRD_OWNER_EMAILS:-}
       KETTLEBIRD_SETUP_CODE: ${KETTLEBIRD_SETUP_CODE:-}
     volumes:

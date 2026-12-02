@@ -1,0 +1,27 @@
+# Render: kubectl kustomize k8s      Deploy and update: see ../DEPLOY.md
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+resources:
+  - deployment.yaml
+  - service.yaml
+  - ingress.yaml
+  - storage.yaml
+
+labels:
+  - pairs:
+      app.kubernetes.io/name: kettlebird
+    includeSelectors: true
+    includeTemplates: true
+
+# EDIT: where your image is, and the version to run. Change newTag for each update.
+images:
+  - name: kettlebird
+    newName: registry.example.com/kettlebird
+    newTag: "1"
+
+# Settings that are not secret. A change restarts the app on the next apply.
+configMapGenerator:
+  - name: kettlebird-settings
+    envs:
+      - settings.env

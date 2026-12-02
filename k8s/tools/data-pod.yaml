@@ -1,0 +1,25 @@
+# A helper to back up and restore the data while the store is stopped. See ../../DEPLOY.md.
+# Not part of kustomization.yaml. EDIT: the same image as in ../kustomization.yaml.
+apiVersion: v1
+kind: Pod
+metadata:
+  name: kettlebird-data
+spec:
+  restartPolicy: Never
+  automountServiceAccountToken: false
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 10001
+    runAsGroup: 10001
+    fsGroup: 10001
+  containers:
+    - name: data
+      image: registry.example.com/kettlebird:1
+      command: [sleep, "3600"]
+      volumeMounts:
+        - name: data
+          mountPath: /data
+  volumes:
+    - name: data
+      persistentVolumeClaim:
+        claimName: kettlebird-data

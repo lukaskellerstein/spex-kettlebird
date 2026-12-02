@@ -8,7 +8,7 @@ from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 
-from kettlebird import catalogue, office, orders, owners
+from kettlebird import catalogue, health, office, orders, owners
 from kettlebird.db import data_dir_from_settings, init_store, photos_dir
 from kettlebird.fake_payments import FakePayments
 from kettlebird.mail import FolderMailer, Mailer
@@ -40,6 +40,8 @@ def create_app(
     app = FastAPI(title="Kettlebird")
     # Orders not paid in time are closed before anything reads the stock or an order.
     expire = [Depends(partial(orders.expire_unpaid, data))]
+    # No expiry here: the health check must change nothing.
+    app.include_router(health.router(data))
     app.include_router(catalogue.router(data), dependencies=expire)
     app.include_router(orders.router(data, shipping_czk, payments), dependencies=expire)
     app.include_router(payments.router(partial(orders.settle, data, mailer)))

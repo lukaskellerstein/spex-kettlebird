@@ -5,10 +5,23 @@ A React web UI, an API in Python (FastAPI) and a SQLite database.
 
 ## Run the store (Docker)
 
+**First, once:** make a file `.env` next to `compose.yaml` with these two lines, using the
+two owners' emails and a long secret code that nobody can guess:
+
+    KETTLEBIRD_OWNER_EMAILS=first.owner@example.com,second.owner@example.com
+    KETTLEBIRD_SETUP_CODE=put-a-long-random-text-here
+
+`openssl rand -hex 16` makes a good code. Keep the file private and do not commit it. The
+store does not start without these two (`docker compose logs` says which is missing).
+
+Then build and start it:
+
     docker compose up --build -d
 
 Then open <http://localhost:8000>. It is reachable from this computer only.
 For another port: `KETTLEBIRD_PORT=9000 docker compose up --build -d`.
+
+To put it on a server with Kubernetes, see the [deployment guide](DEPLOY.md).
 
 A new store starts with made-up sample products and placeholder photos.
 
@@ -25,19 +38,9 @@ for example in your shell or hosting settings).
 
 The back office has two accounts, one for each owner. Nobody else can make one.
 
-**1. Name the owners.** Make a file `.env` next to `compose.yaml` with these two lines, using
-your own emails and a long code that nobody can guess:
-
-    KETTLEBIRD_OWNER_EMAILS=first.owner@example.com,second.owner@example.com
-    KETTLEBIRD_SETUP_CODE=put-a-long-random-text-here
-
-`openssl rand -hex 16` makes a good code. Keep the file private and do not commit it. Then
-start the store again: `docker compose up -d`. Without these lines the back office stays
-closed.
-
-**2. First setup.** Each owner opens <http://localhost:8000/office/setup>, enters their
-email, the setup code and a new password of at least 12 characters. This works once for each
-owner.
+**First setup.** The emails and the setup code come from `.env` (see above). Each owner
+opens <http://localhost:8000/office/setup>, enters their email, the setup code and a new
+password of at least 12 characters. This works once for each owner.
 
 **Sign in** at <http://localhost:8000/office>. You stay signed in for 12 hours, or until you
 press *Sign out*.
@@ -119,17 +122,19 @@ stays paid, `docker compose logs` names the order number, and it is not sent aga
 
 ## Work on the code
 
-You need [uv](https://docs.astral.sh/uv/) and Node.js 24 or newer.
+You need [uv](https://docs.astral.sh/uv/) and Node.js 24 or newer. The checks also need
+`kubectl`, which renders the Kubernetes files without a cluster.
 
     (cd backend && uv sync)
     (cd frontend && npm ci && npm run build)
 
-Run the app from the built web UI, with its data in `./data`:
+Run the app from the built web UI, with its data in `./data`. It needs the two settings
+(`.env` is read by Docker Compose only):
 
-    (cd backend && uv run uvicorn kettlebird.main:create_app --factory)
+    (cd backend && KETTLEBIRD_OWNER_EMAILS=a@example.com,b@example.com \
+      KETTLEBIRD_SETUP_CODE=local-code uv run uvicorn kettlebird.main:create_app --factory)
 
-For the back office, set `KETTLEBIRD_OWNER_EMAILS` and `KETTLEBIRD_SETUP_CODE` for that
-command (`.env` is read by Docker Compose only). The password reset is then
+The password reset is then
 `(cd backend && uv run python -m kettlebird.reset_password <email>)`.
 
 While changing the web UI, keep that running and start `npm run dev` in `frontend/`.

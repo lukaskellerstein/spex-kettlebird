@@ -1,0 +1,10 @@
+# The database, product photos and saved emails. DELETING THIS DELETES THEM.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: kettlebird-data
+spec:
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests:
+      storage: 5Gi

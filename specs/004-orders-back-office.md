@@ -43,3 +43,4 @@ The two owners need to see new orders and mark them shipped, and nobody else may
 - D9 2026-12-02 The back office is at `/office`; the new orders are listed longest waiting first; only paid and shipped orders can be opened; shipped cannot be undone (build)
 
 ## Changes
+- 2026-12-02 The second half of D5 no longer holds: without both settings the store does not start (007 A3)

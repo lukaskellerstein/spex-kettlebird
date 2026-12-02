@@ -66,16 +66,6 @@ def test_setup_is_refused_for_another_email_or_a_wrong_code(
     assert not client.cookies
 
 
-@pytest.mark.parametrize("name", ["KETTLEBIRD_SETUP_CODE", "KETTLEBIRD_OWNER_EMAILS"])
-def test_setup_is_refused_when_a_setting_is_missing(
-    data_dir: Path, web_dir: Path, monkeypatch: pytest.MonkeyPatch, name: str
-) -> None:
-    monkeypatch.delenv(name)
-    with TestClient(create_app(data_dir=data_dir, web_dir=web_dir)) as client:
-        for code in ("", "   ", SETUP_CODE):
-            assert set_up(client, code=code) == 403
-
-
 @pytest.mark.parametrize("emails", [EVA, f"{EVA},{EVA}", f"{EVA},{PETR},x@example.com", "a,b"])
 def test_the_store_does_not_start_unless_the_settings_name_two_owners(
     data_dir: Path, web_dir: Path, monkeypatch: pytest.MonkeyPatch, emails: str

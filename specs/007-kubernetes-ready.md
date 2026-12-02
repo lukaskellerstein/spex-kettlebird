@@ -29,5 +29,9 @@ The owners will deploy the store later, and two people without a developer must 
 - D1 2026-12-02 Ready to deploy to Kubernetes; not deployed, no cluster started (answer 1)
 - D2 2026-12-02 Plain manifests with Kustomize (my pick, ok)
 - D3 2026-12-02 One copy of the app because of SQLite; updates mean a short outage (my pick, ok)
+- D4 2026-12-02 Required secrets are `KETTLEBIRD_OWNER_EMAILS` and `KETTLEBIRD_SETUP_CODE`, everywhere the app starts, also in Docker on one computer (build)
+- D5 2026-12-02 `GET /api/health` answers 200, or 503 when the database is missing, damaged, not writable or locked for 2 seconds (build)
+- D6 2026-12-02 The files are in `k8s/`; the owners make the Secret `kettlebird-secrets` from a file that is not committed, and set the image name and host name. The ingress expects HTTPS with a certificate in `kettlebird-tls`; storage is 5 GiB (build)
+- D7 2026-12-02 Backup and restore stop the app and use a helper pod on the same storage; a backup is one .tar file (build)
 
 ## Changes

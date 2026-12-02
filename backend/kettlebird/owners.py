@@ -36,15 +36,21 @@ class Settings:
 def settings_from_env() -> Settings:
     listed = os.environ.get("KETTLEBIRD_OWNER_EMAILS", "")
     emails = [email.strip().lower() for email in listed.split(",") if email.strip()]
-    # None at all leaves the back office closed. Anything else must be the two owners.
-    if emails and not (
+    setup_code = os.environ.get("KETTLEBIRD_SETUP_CODE", "").strip()
+    required = {"KETTLEBIRD_OWNER_EMAILS": emails, "KETTLEBIRD_SETUP_CODE": setup_code}
+    missing = [name for name, value in required.items() if not value]
+    if missing:
+        raise RuntimeError(
+            f"Missing required settings: {', '.join(missing)}. See README.md, or DEPLOY.md."
+        )
+    if not (
         len(emails) == len(set(emails)) == 2
         and all(re.fullmatch(EMAIL_PATTERN, email) for email in emails)
     ):
         raise RuntimeError(
             "KETTLEBIRD_OWNER_EMAILS must be two different email addresses with a comma between"
         )
-    return Settings(frozenset(emails), os.environ.get("KETTLEBIRD_SETUP_CODE", "").strip())
+    return Settings(frozenset(emails), setup_code)
 
 
 def _scrypt(password: str, salt: bytes, n: int, r: int, p: int) -> bytes:
@@ -137,7 +143,7 @@ def router(data_dir: Path, settings: Settings) -> APIRouter:
     @api.post("/setup", status_code=204)
     def set_up(setup: SetupIn, request: Request, response: Response) -> None:
         email = setup.email.strip().lower()
-        right_code = bool(settings.setup_code) and secrets.compare_digest(
+        right_code = secrets.compare_digest(
             setup.code.strip().encode(), settings.setup_code.encode()
         )
         # One answer for both, so that it tells nobody which emails are the owners'.
