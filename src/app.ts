@@ -13,6 +13,7 @@ import {
   updateQuantity,
 } from "./basket.ts";
 import { config } from "./config.ts";
+import { placeOrder } from "./orders.ts";
 import { defaultPayments } from "./payment.ts";
 import type { PaymentProvider } from "./payment.ts";
 import { FORM_FIELDS, orderTotals, validateCheckout } from "./checkout.ts";
@@ -272,8 +273,13 @@ const checkoutSubmit: Handler = async ({ app, req, res }) => {
     const body = `<h1>Checkout</h1>\n<p class="error" role="alert">Please fix the marked fields.</p>\n${summaryHtml(lines)}\n${formHtml(values, errors)}`;
     return sendHtml(res, 422, page("Checkout", body));
   }
-  // The payment step comes in the next ticket; for now the checked details are shown back.
-  sendHtml(res, 200, page("Checkout", `<h1>Checkout</h1>\n<p>Details accepted.</p>\n${summaryHtml(lines)}`));
+  const result = await placeOrder(app.db, app.payments!, session!, values, data.get("payment_token") ?? undefined);
+  if (result.ok) return redirect(res, {}, `/order/${result.orderId}/done`);
+  if (result.reason === "empty") return redirect(res, {}, "/basket");
+  const status = result.reason === "payment" ? 402 : 409;
+  const fresh = getBasket(app.db, session!).lines;
+  const body = `<h1>Checkout</h1>\n<p class="error" role="alert">${esc(result.message)} Your basket is kept.</p>\n${summaryHtml(fresh)}\n${formHtml(values, {})}`;
+  sendHtml(res, status, page("Checkout", body));
 };
 
 const photo: Handler = async ({ res, params }) => {

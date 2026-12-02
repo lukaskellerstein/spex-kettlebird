@@ -16,6 +16,8 @@ export type ChargeResult = { ok: true; paymentId: string } | { ok: false; reason
 
 export interface PaymentProvider {
   charge(req: ChargeRequest): Promise<ChargeResult>;
+  /** Give the money back, for a payment that went through but whose order could not be saved. */
+  refund(paymentId: string): Promise<void>;
 }
 
 /** Magic token: the fake payment fails when it gets this value. */
@@ -29,15 +31,22 @@ export type FakeOptions = {
 export type FakePayments = PaymentProvider & {
   /** Every request the fake has seen, oldest first. */
   readonly calls: readonly ChargeRequest[];
+  /** Payment ids that were given back. */
+  readonly refunds: readonly string[];
   outcome: "succeed" | "fail";
 };
 
 /** A local fake. It decides by its `outcome` setting or by the magic token, and does nothing else. */
 export function createFakePayments(options: FakeOptions = {}): FakePayments {
   const calls: ChargeRequest[] = [];
+  const refunds: string[] = [];
   let counter = 0;
   const fake: FakePayments = {
     calls,
+    refunds,
+    async refund(paymentId) {
+      refunds.push(paymentId);
+    },
     outcome: options.outcome ?? "succeed",
     async charge(req) {
       calls.push(req);

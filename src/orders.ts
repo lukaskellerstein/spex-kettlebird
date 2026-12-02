@@ -1,0 +1,91 @@
+import type { DatabaseSync } from "node:sqlite";
+import { getBasket } from "./basket.ts";
+import { orderTotals } from "./checkout.ts";
+import type { CheckoutForm } from "./checkout.ts";
+import { config } from "./config.ts";
+import type { PaymentProvider } from "./payment.ts";
+
+export type PlaceResult =
+  | { ok: true; orderId: number }
+  | { ok: false; reason: "empty" | "payment" | "stock"; message: string };
+
+/**
+ * Pay for the basket and save the order.
+ * 1. Charge through the payment interface. A failure touches nothing: no order, same stock, basket stays.
+ * 2. In one transaction: take the stock (never below 0), save the order and its lines at today's prices,
+ *    empty the basket. If the stock is gone by now, nothing is saved and the payment is given back.
+ */
+export async function placeOrder(
+  db: DatabaseSync,
+  payments: PaymentProvider,
+  session: string,
+  form: CheckoutForm,
+  token?: string,
+): Promise<PlaceResult> {
+  const { lines } = getBasket(db, session);
+  if (lines.length === 0) return { ok: false, reason: "empty", message: "Your basket is empty." };
+  const totals = orderTotals(lines);
+
+  const paid = await payments.charge({
+    amountHellers: totals.totalHellers,
+    currency: config.currency,
+    reference: session,
+    token,
+  });
+  if (!paid.ok) return { ok: false, reason: "payment", message: paid.reason };
+
+  try {
+    db.exec("BEGIN IMMEDIATE");
+    const take = db.prepare("UPDATE products SET stock = stock - ? WHERE id = ? AND hidden = 0 AND stock >= ?");
+    for (const l of lines) {
+      if (Number(take.run(l.quantity, l.productId, l.quantity).changes) !== 1) {
+        throw new StockGone(l.name);
+      }
+    }
+    const order = db
+      .prepare(
+        `INSERT INTO orders (status, name, street, city, postcode, country, email,
+                             items_hellers, shipping_hellers, total_hellers, payment_id)
+         VALUES ('new', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .run(
+        form.name,
+        form.street,
+        form.city,
+        form.postcode,
+        config.country,
+        form.email,
+        totals.itemsHellers,
+        totals.shippingHellers,
+        totals.totalHellers,
+        paid.paymentId,
+      );
+    const orderId = Number(order.lastInsertRowid);
+    const addLine = db.prepare(
+      "INSERT INTO order_lines (order_id, product_id, name, price_hellers, quantity) VALUES (?, ?, ?, ?, ?)",
+    );
+    for (const l of lines) addLine.run(orderId, l.productId, l.name, l.priceHellers, l.quantity);
+    db.prepare("DELETE FROM basket_items WHERE session = ?").run(session);
+    db.exec("COMMIT");
+    return { ok: true, orderId };
+  } catch (err) {
+    if (db.isTransaction) db.exec("ROLLBACK");
+    await payments.refund(paid.paymentId);
+    if (err instanceof StockGone) {
+      return {
+        ok: false,
+        reason: "stock",
+        message: `Sorry, ${err.product} was just sold out. You were not charged.`,
+      };
+    }
+    throw err;
+  }
+}
+
+class StockGone extends Error {
+  product: string;
+  constructor(product: string) {
+    super(`stock gone: ${product}`);
+    this.product = product;
+  }
+}

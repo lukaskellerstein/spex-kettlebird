@@ -69,6 +69,7 @@ async function withBasket(fn: (url: string, cookie: string) => Promise<void>) {
 function submit(url: string, cookie: string, data: Record<string, string>) {
   return fetch(`${url}/checkout`, {
     method: "POST",
+    redirect: "manual",
     headers: { "content-type": "application/x-www-form-urlencoded", cookie },
     body: new URLSearchParams(data).toString(),
   });
@@ -110,9 +111,11 @@ test("an address outside Czechia is refused with a message", async () => {
   });
 });
 
-test("a valid form is accepted", async () => {
+test("a valid form is accepted and goes on to the order", async () => {
   await withBasket(async (url, cookie) => {
-    assert.equal((await submit(url, cookie, good)).status, 200);
+    const r = await submit(url, cookie, good);
+    assert.equal(r.status, 303);
+    assert.match(r.headers.get("location")!, /^\/order\/\d+\/done$/);
   });
 });
 

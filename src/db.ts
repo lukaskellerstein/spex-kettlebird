@@ -16,6 +16,31 @@ CREATE TABLE IF NOT EXISTS products (
   hidden        INTEGER NOT NULL DEFAULT 0 CHECK (hidden IN (0, 1))
 );
 
+CREATE TABLE IF NOT EXISTS orders (
+  id               INTEGER PRIMARY KEY AUTOINCREMENT,
+  status           TEXT NOT NULL DEFAULT 'new',
+  name             TEXT NOT NULL,
+  street           TEXT NOT NULL,
+  city             TEXT NOT NULL,
+  postcode         TEXT NOT NULL,
+  country          TEXT NOT NULL,
+  email            TEXT NOT NULL,
+  items_hellers    INTEGER NOT NULL,
+  shipping_hellers INTEGER NOT NULL,
+  total_hellers    INTEGER NOT NULL,
+  payment_id       TEXT NOT NULL,
+  created_at       TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+);
+
+CREATE TABLE IF NOT EXISTS order_lines (
+  id            INTEGER PRIMARY KEY,
+  order_id      INTEGER NOT NULL REFERENCES orders (id) ON DELETE CASCADE,
+  product_id    INTEGER NOT NULL,
+  name          TEXT NOT NULL,
+  price_hellers INTEGER NOT NULL,
+  quantity      INTEGER NOT NULL CHECK (quantity > 0)
+);
+
 CREATE TABLE IF NOT EXISTS basket_items (
   session    TEXT NOT NULL,
   product_id INTEGER NOT NULL REFERENCES products (id) ON DELETE CASCADE,
