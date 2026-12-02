@@ -301,7 +301,7 @@ function summaryHtml(lines: ReturnType<typeof getBasket>["lines"]): string {
   const rows = lines
     .map(
       (l) =>
-        `<tr><td>${esc(l.name)} × ${l.quantity}</td><td>${formatCzk(l.priceHellers * l.quantity)}</td></tr>`,
+        `<tr><td>${esc(l.name)}${l.grams ? ` (${l.grams} g)` : ""} × ${l.quantity}</td><td>${formatCzk(l.priceHellers * l.quantity)}</td></tr>`,
     )
     .join("\n");
   return `<table class="summary">
@@ -521,7 +521,7 @@ const adminOrderPage: Handler = ({ app, res, params }) => {
   const lines = order.lines
     .map(
       (l) => `<tr>
-<td>${esc(l.name)}</td>
+<td>${esc(l.name)}${l.grams ? ` (${l.grams} g)` : ""}</td>
 <td>${l.quantity}</td>
 <td>${formatCzk(l.priceHellers)}</td>
 <td>${formatCzk(l.priceHellers * l.quantity)}</td>

@@ -70,8 +70,8 @@ test("a paid order sends one email to the customer with number, lines, total and
     const body = plain(email.body);
     assert.ok(email.subject.includes(String(orderId)));
     assert.ok(body.includes(`order number is ${orderId}`));
-    assert.ok(body.includes("2 x Tea A, 100 Kč each = 200 Kč"));
-    assert.ok(body.includes("1 x Tea B, 250,50 Kč each = 250,50 Kč"));
+    assert.ok(body.includes("2 x Tea A (100 g), 100 Kč each = 200 Kč"));
+    assert.ok(body.includes("1 x Tea B (100 g), 250,50 Kč each = 250,50 Kč"));
     // items 450,50 + shipping 99 = 549,50
     assert.ok(body.includes("Total: 549,50 Kč"));
     for (const part of ["Jana Nováková", "Dlouhá 12", "110 00 Praha", "Czechia"]) {

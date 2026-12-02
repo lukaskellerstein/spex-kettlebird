@@ -6,7 +6,7 @@ import type { OrderDetail } from "./orders.ts";
 /** The confirmation of a paid order: plain text, English (spec 004, D2). */
 export function buildConfirmation(order: OrderDetail): Email {
   const lines = order.lines.map(
-    (l) => `- ${l.quantity} x ${l.name}, ${formatCzk(l.priceHellers)} each = ${formatCzk(l.priceHellers * l.quantity)}`,
+    (l) => `- ${l.quantity} x ${l.name}${l.grams ? ` (${l.grams} g)` : ""}, ${formatCzk(l.priceHellers)} each = ${formatCzk(l.priceHellers * l.quantity)}`,
   );
   const body = [
     `Hello ${order.name},`,

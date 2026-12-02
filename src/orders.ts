@@ -141,7 +141,8 @@ export type OrderDetail = OrderRow & {
   email: string;
   itemsHellers: number;
   shippingHellers: number;
-  lines: { name: string; priceHellers: number; quantity: number }[];
+  /** `grams` is the size of a tea; 0 for a teapot or cup. */
+  lines: { name: string; grams: number; priceHellers: number; quantity: number }[];
 };
 
 /** One order with its lines, or undefined when there is none. */
@@ -157,7 +158,7 @@ export function getOrder(db: DatabaseSync, id: number): OrderDetail | undefined 
   if (!order) return undefined;
   const lines = db
     .prepare(
-      "SELECT name, price_hellers AS priceHellers, quantity FROM order_lines WHERE order_id = ? ORDER BY id",
+      "SELECT name, grams, price_hellers AS priceHellers, quantity FROM order_lines WHERE order_id = ? ORDER BY id",
     )
     .all(id) as OrderDetail["lines"];
   return { ...order, lines };
