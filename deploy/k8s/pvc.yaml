@@ -1,0 +1,11 @@
+# Holds the database, photos and outbox. Deleting it deletes the store's data.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: kettlebird-data
+spec:
+  # SQLite needs a local-disk class (block storage), not NFS or another network share.
+  accessModes: ["ReadWriteOnce"]
+  resources:
+    requests:
+      storage: 5Gi

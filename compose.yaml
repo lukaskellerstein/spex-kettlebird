@@ -1,0 +1,19 @@
+# The store on the developer machine. Start: docker compose up -d --build
+name: kettlebird
+services:
+  app:
+    build: .
+    image: kettlebird:0.1.0
+    restart: unless-stopped
+    ports:
+      # Only this computer can reach it: payments are fake and there is no https.
+      - "127.0.0.1:${KETTLEBIRD_PORT:-8000}:8000"
+    environment:
+      KETTLEBIRD_PUBLIC_URL: "http://localhost:${KETTLEBIRD_PORT:-8000}"
+      KETTLEBIRD_OUTBOX_DIR: /outbox
+      KETTLEBIRD_PAYMENT_PROVIDER: fake
+    volumes:
+      - data:/data # database and photos
+      - ./outbox:/outbox # order emails appear here as .eml files
+volumes:
+  data:

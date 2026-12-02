@@ -1,0 +1,20 @@
+# Opens the store to the internet. Not applied by default: see kustomization.yaml.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: kettlebird
+spec:
+  tls:
+    - hosts: ["shop.example.invalid"]
+      secretName: kettlebird-tls # your certificate
+  rules:
+    - host: shop.example.invalid
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: kettlebird
+                port:
+                  name: http

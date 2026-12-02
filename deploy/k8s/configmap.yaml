@@ -1,0 +1,13 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: kettlebird
+data:
+  # The address customers use. With https the sign-in cookie is marked Secure.
+  KETTLEBIRD_PUBLIC_URL: "https://shop.example.invalid"
+  # "fake" moves no money. Replace before real customers can reach the store.
+  KETTLEBIRD_PAYMENT_PROVIDER: "fake"
+  KETTLEBIRD_OUTBOX_DIR: "/data/outbox"
+  # Addresses of the ingress controller (your cluster's pod network). Only they
+  # may say who the visitor really is; the sign-in limit depends on it.
+  FORWARDED_ALLOW_IPS: "10.0.0.0/8"
