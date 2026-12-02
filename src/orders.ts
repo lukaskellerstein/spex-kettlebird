@@ -3,6 +3,8 @@ import { getBasket } from "./basket.ts";
 import { orderTotals } from "./checkout.ts";
 import type { CheckoutForm } from "./checkout.ts";
 import { config } from "./config.ts";
+import { buildConfirmation } from "./confirmation.ts";
+import type { MailProvider } from "./mail.ts";
 import type { PaymentProvider } from "./payment.ts";
 
 export type PlaceResult =
@@ -21,6 +23,7 @@ export async function placeOrder(
   session: string,
   form: CheckoutForm,
   token?: string,
+  mail?: MailProvider,
 ): Promise<PlaceResult> {
   const { lines } = getBasket(db, session);
   if (lines.length === 0) return { ok: false, reason: "empty", message: "Your basket is empty." };
@@ -67,6 +70,7 @@ export async function placeOrder(
     for (const l of lines) addLine.run(orderId, l.productId, l.name, l.priceHellers, l.quantity);
     db.prepare("DELETE FROM basket_items WHERE session = ?").run(session);
     db.exec("COMMIT");
+    await confirm(db, mail, orderId);
     return { ok: true, orderId };
   } catch (err) {
     if (db.isTransaction) db.exec("ROLLBACK");
@@ -79,6 +83,18 @@ export async function placeOrder(
       };
     }
     throw err;
+  }
+}
+
+/** Mail the confirmation of a saved, paid order. A failed send never undoes the order. */
+async function confirm(db: DatabaseSync, mail: MailProvider | undefined, orderId: number): Promise<void> {
+  if (!mail) return;
+  const order = getOrder(db, orderId);
+  if (!order) return;
+  try {
+    await mail.send(buildConfirmation(order));
+  } catch (err) {
+    console.error(`confirmation email for order ${orderId} was not sent`, err);
   }
 }
 

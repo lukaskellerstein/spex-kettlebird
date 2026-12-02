@@ -23,6 +23,8 @@ import {
 } from "./auth.ts";
 import { randomBytes } from "node:crypto";
 import { getOrder, listOrders, placeOrder, shipOrder } from "./orders.ts";
+import { defaultMail } from "./mail.ts";
+import type { MailProvider } from "./mail.ts";
 import { defaultPayments } from "./payment.ts";
 import type { PaymentProvider } from "./payment.ts";
 import { FORM_FIELDS, orderTotals, validateCheckout } from "./checkout.ts";
@@ -53,6 +55,8 @@ export type App = {
   db: DatabaseSync;
   /** The payment interface. The code asks this, never a concrete provider. */
   payments?: PaymentProvider;
+  /** The mail interface. The code asks this, never a concrete provider. */
+  mail?: MailProvider;
   /** Key that signs the back-office session cookie. A random one per start when not given. */
   sessionSecret?: string;
   /** Where photos uploaded in the back office are kept. */
@@ -306,7 +310,7 @@ const checkoutSubmit: Handler = async ({ app, req, res }) => {
     const body = `<h1>Checkout</h1>\n<p class="error" role="alert">Please fix the marked fields.</p>\n${summaryHtml(lines)}\n${formHtml(values, errors)}`;
     return sendHtml(res, 422, page("Checkout", body));
   }
-  const result = await placeOrder(app.db, app.payments!, session!, values, data.get("payment_token") ?? undefined);
+  const result = await placeOrder(app.db, app.payments!, session!, values, data.get("payment_token") ?? undefined, app.mail);
   if (result.ok) return redirect(res, {}, `/order/${result.orderId}/done`);
   if (result.reason === "empty") return redirect(res, {}, "/basket");
   const status = result.reason === "payment" ? 402 : 409;
@@ -661,6 +665,7 @@ export function createApp(given: App): Server {
   const app: App = {
     ...given,
     payments: given.payments ?? defaultPayments(),
+    mail: given.mail ?? defaultMail(config.mailFolder),
     uploadDir: given.uploadDir ?? process.env.KETTLEBIRD_UPLOADS ?? "data/uploads",
     sessionSecret: given.sessionSecret ?? process.env.KETTLEBIRD_SESSION_SECRET ?? randomBytes(32).toString("hex"),
   };
