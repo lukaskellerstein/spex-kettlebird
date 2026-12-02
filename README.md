@@ -27,6 +27,23 @@ It succeeds by default. To make every payment fail (to try the failure path), st
 `KB_FAKE_PAYMENT=fail npm start`. When a payment succeeds, the order is saved, the stock goes down
 and the customer sees the order number. When it fails, no order is saved and the basket stays.
 
+## Back office
+
+The back office is at http://localhost:3000/admin. Every page in it sends you to the sign-in
+page until you sign in with an email and a password. There is no sign-up page: the two of us
+make our accounts with a command, one for each person:
+
+```
+npm run create-account -- you@example.com
+```
+
+It asks for a password (at least 10 characters). To give the password without being asked, set
+`KB_PASSWORD` for that one command. A second account with the same email is refused. Passwords
+are stored hashed, never as text.
+
+The sign-in cookie is signed with a key. Set `KETTLEBIRD_SESSION_SECRET` to a long random text
+to stay signed in across restarts; without it a new key is made at each start.
+
 ## Run the tests
 
 ```
