@@ -30,5 +30,6 @@ IDEA.md lines 19-21.
 ## Decisions
 - D1 2026-12-02 50 g, 100 g and 250 g with own price and stock; none for teapots and cups (answer: "teapots and cups have no sizes.")
 - D2 2026-12-02 The size data already exists from spec 001; this spec adds screens and rules (my pick, ok)
+- D3 2026-12-02 The front page shows the lowest price of a tea as "from"; its page starts on the first size in stock (build)
 
 ## Changes

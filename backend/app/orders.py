@@ -137,7 +137,8 @@ def place_order(checkout: Checkout, request: Request) -> Placed:
         priced = price_basket(conn, checkout.items)
         for line in priced.lines:
             if line.problem:
-                raise HTTPException(409, f"{line.name}: {line.problem}")
+                size = f", {line.size} g" if line.size else ""
+                raise HTTPException(409, f"{line.name}{size}: {line.problem}")
         order_id = conn.execute(
             "INSERT INTO orders (token, created_at, status, name, email, street, city, postcode, "
             "shipping, total) VALUES (?, ?, 'awaiting_payment', ?, ?, ?, ?, ?, ?, ?)",

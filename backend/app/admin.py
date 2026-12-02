@@ -51,8 +51,7 @@ class Hidden(BaseModel):
 
 
 def editable_sizes(kind: str) -> tuple[int | None, ...]:
-    """Until spec 006 the back office edits only the 100 g size of a tea."""
-    return (None,) if kind == "teaware" else (100,)
+    return (None,) if kind == "teaware" else TEA_SIZES
 
 
 def _admin_product(conn: sqlite3.Connection, row: sqlite3.Row) -> AdminProduct:
@@ -85,7 +84,7 @@ def _row(conn: sqlite3.Connection, product_id: int) -> sqlite3.Row:
 
 def _save_entries(conn: sqlite3.Connection, product_id: int, data: ProductData) -> None:
     # Entries are never deleted: old orders point at them.
-    for size in (None,) if data.kind == "teaware" else TEA_SIZES:
+    for size in editable_sizes(data.kind):
         conn.execute(
             "INSERT OR IGNORE INTO variants (product_id, size) VALUES (?, ?)", (product_id, size)
         )

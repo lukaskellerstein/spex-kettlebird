@@ -9,12 +9,9 @@ from .db import KINDS, Database
 
 router = APIRouter(prefix="/api")
 
-# Which entries of `variants v` of `products p` are sold. Until spec 006 a tea is offered as
-# its 100 g size. A product that changed its kind keeps its old entries; they are not sold.
-OFFERED = (
-    "v.price IS NOT NULL AND ((p.kind = 'teaware' AND v.size IS NULL) "
-    "OR (p.kind != 'teaware' AND v.size = 100))"
-)
+# Which entries of `variants v` of `products p` are sold: those with a price that fit the
+# kind. A product that changed its kind keeps its old entries; they are not sold.
+OFFERED = "v.price IS NOT NULL AND (v.size IS NULL) = (p.kind = 'teaware')"
 
 
 class Variant(BaseModel):

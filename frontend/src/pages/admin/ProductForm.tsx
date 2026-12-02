@@ -5,9 +5,9 @@ import { sendJson, type AdminProduct, type Entry } from "./send";
 
 const KINDS = ["green", "black", "oolong", "herbal", "teaware"];
 
-/** Until spec 006 only the 100 g size of a tea is edited. */
+/** A tea has three sizes, teaware has none. */
 function sizesOf(kind: string): (number | null)[] {
-  return kind === "teaware" ? [null] : [100];
+  return kind === "teaware" ? [null] : [50, 100, 250];
 }
 
 interface Field {

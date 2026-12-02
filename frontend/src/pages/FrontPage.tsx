@@ -11,7 +11,8 @@ const KIND_TITLES: Record<string, string> = {
 
 function summary(product: Product): string {
   if (product.variants.length === 0) return "Out of stock";
-  const price = czk(Math.min(...product.variants.map((v) => v.price)));
+  const lowest = czk(Math.min(...product.variants.map((v) => v.price)));
+  const price = product.variants.length > 1 ? `from ${lowest}` : lowest;
   return product.variants.some((v) => v.in_stock) ? price : `${price} · Out of stock`;
 }
 

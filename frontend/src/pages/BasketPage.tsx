@@ -26,11 +26,14 @@ export function BasketPage() {
       <h2>Basket</h2>
       <table>
         <tbody>
-          {quote.lines.map((line) => (
+          {quote.lines.map((line) => ({
+            ...line,
+            // Two sizes of one tea are two lines, so the size is part of the name.
+            title: line.size ? `${line.name}, ${line.size} g` : line.name,
+          })).map((line) => (
             <tr key={line.variant_id}>
               <td>
-                {line.name}
-                {line.size && `, ${line.size} g`}
+                {line.title}
                 {line.problem && <div className="error">{line.problem}</div>}
               </td>
               <td>
@@ -38,7 +41,7 @@ export function BasketPage() {
                   type="number"
                   min={1}
                   max={line.max_quantity}
-                  aria-label={`Quantity of ${line.name}`}
+                  aria-label={`Quantity of ${line.title}`}
                   value={items.find((i) => i.variant_id === line.variant_id)?.quantity ?? 0}
                   onChange={(event) => {
                     const wanted = Math.floor(Number(event.target.value));
@@ -51,7 +54,7 @@ export function BasketPage() {
               <td>{czk(line.line_total)}</td>
               <td>
                 <button onClick={() => setQuantity(line.variant_id, 0)}>
-                  Remove {line.name}
+                  Remove {line.title}
                 </button>
               </td>
             </tr>

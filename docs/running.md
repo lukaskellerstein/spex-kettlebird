@@ -52,6 +52,7 @@ An order that is not paid within 30 minutes expires, and its goods go back into 
 
 - "Add a product" adds a tea or teaware. Add a photo (JPEG, PNG or WebP, up to 5 MB).
 - Click a name to change the text, price, stock or photo.
+- A tea has its own price and stock for 50 g, 100 g and 250 g. Teaware has one of each.
 - A price left empty means that it is not sold.
 - "Hide" removes a product from the store, for a tea you stopped selling. "Show" brings it back.
 

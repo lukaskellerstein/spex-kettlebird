@@ -82,9 +82,10 @@ def test_a5_front_page_data_is_grouped_and_hides_hidden(
 def test_a6_product_data_and_hidden_not_found(client: TestClient, data_dir: Path) -> None:
     tea = client.get("/api/products/1").json()
     assert tea["description"] and tea["photo_url"]
-    assert [(v["size"], v["price"], v["in_stock"]) for v in tea["variants"]] == [(100, 15900, True)]
+    assert (100, 15900, True) in [(v["size"], v["price"], v["in_stock"]) for v in tea["variants"]]
     sql(data_dir, "UPDATE variants SET stock = 0 WHERE product_id = 1")
-    assert client.get("/api/products/1").json()["variants"][0]["in_stock"] is False
+    after = client.get("/api/products/1").json()["variants"]
+    assert not any(v["in_stock"] for v in after)
     sql(data_dir, "UPDATE products SET hidden = 1 WHERE id = 1")
     assert client.get("/api/products/1").status_code == 404
     assert client.get("/api/products/999").status_code == 404

@@ -37,8 +37,7 @@ test("A6 a product page shows photo, text, price and stock", async () => {
   const first = renderAt("/products/1");
   expect(await screen.findByText("Grassy.")).toBeTruthy();
   expect(screen.getByRole("img", { name: "Sencha" }).getAttribute("src")).toBe("/photos/a.svg");
-  expect(screen.getByText(/159 CZK/)).toBeTruthy();
-  expect(screen.getByText("In stock")).toBeTruthy();
+  expect(screen.getByRole("radio", { name: "100 g: 159 CZK, In stock" })).toBeTruthy();
   first.unmount();
   renderAt("/products/8");
   expect(await screen.findByText("Out of stock")).toBeTruthy();

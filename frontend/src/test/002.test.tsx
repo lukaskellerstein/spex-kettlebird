@@ -35,13 +35,13 @@ test("A1 add, change and remove basket items, kept over a reload", async () => {
   shop.unmount();
 
   const basket = renderAt("/basket"); // a fresh page reads the stored basket
-  const quantity = await screen.findByRole("spinbutton", { name: "Quantity of Sencha" });
+  const quantity = await screen.findByRole("spinbutton", { name: "Quantity of Sencha, 100 g" });
   fireEvent.change(quantity, { target: { value: "3" } });
   await waitFor(() => expect(screen.getByTestId("total").textContent).toBe("576 CZK"));
   basket.unmount();
 
   renderAt("/basket");
-  fireEvent.click(await screen.findByRole("button", { name: "Remove Sencha" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Remove Sencha, 100 g" }));
   expect(await screen.findByText("Your basket is empty.")).toBeTruthy();
   expect(screen.getByText("Basket (0)")).toBeTruthy();
 });
