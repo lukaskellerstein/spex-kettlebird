@@ -282,6 +282,25 @@ const checkoutSubmit: Handler = async ({ app, req, res }) => {
   sendHtml(res, status, page("Checkout", body));
 };
 
+/** Only a saved, paid order has a page. An order exists only after a good payment, so it has a payment id. */
+const orderDone: Handler = ({ app, res, params }) => {
+  const id = /^\d{1,9}$/.test(params[0]!) ? Number(params[0]) : NaN;
+  const order = Number.isInteger(id)
+    ? (app.db.prepare("SELECT id FROM orders WHERE id = ? AND payment_id != ''").get(id) as { id: number } | undefined)
+    : undefined;
+  if (!order) return notFound(res);
+  sendHtml(
+    res,
+    200,
+    page(
+      "Thank you",
+      `<h1>Thank you for your order!</h1>
+<p>Your order number is <strong class="order-number">${order.id}</strong>.</p>
+<p><a href="/">Back to the shop</a></p>`,
+    ),
+  );
+};
+
 const photo: Handler = async ({ res, params }) => {
   const name = params[0]!;
   const type = PHOTO_TYPES[extname(name).toLowerCase()];
@@ -301,6 +320,7 @@ const routes: { method: string; pattern: RegExp; handler: Handler }[] = [
   { method: "GET", pattern: /^\/products\/([^/]+)$/, handler: productPage },
   { method: "GET", pattern: /^\/basket$/, handler: basketPage },
   { method: "GET", pattern: /^\/checkout$/, handler: checkoutPage },
+  { method: "GET", pattern: /^\/order\/([^/]+)\/done$/, handler: orderDone },
   { method: "POST", pattern: /^\/checkout$/, handler: checkoutSubmit },
   { method: "POST", pattern: /^\/basket\/add$/, handler: basketAdd },
   { method: "POST", pattern: /^\/basket\/update$/, handler: basketUpdate },
