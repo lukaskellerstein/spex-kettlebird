@@ -9,6 +9,7 @@
     "start": "node src/server.js",
     "dev": "node --watch src/server.js",
     "seed": "node src/cli.js seed",
-    "test": "node --test test/"
+    "test": "node --test \"test/*.test.js\"",
+    "admin": "node src/cli.js admin"
   }
 }
