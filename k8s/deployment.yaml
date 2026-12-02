@@ -1,0 +1,46 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: kettlebird
+spec:
+  replicas: 1 # never more: SQLite cannot be shared between copies
+  strategy:
+    type: Recreate # the old copy stops before the new one starts
+  selector:
+    matchLabels:
+      app: kettlebird
+  template:
+    metadata:
+      labels:
+        app: kettlebird
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        fsGroup: 10001
+      containers:
+        - name: store
+          image: kettlebird:latest # replace with the image in your registry
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 8000
+          env:
+            - name: KETTLEBIRD_SECURE_COOKIES # the store must be served over https
+              value: "1"
+            - name: KETTLEBIRD_SETUP_CODE # create this secret yourself, for the first setup
+              valueFrom:
+                secretKeyRef:
+                  name: kettlebird-setup
+                  key: code
+                  optional: true
+          readinessProbe:
+            httpGet:
+              path: /api/health
+              port: 8000
+          volumeMounts:
+            - name: data
+              mountPath: /data
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: kettlebird-data

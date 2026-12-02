@@ -13,7 +13,9 @@ dev = [
     "mypy",
     "pytest",
     "pytest-timeout",
+    "pyyaml",
     "ruff",
+    "types-pyyaml",
 ]
 
 [tool.uv]

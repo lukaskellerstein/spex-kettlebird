@@ -27,6 +27,11 @@ docker compose up --build
 
 Setup closes once the two accounts exist. After that the code is not needed.
 
+## Running the store
+
+The guide for the owners, with backup, restore, Kubernetes and what is missing before real
+sales: [docs/running.md](docs/running.md).
+
 ## Run the checks
 
 You need [uv](https://docs.astral.sh/uv/) and Node.js 22 or newer.

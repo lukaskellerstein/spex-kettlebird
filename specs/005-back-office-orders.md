@@ -35,5 +35,8 @@ IDEA.md lines 17 and 25-27.
 ## Decisions
 - D1 2026-12-02 Ready for Kubernetes, not deployed, no cluster started (answer: "Do not deploy it and do not start a cluster: the owners deploy it later.")
 - D2 2026-12-02 A single copy of the store in Kubernetes, because SQLite cannot safely be shared between several (my pick, ok)
+- D3 2026-12-02 Backup is ./backup.sh into backups/, restore is ./restore.sh <file>, which stops the store, replaces all data and starts it again (build)
+- D4 2026-12-02 Replaced photos are kept on disk, so a backup never misses one (build)
+- D5 2026-12-02 Kubernetes files are plain Kustomize in k8s/, with no ingress; the setup code is an optional secret that the owners create (build)
 
 ## Changes

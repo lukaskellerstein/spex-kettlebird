@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { Link, Route, Routes } from "react-router-dom";
 import { api } from "../../api";
+import { Orders } from "./Orders";
 import { postJson } from "./send";
 import { ProductForm } from "./ProductForm";
 import { ProductList } from "./ProductList";
@@ -109,11 +110,13 @@ export function AdminArea() {
   return (
     <>
       <nav>
-        <Link to="/admin">Products</Link> · {status.username}{" "}
+        <Link to="/admin">Products</Link> · <Link to="/admin/orders">Orders</Link> ·{" "}
+        {status.username}{" "}
         <button onClick={() => postJson("/api/auth/logout", {}).then(refresh)}>Sign out</button>
       </nav>
       <Routes>
         <Route index element={<ProductList />} />
+        <Route path="orders" element={<Orders />} />
         <Route path="products/:id" element={<ProductForm />} />
         <Route path="*" element={<p>Page not found.</p>} />
       </Routes>

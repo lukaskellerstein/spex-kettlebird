@@ -165,14 +165,12 @@ def _store_photo(db: Database, folder: Path, product_id: int, content: bytes) ->
     if extension is None:
         raise HTTPException(415, "The photo must be a JPEG, PNG or WebP image")
     name = f"{secrets.token_hex(16)}.{extension}"
+    # The old file stays, so a backup that is running never misses a photo.
     with db.connect(write=True) as conn:
-        old = _row(conn, product_id)["photo"]
+        _row(conn, product_id)
         (folder / name).write_bytes(content)
         conn.execute("UPDATE products SET photo = ? WHERE id = ?", (name, product_id))
-        product = _admin_product(conn, _row(conn, product_id))
-    if old:
-        (folder / old).unlink(missing_ok=True)
-    return product
+        return _admin_product(conn, _row(conn, product_id))
 
 
 @router.put("/products/{product_id}/photo")

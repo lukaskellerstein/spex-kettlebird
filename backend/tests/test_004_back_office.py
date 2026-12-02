@@ -9,7 +9,7 @@ from fastapi.routing import APIRoute
 from fastapi.testclient import TestClient
 from helpers import ACCOUNTS, SETUP_CODE, order, sign_in, sql, variant_of
 
-from app import admin
+from app import admin, admin_orders
 from app.main import create_app
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -55,7 +55,8 @@ def test_a1_setup_needs_the_code_makes_two_accounts_then_closes(
 
 
 def test_a2_back_office_routes_refuse_without_a_session(shop: TestClient) -> None:
-    routes = [r for r in admin.router.routes if isinstance(r, APIRoute)]
+    every = [*admin.router.routes, *admin_orders.router.routes]
+    routes = [r for r in every if isinstance(r, APIRoute)]
     assert routes
 
     def all_refused() -> None:

@@ -11,7 +11,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import admin, auth, catalogue, orders
+from . import admin, admin_orders, auth, catalogue, orders
 from .db import Database
 from .fake_payment import FakePaymentProvider
 from .mail import OutboxMailer
@@ -85,6 +85,7 @@ def create_app(
     app.include_router(orders.router)
     app.include_router(auth.router)
     app.include_router(admin.router)
+    app.include_router(admin_orders.router)
     pages = provider.pages(Store(find_order=lambda t: find_order(db, t), deliver=deliver))
     if pages:
         app.include_router(pages)
