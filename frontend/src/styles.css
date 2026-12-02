@@ -1,0 +1,64 @@
+:root { --green: #1f4d3a; --cream: #f4efe6; --line: #ddd5c6; --muted: #6c675e; --red: #a3261d; }
+* { box-sizing: border-box; }
+body { margin: 0; font: 16px/1.5 system-ui, sans-serif; color: #222; background: #fbf9f5; }
+header { display: flex; gap: 1rem; align-items: center; justify-content: space-between; flex-wrap: wrap;
+  padding: .8rem 1.2rem; background: var(--green); color: #fff; }
+header a { color: #fff; }
+header nav { display: flex; gap: 1rem; }
+header nav a.active { font-weight: 700; }
+header .muted { color: #cfe0d6; }
+header button { color: #222; }
+.brand { font: 700 1.5rem Georgia, serif; text-decoration: none; }
+main { max-width: 62rem; margin: 0 auto; padding: 1.2rem; min-height: 70vh; }
+footer { text-align: center; padding: 1.5rem; color: var(--muted); border-top: 1px solid var(--line); }
+.testbar { margin: 0; padding: .35rem 1rem; text-align: center; background: #ffe08a; font-size: .9rem; }
+a { color: var(--green); }
+h1, h2, h3 { font-family: Georgia, serif; line-height: 1.25; }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr)); gap: 1rem; }
+.card { display: flex; flex-direction: column; background: #fff; border: 1px solid var(--line); border-radius: 10px;
+  padding: .8rem; text-decoration: none; color: inherit; }
+.card h3 { margin: .6rem 0 0; }
+.card .price { margin: auto 0 0; }
+.photo { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: cover; background: var(--cream); border-radius: 8px; }
+.photo.small { max-width: 14rem; }
+.price { font-weight: 700; }
+.price.big { font-size: 1.5rem; margin-bottom: 0; }
+.stock { margin: 0 0 .5rem; font-size: .9rem; }
+.stock.yes, .ok { color: var(--green); }
+.stock.no, .error { color: var(--red); }
+.muted { color: var(--muted); font-weight: normal; font-size: .9rem; }
+.detail { display: grid; grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr)); gap: 2rem; align-items: start; }
+.description { white-space: pre-line; }
+fieldset { border: 1px solid var(--line); border-radius: 8px; }
+.sizes { display: flex; flex-wrap: wrap; gap: .5rem; }
+.sizes label { border: 1px solid var(--line); border-radius: 8px; padding: .4rem .7rem; background: #fff; cursor: pointer; }
+.sizes label.on { border-color: var(--green); box-shadow: 0 0 0 1px var(--green); }
+.sizes input { margin-right: .4rem; }
+button, .button { display: inline-block; font: inherit; padding: .45rem .9rem; border-radius: 8px; border: 1px solid #b9b1a2;
+  background: #fff; color: inherit; cursor: pointer; text-decoration: none; }
+.primary { background: var(--green); border-color: var(--green); color: #fff; }
+button:disabled { opacity: .5; cursor: default; }
+input, select, textarea { font: inherit; padding: .4rem .5rem; border: 1px solid #b9b1a2; border-radius: 6px; background: #fff; }
+.form { display: flex; flex-direction: column; gap: .8rem; max-width: 28rem; align-items: stretch; }
+.form label { display: flex; flex-direction: column; gap: .2rem; }
+.form label.check { flex-direction: row; gap: .5rem; align-items: center; }
+.variant { display: flex; gap: .8rem; flex-wrap: wrap; }
+.variant label { flex: 1; min-width: 8rem; }
+.variant input { width: 100%; }
+.lines, .summary { list-style: none; padding: 0; }
+.lines li { display: flex; flex-wrap: wrap; gap: .8rem; align-items: center; padding: .6rem 0; border-bottom: 1px solid var(--line); }
+.lines .photo { width: 5rem; }
+.lines input { width: 5rem; }
+.grow { flex: 1; min-width: 8rem; }
+.amount { min-width: 6rem; text-align: right; }
+.summary li { display: flex; justify-content: space-between; gap: 1rem; max-width: 28rem; }
+.totals { display: grid; grid-template-columns: auto auto; justify-content: start; gap: .2rem 2rem; }
+.totals dd { margin: 0; text-align: right; }
+.tabs { display: flex; flex-wrap: wrap; gap: .4rem; margin-bottom: 1rem; }
+.tabs .on { background: var(--green); color: #fff; }
+.order { background: #fff; border: 1px solid var(--line); border-radius: 10px; padding: 0 1rem 1rem; margin-bottom: 1rem; }
+address { font-style: normal; }
+.scroll { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; margin-top: 1rem; }
+th, td { text-align: left; vertical-align: top; padding: .5rem; border-bottom: 1px solid var(--line); }
+.hidden-row td { color: var(--muted); }
