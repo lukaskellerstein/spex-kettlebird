@@ -105,7 +105,10 @@ describe('E01 health and timing', () => {
       assert.equal(res.status, status, path);
       await res.arrayBuffer();
     }
-    const lines = await requestLines(app, requests.length);
+    // A foreign Host is refused before routing, even on a shop route.
+    const misdirected = await app.request({ path: '/product/secret-slug', headers: { Host: 'evil.example' } });
+    assert.equal(misdirected.status, 421);
+    const lines = await requestLines(app, requests.length + 1);
     assert.deepEqual(
       lines.map((line) => [line.method, line.route, line.status, line.label]),
       [
@@ -115,10 +118,11 @@ describe('E01 health and timing', () => {
         ['GET', '(none)', 404, 'system'],
         ['DELETE', '(none)', 405, 'system'],
         ['POST', '(none)', 403, 'system'],
+        ['GET', '(none)', 421, 'system'],
       ],
     );
     const all = JSON.stringify(app.logs);
-    for (const leak of ['secret-path', 'hush', photo.sha256.slice(0, 8)]) assert.ok(!all.includes(leak), leak);
+    for (const leak of ['secret-path', 'hush', 'secret-slug', 'evil.example', photo.sha256.slice(0, 8)]) assert.ok(!all.includes(leak), leak);
   });
 
   test('story 1.3 AC 3: after 200 shop requests and the timing job, the data file holds 200 shop counts in fixed hourly buckets, and the week’s p95 is 300 ms or less', async () => {

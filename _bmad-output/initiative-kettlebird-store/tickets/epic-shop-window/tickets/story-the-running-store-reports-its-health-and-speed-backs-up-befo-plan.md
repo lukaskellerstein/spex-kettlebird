@@ -3,14 +3,14 @@ title: 'Story 1.3: /health, request timing and its records, job runner, backup b
 type: feature
 ticket: '3'
 created: '2026-12-01'
-status: in-progress
+status: in-review
 baseline_revision: '4ff017532e8ee4d5707b36402b761e5dfd92efe3'
 route: full
 route_source: auto
 risk: high
-review: ''
-review_source: ''
-lenses_ran: []
+review: thorough
+review_source: pinned
+lenses_ran: [blind-hunter, edge-case-hunter, verification-gap, intent-alignment]
 review_loop_iteration: 0
 followup_review_recommended: false
 context:

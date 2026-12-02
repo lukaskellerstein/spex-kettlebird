@@ -202,6 +202,22 @@ describe('E01 guards: unsafe requests', () => {
     assert.equal(totalCalls(calls), 0, 'no route ran');
   });
 
+  test('kernel: every method but GET and HEAD gets the same check, so a cross-site OPTIONS is refused too', async () => {
+    const { app, calls } = await start();
+    for (const [label, headers] of refusedForms) {
+      const res = await app.request({ method: 'OPTIONS', path: '/test/unsafe', headers });
+      assert.equal(res.status, 403, `OPTIONS ${label}`);
+    }
+    const allowed = await app.request({ method: 'OPTIONS', path: '/test/unsafe', headers: { 'Sec-Fetch-Site': 'same-origin' } });
+    assert.equal(allowed.status, 405, 'a same-origin OPTIONS reaches routing');
+    for (const method of ['GET', 'HEAD']) {
+      const res = await app.request({ method, path: '/test/count', headers: { 'Sec-Fetch-Site': 'cross-site' } });
+      assert.equal(res.status, 200, `${method} is safe`);
+    }
+    assert.equal(calls.count, 2);
+    assert.equal(totalCalls(calls), 2);
+  });
+
   test('story 1.3 AC 10: Sec-Fetch-Site same-origin or none, or no Sec-Fetch-Site with Origin equal to PUBLIC_ORIGIN, reaches routing; a path with no route answers 404', async () => {
     const { app, calls } = await start();
     const allowed: [string, Record<string, string>][] = [
