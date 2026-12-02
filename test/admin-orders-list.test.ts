@@ -44,6 +44,29 @@ test("the order list needs a sign-in", async () => {
   });
 });
 
+test("the list can be filtered to new orders, shipped orders, or all", async () => {
+  await withShop(async (base, cookie, db) => {
+    addOrder(db, "Fresh Buyer", 10000, "2026-12-01T10:00:00.000Z", "new");
+    addOrder(db, "Sent Buyer", 10000, "2026-11-01T10:00:00.000Z", "shipped");
+    const get = async (q: string) => (await fetch(`${base}/admin/orders${q}`, { headers: { cookie } })).text();
+
+    const onlyNew = await get("?status=new");
+    assert.match(onlyNew, /Fresh Buyer/);
+    assert.doesNotMatch(onlyNew, /Sent Buyer/);
+
+    const onlyShipped = await get("?status=shipped");
+    assert.match(onlyShipped, /Sent Buyer/);
+    assert.doesNotMatch(onlyShipped, /Fresh Buyer/);
+
+    for (const q of ["", "?status=all", "?status=nonsense"]) {
+      const all = await get(q);
+      assert.match(all, /Fresh Buyer/);
+      assert.match(all, /Sent Buyer/);
+    }
+    assert.match(onlyNew, /href="\/admin\/orders\?status=shipped"/);
+  });
+});
+
 test("the order list shows number, date, name, total and status, newest first", async () => {
   await withShop(async (base, cookie, db) => {
     const old = addOrder(db, "Old Customer", 10000, "2026-11-01T10:00:00.000Z");

@@ -409,8 +409,17 @@ function editFormHtml(p: Product, v: EditForm, errors: Partial<Record<keyof Edit
 </form>`;
 }
 
-const adminOrders: Handler = ({ app, res }) => {
-  const rows = listOrders(app.db)
+const adminOrders: Handler = ({ app, req, res }) => {
+  const q = new URL(req.url ?? "/", "http://localhost").searchParams.get("status");
+  const filter = q === "new" || q === "shipped" ? q : undefined;
+  const filters = [
+    { label: "All", href: "/admin/orders", on: filter === undefined },
+    { label: "New", href: "/admin/orders?status=new", on: filter === "new" },
+    { label: "Shipped", href: "/admin/orders?status=shipped", on: filter === "shipped" },
+  ]
+    .map((f) => (f.on ? `<strong>${f.label}</strong>` : `<a href="${f.href}">${f.label}</a>`))
+    .join(" · ");
+  const rows = listOrders(app.db, filter)
     .map(
       (o) => `<tr>
 <td><a href="/admin/orders/${o.id}">#${o.id}</a></td>
@@ -427,6 +436,7 @@ const adminOrders: Handler = ({ app, res }) => {
     page(
       "Orders",
       `<h1>Orders</h1>
+<p>${filters}</p>
 <table>
 <thead><tr><th>Number</th><th>Date</th><th>Name</th><th>Total</th><th>Status</th></tr></thead>
 <tbody>

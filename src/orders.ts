@@ -98,14 +98,14 @@ export type OrderRow = {
   status: string;
 };
 
-/** All orders for the back office, newest first. */
-export function listOrders(db: DatabaseSync): OrderRow[] {
+/** Orders for the back office, newest first. `status` narrows the list to new or shipped orders. */
+export function listOrders(db: DatabaseSync, status?: "new" | "shipped"): OrderRow[] {
   return db
     .prepare(
       `SELECT id, created_at AS createdAt, name, total_hellers AS totalHellers, status
-       FROM orders ORDER BY created_at DESC, id DESC`,
+       FROM orders WHERE (?1 IS NULL OR status = ?1) ORDER BY created_at DESC, id DESC`,
     )
-    .all() as OrderRow[];
+    .all(status ?? null) as OrderRow[];
 }
 
 /** Mark an order as shipped. Only a new order changes; the date is kept on a second call. False when there is no such order. */
