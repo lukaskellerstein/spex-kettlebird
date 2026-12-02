@@ -19,3 +19,7 @@ button.secondary, .btn.secondary { background: #fff; color: var(--accent); }
 .thumb { width: 56px; height: 56px; object-fit: cover; border-radius: 4px; background: var(--line); }
 .row { display: flex; gap: .5rem; align-items: center; flex-wrap: wrap; }
 .tag { font-size: .8rem; padding: .1rem .5rem; border-radius: 999px; background: var(--line); }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 1rem; }
+.card { display: flex; flex-direction: column; gap: .3rem; padding: .6rem; background: #fff; border: 1px solid var(--line); border-radius: 6px; color: var(--ink); text-decoration: none; }
+.card img, .card .ph { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 4px; background: var(--line); }
+footer.wrap { border-top: 1px solid var(--line); font-size: .9rem; }
