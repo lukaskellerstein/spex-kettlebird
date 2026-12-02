@@ -23,3 +23,7 @@ npm test
 ```
 
 `npm run typecheck` checks the types.
+
+## Sample products
+
+`npm run seed` puts sample products of every kind in the database. It is safe to run twice.

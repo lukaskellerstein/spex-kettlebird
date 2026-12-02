@@ -6,6 +6,7 @@
   "description": "Kettlebird online tea store",
   "scripts": {
     "start": "node src/server.ts",
+    "seed": "node src/seed.ts",
     "test": "node --test --test-timeout=10000 \"test/**/*.test.ts\"",
     "typecheck": "tsc --noEmit"
   },
