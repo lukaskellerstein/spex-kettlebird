@@ -1,0 +1,25 @@
+[project]
+name = "kettlebird"
+version = "0.1.0"
+description = "Kettlebird online tea store: API and back office"
+requires-python = ">=3.13"
+dependencies = [
+    "fastapi>=0.165",
+    "uvicorn>=0.55",
+    "pydantic>=2.14",
+    "pillow>=13",
+    "python-multipart>=0.0.34",
+]
+
+[project.scripts]
+kettlebird = "kettlebird.cli:main"
+
+[dependency-groups]
+dev = ["pytest>=9", "httpx>=0.29"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
