@@ -27,7 +27,10 @@ import { defaultPayments } from "./payment.ts";
 import type { PaymentProvider } from "./payment.ts";
 import { FORM_FIELDS, orderTotals, validateCheckout } from "./checkout.ts";
 import type { CheckoutForm, FormErrors } from "./checkout.ts";
-import { KIND_LABELS, getProductBySlug, listVisibleByKind } from "./products.ts";
+import { MAX_PHOTO_BYTES, addProduct, validateProductForm } from "./admin-products.ts";
+import type { ProductErrors, ProductForm } from "./admin-products.ts";
+import { parseMultipart } from "./multipart.ts";
+import { KINDS, KIND_LABELS, getProductBySlug, listVisibleByKind } from "./products.ts";
 
 export type App = {
   db: DatabaseSync;
@@ -35,6 +38,8 @@ export type App = {
   payments?: PaymentProvider;
   /** Key that signs the back-office session cookie. A random one per start when not given. */
   sessionSecret?: string;
+  /** Where photos uploaded in the back office are kept. */
+  uploadDir?: string;
 };
 
 type Ctx = {
@@ -352,21 +357,97 @@ const adminHome: Handler = ({ res }) =>
     page(
       "Back office",
       `<h1>Back office</h1>
+<p><a href="/admin/products/new">Add a product</a></p>
 <form method="post" action="/admin/logout"><button type="submit">Sign out</button></form>`,
     ),
   );
 
-const photo: Handler = async ({ res, params }) => {
+const photo: Handler = async ({ app, res, params }) => {
   const name = params[0]!;
   const type = PHOTO_TYPES[extname(name).toLowerCase()];
   if (!type || !/^[\w.-]+$/.test(name) || name.startsWith(".")) return notFound(res);
-  try {
-    const data = await readFile(join(PHOTO_DIR, name));
-    res.writeHead(200, { "content-type": type, "cache-control": "public, max-age=300" });
-    res.end(data);
-  } catch {
-    notFound(res);
+  for (const dir of [PHOTO_DIR, app.uploadDir!]) {
+    try {
+      const data = await readFile(join(dir, name));
+      res.writeHead(200, { "content-type": type, "cache-control": "public, max-age=300" });
+      return void res.end(data);
+    } catch {
+      // try the next folder
+    }
   }
+  notFound(res);
+};
+
+async function readBody(req: IncomingMessage, limit: number): Promise<Buffer | undefined> {
+  const chunks: Buffer[] = [];
+  let size = 0;
+  for await (const chunk of req) {
+    size += chunk.length;
+    if (size > limit) return undefined;
+    chunks.push(chunk);
+  }
+  return Buffer.concat(chunks);
+}
+
+const PRODUCT_LABELS: Record<keyof ProductForm, string> = {
+  name: "Name",
+  kind: "Kind",
+  text: "Text",
+  price: "Price in CZK",
+  stock: "Stock",
+};
+
+function productFormHtml(v: ProductForm, errors: ProductErrors): string {
+  const err = (k: keyof ProductErrors) =>
+    errors[k] ? `<br><span class="error" role="alert">${esc(errors[k]!)}</span>` : "";
+  const kinds = KINDS.map(
+    (k) => `<option value="${k}"${v.kind === k ? " selected" : ""}>${esc(KIND_LABELS[k])}</option>`,
+  ).join("");
+  return `<form method="post" action="/admin/products" enctype="multipart/form-data" novalidate>
+<p><label>${PRODUCT_LABELS.name}<br><input type="text" name="name" value="${esc(v.name)}"></label>${err("name")}</p>
+<p><label>${PRODUCT_LABELS.kind}<br><select name="kind"><option value="">Choose…</option>${kinds}</select></label>${err("kind")}</p>
+<p><label>${PRODUCT_LABELS.text}<br><textarea name="text" rows="4" cols="50">${esc(v.text)}</textarea></label>${err("text")}</p>
+<p><label>${PRODUCT_LABELS.price}<br><input type="text" name="price" value="${esc(v.price)}"></label>${err("price")}</p>
+<p><label>${PRODUCT_LABELS.stock}<br><input type="text" name="stock" value="${esc(v.stock)}"></label>${err("stock")}</p>
+<p><label>Photo (PNG, JPEG or WebP, up to 2 MB)<br><input type="file" name="photo" accept="image/png,image/jpeg,image/webp"></label>${err("photo")}</p>
+<button type="submit">Add product</button>
+</form>`;
+}
+
+const emptyProductForm: ProductForm = { name: "", kind: "", text: "", price: "", stock: "" };
+
+const newProductPage: Handler = ({ res }) =>
+  sendHtml(
+    res,
+    200,
+    page("Add a product", `<h1>Add a product</h1>\n${productFormHtml(emptyProductForm, {})}\n<p><a href="/admin">Back</a></p>`),
+  );
+
+const createProduct: Handler = async ({ app, req, res }) => {
+  const body = await readBody(req, MAX_PHOTO_BYTES + 100_000);
+  const parts = body ? parseMultipart(body, req.headers["content-type"]) : [];
+  const text = (n: string) => (parts.find((p) => p.name === n && p.filename === undefined)?.data.toString("utf8") ?? "").trim().slice(0, 2000);
+  const values: ProductForm = {
+    name: text("name").slice(0, 200),
+    kind: text("kind"),
+    text: text("text"),
+    price: text("price"),
+    stock: text("stock"),
+  };
+  const file = parts.find((p) => p.name === "photo" && p.filename !== undefined)?.data;
+  const errors = body ? validateProductForm(values, file) : { photo: "The photo is too big. The limit is 2 MB." };
+  if (Object.keys(errors).length > 0) {
+    return sendHtml(
+      res,
+      422,
+      page(
+        "Add a product",
+        `<h1>Add a product</h1>\n<p class="error" role="alert">Please fix the marked fields.</p>\n${productFormHtml(values, errors)}`,
+      ),
+    );
+  }
+  await addProduct(app.db, app.uploadDir!, values, file!);
+  redirect(res, {}, "/admin");
 };
 
 const routes: { method: string; pattern: RegExp; handler: Handler }[] = [
@@ -384,6 +465,8 @@ const routes: { method: string; pattern: RegExp; handler: Handler }[] = [
   { method: "POST", pattern: /^\/admin\/login$/, handler: loginSubmit },
   { method: "POST", pattern: /^\/admin\/logout$/, handler: logout },
   { method: "GET", pattern: /^\/admin\/?$/, handler: adminHome },
+  { method: "GET", pattern: /^\/admin\/products\/new$/, handler: newProductPage },
+  { method: "POST", pattern: /^\/admin\/products$/, handler: createProduct },
   { method: "GET", pattern: /^\/photos\/([^/]+)$/, handler: photo },
 ];
 
@@ -391,6 +474,7 @@ export function createApp(given: App): Server {
   const app: App = {
     ...given,
     payments: given.payments ?? defaultPayments(),
+    uploadDir: given.uploadDir ?? process.env.KETTLEBIRD_UPLOADS ?? "data/uploads",
     sessionSecret: given.sessionSecret ?? process.env.KETTLEBIRD_SESSION_SECRET ?? randomBytes(32).toString("hex"),
   };
   return createServer(async (req, res) => {
