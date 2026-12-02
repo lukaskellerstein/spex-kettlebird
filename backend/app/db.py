@@ -50,6 +50,16 @@ CREATE TABLE IF NOT EXISTS order_lines (
     unit_price INTEGER NOT NULL,
     quantity INTEGER NOT NULL CHECK (quantity > 0)
 );
+CREATE TABLE IF NOT EXISTS owners (
+    id INTEGER PRIMARY KEY,
+    username TEXT NOT NULL UNIQUE,
+    password_hash TEXT NOT NULL  -- salt$scrypt
+);
+CREATE TABLE IF NOT EXISTS sessions (
+    token_hash TEXT PRIMARY KEY,
+    owner_id INTEGER NOT NULL REFERENCES owners (id),
+    expires_at REAL NOT NULL
+);
 """
 
 

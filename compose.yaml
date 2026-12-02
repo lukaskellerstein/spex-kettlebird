@@ -4,6 +4,9 @@ services:
     image: kettlebird:latest
     ports:
       - "127.0.0.1:${KETTLEBIRD_PORT:-8000}:8000"
+    environment:
+      # Needed once, for the first setup of the owner accounts. Never commit it.
+      KETTLEBIRD_SETUP_CODE: ${KETTLEBIRD_SETUP_CODE:-}
     volumes:
       - data:/data
     restart: unless-stopped

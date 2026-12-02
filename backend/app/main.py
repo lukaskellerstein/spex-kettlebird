@@ -11,7 +11,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import catalogue, orders
+from . import admin, auth, catalogue, orders
 from .db import Database
 from .fake_payment import FakePaymentProvider
 from .mail import OutboxMailer
@@ -37,6 +37,7 @@ def create_app(
     static_dir: Path | None = None,
     clock: Callable[[], float] = time.time,
     payments: PaymentProvider | None = None,
+    setup_code: str | None = None,
 ) -> FastAPI:
     data = data_dir or Path(os.environ.get("KETTLEBIRD_DATA_DIR", "data"))
     static = static_dir or Path(os.environ.get("KETTLEBIRD_STATIC_DIR", "../frontend/dist"))
@@ -57,6 +58,11 @@ def create_app(
     app.state.data_dir = data
     app.state.clock = clock
     app.state.payments = provider
+    app.state.setup_code = (
+        os.environ.get("KETTLEBIRD_SETUP_CODE", "") if setup_code is None else setup_code
+    )
+    # Set this where the store is served over https.
+    app.state.secure_cookies = os.environ.get("KETTLEBIRD_SECURE_COOKIES") == "1"
     app.add_exception_handler(RequestValidationError, invalid_input)
 
     def deliver(body: bytes, signature: str) -> None:
@@ -77,6 +83,8 @@ def create_app(
 
     app.include_router(catalogue.router)
     app.include_router(orders.router)
+    app.include_router(auth.router)
+    app.include_router(admin.router)
     pages = provider.pages(Store(find_order=lambda t: find_order(db, t), deliver=deliver))
     if pages:
         app.include_router(pages)

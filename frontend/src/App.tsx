@@ -1,5 +1,6 @@
 import { Link, Route, Routes } from "react-router-dom";
 import { useBasket } from "./basket";
+import { AdminArea } from "./pages/admin/AdminArea";
 import { BasketPage } from "./pages/BasketPage";
 import { CheckoutPage } from "./pages/CheckoutPage";
 import { FrontPage } from "./pages/FrontPage";
@@ -24,6 +25,7 @@ export function App() {
           <Route path="/basket" element={<BasketPage />} />
           <Route path="/checkout" element={<CheckoutPage />} />
           <Route path="/order/:token" element={<OrderPage />} />
+          <Route path="/admin/*" element={<AdminArea />} />
           <Route path="/privacy" element={<LegalPage page="privacy" />} />
           <Route path="/terms" element={<LegalPage page="terms" />} />
           <Route path="/returns" element={<LegalPage page="returns" />} />

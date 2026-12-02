@@ -9,8 +9,12 @@ from .db import KINDS, Database
 
 router = APIRouter(prefix="/api")
 
-# Which entries of `variants v` are sold. Until spec 006 a tea is offered as its 100 g size.
-OFFERED = "v.price IS NOT NULL AND (v.size IS NULL OR v.size = 100)"
+# Which entries of `variants v` of `products p` are sold. Until spec 006 a tea is offered as
+# its 100 g size. A product that changed its kind keeps its old entries; they are not sold.
+OFFERED = (
+    "v.price IS NOT NULL AND ((p.kind = 'teaware' AND v.size IS NULL) "
+    "OR (p.kind != 'teaware' AND v.size = 100))"
+)
 
 
 class Variant(BaseModel):
@@ -40,8 +44,9 @@ def photo_url(file_name: str) -> str:
 
 def offered_variants(conn: sqlite3.Connection, product_id: int) -> list[Variant]:
     rows = conn.execute(
-        "SELECT v.id, v.size, v.price, v.stock FROM variants v WHERE v.product_id = ? "
-        f"AND {OFFERED} ORDER BY v.size",
+        "SELECT v.id, v.size, v.price, v.stock FROM variants v "
+        f"JOIN products p ON p.id = v.product_id WHERE v.product_id = ? AND {OFFERED} "
+        "ORDER BY v.size",
         (product_id,),
     )
     return [

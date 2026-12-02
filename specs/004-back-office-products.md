@@ -36,5 +36,8 @@ IDEA.md lines 15-17.
 ## Decisions
 - D1 2026-12-02 Two owner accounts, passwords set on first setup (answer: "two owner accounts; the owners set their passwords on the first setup.")
 - D2 2026-12-02 Setup asks for a one-time code from the server configuration, so a stranger cannot claim the accounts first (my pick, ok)
+- D3 2026-12-02 The setup code is the variable KETTLEBIRD_SETUP_CODE; both accounts are created in one step; passwords have at least 10 characters; a sign-in lasts 12 hours (build)
+- D4 2026-12-02 Photos are JPEG, PNG or WebP up to 5 MB, judged by the first bytes of the file (build)
+- D5 2026-12-02 Saving a product leaves its stock alone unless the owner changed the number (build)
 
 ## Changes

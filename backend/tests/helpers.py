@@ -13,6 +13,19 @@ CUSTOMER = {
 }
 
 
+SETUP_CODE = "test-setup-code"
+ACCOUNTS = [
+    {"username": "ann", "password": "ann-test-password"},
+    {"username": "ben", "password": "ben-test-password"},
+]
+
+
+def sign_in(client: TestClient) -> None:
+    """Needs an app made with setup_code=SETUP_CODE."""
+    client.post("/api/auth/setup", json={"code": SETUP_CODE, "accounts": ACCOUNTS})
+    assert client.post("/api/auth/login", json=ACCOUNTS[0]).status_code == 200
+
+
 def sql(data_dir: Path, query: str, *args: Any) -> list[Any]:
     conn = sqlite3.connect(data_dir / "kettlebird.db")
     try:
