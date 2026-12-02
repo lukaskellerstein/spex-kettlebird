@@ -1,0 +1,50 @@
+body {
+  font-family: system-ui, sans-serif;
+  margin: 0 auto;
+  max-width: 60rem;
+  padding: 1rem;
+  color: #222;
+}
+header {
+  display: flex;
+  gap: 1rem;
+  align-items: baseline;
+}
+footer {
+  margin-top: 3rem;
+  border-top: 1px solid #ddd;
+  padding-top: 1rem;
+  display: flex;
+  gap: 1rem;
+}
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr));
+  gap: 1rem;
+  list-style: none;
+  padding: 0;
+}
+img {
+  max-width: 100%;
+}
+form label {
+  display: block;
+  margin: 0.5rem 0;
+}
+table {
+  border-collapse: collapse;
+}
+td,
+th {
+  border-bottom: 1px solid #ddd;
+  padding: 0.4rem 0.8rem;
+  text-align: left;
+}
+.error {
+  color: #a00;
+}
+.warning {
+  background: #fff3cd;
+  border: 1px solid #e0b400;
+  padding: 0.5rem 1rem;
+}

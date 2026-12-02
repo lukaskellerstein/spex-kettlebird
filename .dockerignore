@@ -1,0 +1,10 @@
+**/node_modules
+**/dist
+**/.venv
+**/__pycache__
+**/.*_cache
+**/.env
+.git
+.beads
+data
+backups

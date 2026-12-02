@@ -46,5 +46,7 @@ IDEA.md lines 3-4 and 9-11.
 - D7 2026-12-02 Teapots and cups are sold in the store as the kind teaware (my pick, ok)
 - D8 2026-12-02 Before sizes, each tea sells as one 100 g pack (my pick, ok)
 - D9 2026-12-02 Sample products, prices and placeholder photos are made up, for the owners to replace (my pick, ok)
+- D10 2026-12-02 The container listens on the developer machine only, port 8000 unless KETTLEBIRD_PORT says another (build)
+- D11 2026-12-02 The checks run on the developer machine with uv and Node.js, by ./check.sh (build)
 
 ## Changes

@@ -1,0 +1,12 @@
+services:
+  store:
+    build: .
+    image: kettlebird:latest
+    ports:
+      - "127.0.0.1:${KETTLEBIRD_PORT:-8000}:8000"
+    volumes:
+      - data:/data
+    restart: unless-stopped
+
+volumes:
+  data:
