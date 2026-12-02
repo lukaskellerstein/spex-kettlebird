@@ -21,6 +21,13 @@ export function formatCzk(hellers: number): string {
   return `${text.replace(/\s/g, " ")} Kč`;
 }
 
+/** "In stock" when there is stock, "Sold out" when there is none. */
+export function stockLabel(stock: number): string {
+  return stock > 0
+    ? `<span class="stock-in">In stock</span>`
+    : `<span class="stock-out">Sold out</span>`;
+}
+
 /** Wrap page content in the shop layout. `body` is trusted HTML. */
 export function page(title: string, body: string): string {
   return `<!doctype html>

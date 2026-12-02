@@ -3,7 +3,7 @@ import type { IncomingMessage, Server, ServerResponse } from "node:http";
 import type { DatabaseSync } from "node:sqlite";
 import { readFile } from "node:fs/promises";
 import { extname, join } from "node:path";
-import { esc, formatCzk, page } from "./html.ts";
+import { esc, formatCzk, page, stockLabel } from "./html.ts";
 import { KIND_LABELS, getProductBySlug, listVisibleByKind } from "./products.ts";
 
 export type App = {
@@ -53,7 +53,8 @@ ${g.products
     (p) => `<li><a href="/products/${encodeURIComponent(p.slug)}">
 <img src="/photos/${encodeURIComponent(p.photo)}" alt="${esc(p.name)}" width="200">
 <div>${esc(p.name)}</div></a>
-<div class="price">${formatCzk(p.priceHellers)}</div></li>`,
+<div class="price">${formatCzk(p.priceHellers)}</div>
+<div>${stockLabel(p.stock)}</div></li>`,
   )
   .join("\n")}
 </ul>
@@ -65,12 +66,13 @@ ${g.products
 
 const productPage: Handler = ({ app, res, params }) => {
   const product = getProductBySlug(app.db, params[0]!);
-  if (!product) return notFound(res);
+  if (!product || product.hidden) return notFound(res);
   const body = `<article>
 <h1>${esc(product.name)}</h1>
 <img src="/photos/${encodeURIComponent(product.photo)}" alt="${esc(product.name)}" width="400">
 <p>${esc(product.text)}</p>
 <p class="price">${formatCzk(product.priceHellers)}</p>
+<p>${stockLabel(product.stock)}</p>
 </article>`;
   sendHtml(res, 200, page(product.name, body));
 };
