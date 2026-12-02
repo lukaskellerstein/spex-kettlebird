@@ -2,7 +2,7 @@ import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import { openDb } from "./db.ts";
-import type { NewProduct } from "./products.ts";
+import { moveTeasToSizes, type NewProduct } from "./products.ts";
 
 /** Sample products. Prices are in hellers (1/100 CZK), VAT included. */
 export const SAMPLE_PRODUCTS: NewProduct[] = [
@@ -26,6 +26,7 @@ export function seedSampleData(db: DatabaseSync): void {
   for (const p of SAMPLE_PRODUCTS) {
     insert.run(p.slug, p.kind, p.name, p.photo, p.text, p.priceHellers, p.stock);
   }
+  moveTeasToSizes(db);
 }
 
 if (import.meta.main) {

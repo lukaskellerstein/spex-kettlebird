@@ -1,5 +1,5 @@
 import { DatabaseSync } from "node:sqlite";
-import { KINDS } from "./products.ts";
+import { KINDS, SIZES, moveTeasToSizes } from "./products.ts";
 
 const kindList = KINDS.map((k) => `'${k}'`).join(", ");
 
@@ -14,6 +14,14 @@ CREATE TABLE IF NOT EXISTS products (
   price_hellers INTEGER NOT NULL CHECK (price_hellers >= 0),
   stock         INTEGER NOT NULL CHECK (stock >= 0),
   hidden        INTEGER NOT NULL DEFAULT 0 CHECK (hidden IN (0, 1))
+);
+
+CREATE TABLE IF NOT EXISTS product_sizes (
+  product_id    INTEGER NOT NULL REFERENCES products (id) ON DELETE CASCADE,
+  grams         INTEGER NOT NULL CHECK (grams IN (${SIZES.join(", ")})),
+  price_hellers INTEGER NOT NULL CHECK (price_hellers >= 0),
+  stock         INTEGER NOT NULL CHECK (stock >= 0),
+  PRIMARY KEY (product_id, grams)
 );
 
 CREATE TABLE IF NOT EXISTS orders (
@@ -78,5 +86,7 @@ export function openDb(file: string): DatabaseSync {
   // A database made before orders could be shipped has no shipped_at yet.
   const cols = db.prepare("PRAGMA table_info(orders)").all() as { name: string }[];
   if (!cols.some((c) => c.name === "shipped_at")) db.exec("ALTER TABLE orders ADD COLUMN shipped_at TEXT");
+  // Teas made before sizes existed move to the sizes table.
+  moveTeasToSizes(db);
   return db;
 }

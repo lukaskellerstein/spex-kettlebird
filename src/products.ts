@@ -4,6 +4,20 @@ import type { DatabaseSync } from "node:sqlite";
 export const KINDS = ["green", "black", "oolong", "herbal", "teapot", "cup"] as const;
 export type Kind = (typeof KINDS)[number];
 
+/** The sizes of a tea, in grams. Teapots and cups have none. */
+export const SIZES = [50, 100, 250] as const;
+export type Size = (typeof SIZES)[number];
+
+export const hasSizes = (kind: Kind): boolean => kind !== "teapot" && kind !== "cup";
+
+export type ProductSize = {
+  productId: number;
+  grams: Size;
+  /** Price in hellers (1/100 CZK), VAT included. */
+  priceHellers: number;
+  stock: number;
+};
+
 export type Product = {
   id: number;
   slug: string;
@@ -52,7 +66,42 @@ export function insertProduct(db: DatabaseSync, p: NewProduct): number {
        VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
     )
     .run(p.slug, p.kind, p.name, p.photo, p.text, p.priceHellers, p.stock, p.hidden ? 1 : 0);
-  return Number(r.lastInsertRowid);
+  const id = Number(r.lastInsertRowid);
+  if (hasSizes(p.kind)) addDefaultSizes(db, id, p.priceHellers, p.stock);
+  return id;
+}
+
+/**
+ * Give a tea its three sizes. 100 g gets the price and stock given; 50 g and 250 g get the
+ * same price per gram and stock 0. A size that exists is left as it is.
+ */
+export function addDefaultSizes(db: DatabaseSync, productId: number, price100: number, stock100: number): void {
+  const insert = db.prepare(
+    "INSERT OR IGNORE INTO product_sizes (product_id, grams, price_hellers, stock) VALUES (?, ?, ?, ?)",
+  );
+  for (const grams of SIZES) {
+    insert.run(productId, grams, Math.round((price100 * grams) / 100), grams === 100 ? stock100 : 0);
+  }
+}
+
+/** The data move: every tea without sizes gets them from its old price and stock. */
+export function moveTeasToSizes(db: DatabaseSync): void {
+  const rows = db
+    .prepare(
+      `SELECT id, price_hellers, stock FROM products
+       WHERE kind NOT IN ('teapot', 'cup')
+         AND NOT EXISTS (SELECT 1 FROM product_sizes s WHERE s.product_id = products.id)`,
+    )
+    .all() as { id: number; price_hellers: number; stock: number }[];
+  for (const r of rows) addDefaultSizes(db, r.id, r.price_hellers, r.stock);
+}
+
+/** The sizes of a product, smallest first. Empty for teapots and cups. */
+export function getSizes(db: DatabaseSync, productId: number): ProductSize[] {
+  const rows = db
+    .prepare("SELECT * FROM product_sizes WHERE product_id = ? ORDER BY grams")
+    .all(productId) as { product_id: number; grams: Size; price_hellers: number; stock: number }[];
+  return rows.map((r) => ({ productId: r.product_id, grams: r.grams, priceHellers: r.price_hellers, stock: r.stock }));
 }
 
 export function getProduct(db: DatabaseSync, id: number): Product | undefined {
