@@ -1,0 +1,9 @@
+*
+!backend/pyproject.toml
+!backend/uv.lock
+!backend/kettlebird
+!frontend
+frontend/node_modules
+frontend/dist
+**/__pycache__
+**/.env*

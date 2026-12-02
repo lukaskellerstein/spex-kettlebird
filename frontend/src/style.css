@@ -1,0 +1,23 @@
+:root {
+  font-family: system-ui, sans-serif;
+  color: #26231f;
+  background: #faf7f2;
+  line-height: 1.5;
+}
+body { margin: 0; }
+header, main { max-width: 62rem; margin: 0 auto; padding: 1rem; }
+header a { font-size: 1.5rem; font-weight: 700; }
+a { color: inherit; }
+img { display: block; width: 100%; height: auto; border-radius: 0.5rem; }
+.products {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr));
+  gap: 1.5rem;
+  padding: 0;
+  list-style: none;
+}
+.products h3 { margin: 0.5rem 0 0; }
+.price-and-stock { display: flex; gap: 1rem; flex-wrap: wrap; }
+.in-stock { color: #2f6b34; }
+.out-of-stock { color: #9a3b26; }
+.product { display: grid; grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr)); gap: 2rem; }

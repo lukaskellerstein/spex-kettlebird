@@ -45,5 +45,12 @@ Customers need to see what Kettlebird sells, what it costs and whether it is in 
 - D6 2026-12-02 Teapots and cups are sold too, as the group teaware (my pick, ok)
 - D7 2026-12-02 The data holds all three tea sizes from the start; until 006 only 100 g is sold (my pick, ok)
 - D8 2026-12-02 Sample products are made up, with placeholder photos (my pick, ok)
+- D9 2026-12-02 A product has one short text, shown in full in the list and on its page
+- D10 2026-12-02 A price is at least 1 CZK; a product whose shop variant has no price is still listed, with no price, as out of stock
+- D11 2026-12-02 A tea's price names its size, for example "170 CZK / 100 g"
+- D12 2026-12-02 A product page is at /products/<number>
+- D13 2026-12-02 Products are sorted by name within their kind; a kind with nothing to show is left out
+- D14 2026-12-02 Samples are added only when the database is created, so an emptied store stays empty
+- D15 2026-12-02 Docker Compose publishes the store to this computer only, on port 8000 (KETTLEBIRD_PORT changes it); the data is in a volume at /data
 
 ## Changes

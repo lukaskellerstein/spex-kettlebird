@@ -1,0 +1,13 @@
+services:
+  store:
+    build: .
+    ports:
+      # Reachable from this computer only.
+      - "127.0.0.1:${KETTLEBIRD_PORT:-8000}:8000"
+    volumes:
+      # The database and the product photos.
+      - data:/data
+    restart: unless-stopped
+
+volumes:
+  data:
