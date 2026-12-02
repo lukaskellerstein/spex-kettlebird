@@ -45,6 +45,7 @@ img { max-width: 100%; height: auto; }
 .price { font-weight: bold; }
 .stock-in { color: #2d6a2d; }
 .stock-out { color: #a33; }
+.error { color: #a33; }
 </style>
 </head>
 <body>

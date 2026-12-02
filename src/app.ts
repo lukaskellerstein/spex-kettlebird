@@ -13,7 +13,8 @@ import {
   updateQuantity,
 } from "./basket.ts";
 import { config } from "./config.ts";
-import { orderTotals } from "./checkout.ts";
+import { FORM_FIELDS, orderTotals, validateCheckout } from "./checkout.ts";
+import type { CheckoutForm, FormErrors } from "./checkout.ts";
 import { KIND_LABELS, getProductBySlug, listVisibleByKind } from "./products.ts";
 
 export type App = {
@@ -220,11 +221,55 @@ ${rows}
 <p>Prices include VAT. We ship only inside ${esc(config.country)}.</p>`;
 }
 
+const FIELD_LABELS: Record<(typeof FORM_FIELDS)[number], string> = {
+  name: "Full name",
+  street: "Street and number",
+  city: "City",
+  postcode: "Postcode",
+  country: "Country",
+  email: "Email",
+};
+
+function formHtml(values: CheckoutForm, errors: FormErrors): string {
+  const fields = FORM_FIELDS.map((f) => {
+    const err = errors[f];
+    const type = f === "email" ? "email" : "text";
+    return `<p><label>${FIELD_LABELS[f]}<br>
+<input type="${type}" name="${f}" value="${esc(values[f])}"${err ? ` aria-invalid="true"` : ""}></label>
+${err ? `<br><span class="error" role="alert">${esc(err)}</span>` : ""}</p>`;
+  }).join("\n");
+  return `<form method="post" action="/checkout" novalidate>
+${fields}
+<button type="submit">Continue</button>
+</form>`;
+}
+
+function emptyForm(): CheckoutForm {
+  return { name: "", street: "", city: "", postcode: "", country: config.country, email: "" };
+}
+
 const checkoutPage: Handler = ({ app, req, res }) => {
   const session = sessionOf(req);
   const { lines } = session ? getBasket(app.db, session) : { lines: [] };
   if (lines.length === 0) return redirect(res, {}, "/basket");
-  sendHtml(res, 200, page("Checkout", `<h1>Checkout</h1>\n${summaryHtml(lines)}`));
+  const body = `<h1>Checkout</h1>\n${summaryHtml(lines)}\n${formHtml(emptyForm(), {})}`;
+  sendHtml(res, 200, page("Checkout", body));
+};
+
+const checkoutSubmit: Handler = async ({ app, req, res }) => {
+  const session = sessionOf(req);
+  const { lines } = session ? getBasket(app.db, session) : { lines: [] };
+  if (lines.length === 0) return redirect(res, {}, "/basket");
+  const data = await readForm(req);
+  const values = emptyForm();
+  for (const f of FORM_FIELDS) values[f] = (data.get(f) ?? "").trim().slice(0, 200);
+  const errors = validateCheckout(values);
+  if (Object.keys(errors).length > 0) {
+    const body = `<h1>Checkout</h1>\n<p class="error" role="alert">Please fix the marked fields.</p>\n${summaryHtml(lines)}\n${formHtml(values, errors)}`;
+    return sendHtml(res, 422, page("Checkout", body));
+  }
+  // The payment step comes in the next ticket; for now the checked details are shown back.
+  sendHtml(res, 200, page("Checkout", `<h1>Checkout</h1>\n<p>Details accepted.</p>\n${summaryHtml(lines)}`));
 };
 
 const photo: Handler = async ({ res, params }) => {
@@ -246,6 +291,7 @@ const routes: { method: string; pattern: RegExp; handler: Handler }[] = [
   { method: "GET", pattern: /^\/products\/([^/]+)$/, handler: productPage },
   { method: "GET", pattern: /^\/basket$/, handler: basketPage },
   { method: "GET", pattern: /^\/checkout$/, handler: checkoutPage },
+  { method: "POST", pattern: /^\/checkout$/, handler: checkoutSubmit },
   { method: "POST", pattern: /^\/basket\/add$/, handler: basketAdd },
   { method: "POST", pattern: /^\/basket\/update$/, handler: basketUpdate },
   { method: "POST", pattern: /^\/basket\/remove$/, handler: basketRemove },
