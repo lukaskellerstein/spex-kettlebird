@@ -90,4 +90,35 @@ export const migrations: { id: string; sql: string }[] = [
     CREATE INDEX order_line_order_idx ON order_line(order_id);
     `,
   },
+  {
+    id: "003_checkout",
+    sql: `
+    CREATE TABLE checkout (
+      id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+      status text NOT NULL DEFAULT 'open' CHECK (status IN ('open','paid','expired','cancelled','flagged')),
+      provider_session_id text UNIQUE,
+      customer_name text NOT NULL,
+      email text NOT NULL,
+      address_line text NOT NULL,
+      postal_code text NOT NULL,
+      city text NOT NULL,
+      country text NOT NULL,
+      currency text NOT NULL,
+      shipping_cents integer NOT NULL CHECK (shipping_cents >= 0),
+      total_cents integer NOT NULL CHECK (total_cents >= 0),
+      expires_at timestamptz NOT NULL,
+      created_at timestamptz NOT NULL DEFAULT now()
+    );
+    CREATE TABLE checkout_line (
+      id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+      checkout_id uuid NOT NULL REFERENCES checkout(id) ON DELETE CASCADE,
+      variant_id uuid NOT NULL REFERENCES variant(id),
+      product_name text NOT NULL,
+      variant_label text NOT NULL DEFAULT '',
+      unit_price_cents integer NOT NULL CHECK (unit_price_cents >= 0),
+      quantity integer NOT NULL CHECK (quantity > 0)
+    );
+    CREATE INDEX checkout_line_idx ON checkout_line(checkout_id);
+    `,
+  },
 ];

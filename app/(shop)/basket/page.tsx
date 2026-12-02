@@ -39,6 +39,7 @@ export default async function BasketPage({ searchParams }: { searchParams: Promi
             </tbody>
           </table>
           <p className="muted">Shipping is added at checkout.</p>
+          <p><Link className="btn" href="/checkout">Go to checkout</Link></p>
         </>
       )}
     </>

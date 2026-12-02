@@ -9,6 +9,18 @@ export interface Mail {
 
 export const outbox: Mail[] = [];
 
+/** Tell both owners something needs attention; failures here must never break the caller. */
+export async function notifyOwners(subject: string, text: string): Promise<void> {
+  const { ownerEmails } = await import("./config");
+  for (const to of ownerEmails()) {
+    try {
+      await sendMail({ to, subject, text });
+    } catch {
+      /* owners are told again by the daily check */
+    }
+  }
+}
+
 export async function sendMail(mail: Mail): Promise<void> {
   const key = process.env.RESEND_API_KEY;
   if (!key) {
