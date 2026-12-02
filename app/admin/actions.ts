@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { requireOwner } from "@/modules/backoffice/guard";
 import { CatalogError, createProduct, setHidden, setStock, updateProduct } from "@/modules/catalog/catalog";
+import { markShipped } from "@/modules/orders/orders";
 import { getDb } from "@/modules/platform/db";
 import { parseMoney } from "@/modules/platform/money";
 import { checkPhoto, savePhoto } from "@/modules/platform/storage";
@@ -78,6 +79,13 @@ export async function saveStock(id: string, variantId: string, form: FormData) {
   }
   revalidatePath("/admin");
   redirect(`${path}?saved=1`);
+}
+
+export async function shipOrder(id: string) {
+  await requireOwner();
+  await markShipped(await getDb(), id);
+  revalidatePath("/admin/orders");
+  redirect("/admin/orders");
 }
 
 export async function toggleHidden(id: string, hidden: boolean) {

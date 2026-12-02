@@ -55,4 +55,39 @@ export const migrations: { id: string; sql: string }[] = [
     );
     `,
   },
+  {
+    id: "002_orders",
+    sql: `
+    CREATE TABLE orders (
+      id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+      number integer GENERATED ALWAYS AS IDENTITY UNIQUE,
+      source text NOT NULL DEFAULT 'web',
+      status text NOT NULL DEFAULT 'paid' CHECK (status IN ('paid','shipped')),
+      provider_session_id text UNIQUE,
+      customer_name text NOT NULL,
+      email text NOT NULL,
+      address_line text NOT NULL,
+      postal_code text NOT NULL,
+      city text NOT NULL,
+      country text NOT NULL,
+      currency text NOT NULL,
+      shipping_cents integer NOT NULL DEFAULT 0 CHECK (shipping_cents >= 0),
+      total_cents integer NOT NULL CHECK (total_cents >= 0),
+      confirmation_sent_at timestamptz,
+      created_at timestamptz NOT NULL DEFAULT now(),
+      shipped_at timestamptz
+    );
+
+    CREATE TABLE order_line (
+      id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+      order_id uuid NOT NULL REFERENCES orders(id) ON DELETE CASCADE,
+      variant_id uuid REFERENCES variant(id),
+      product_name text NOT NULL,
+      variant_label text NOT NULL DEFAULT '',
+      unit_price_cents integer NOT NULL CHECK (unit_price_cents >= 0),
+      quantity integer NOT NULL CHECK (quantity > 0)
+    );
+    CREATE INDEX order_line_order_idx ON order_line(order_id);
+    `,
+  },
 ];
