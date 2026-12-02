@@ -7,6 +7,8 @@ without an account. The two owners run everything from a private back office at 
 
 1. Open `/admin` on your shop address and ask for a sign-in link with your email. Only the two owner emails can sign in.
 2. **Products:** add a tea (name, kind, short text, price, photo), change price and stock, or hide a tea you no longer sell.
+   Teas are sold in three sizes (50 g, 100 g, 250 g), each with its own price and stock: open a tea and use **Sizes** to add or hide one.
+   Teapots and cups have one price and one stock, no sizes.
 3. **Orders:** new orders are listed first. Open one to see what to pack and where to send it, then press **Mark as shipped**.
 
 ## Setting it up (once)
