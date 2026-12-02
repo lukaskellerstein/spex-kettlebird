@@ -39,5 +39,6 @@ IDEA.md lines 11-13 and 25-26.
 - D3 2026-12-02 Unpaid orders release their stock after 30 minutes (my pick, ok)
 - D4 2026-12-02 The basket is emptied when the order is placed, before payment (build)
 - D5 2026-12-02 A payment reported after an order failed or expired changes nothing; a real provider would need a refund here (build)
+- D6 2026-12-02 Expired orders are released when the store handles its next request, not by a timer (build)
 
 ## Changes
