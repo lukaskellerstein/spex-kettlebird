@@ -44,6 +44,7 @@ import {
   getProductBySlug,
   listAll,
   listVisibleByKind,
+  setHidden,
   updateProduct,
 } from "./products.ts";
 import type { Product } from "./products.ts";
@@ -374,7 +375,8 @@ const adminHome: Handler = ({ app, res }) => {
 <td>${esc(KIND_LABELS[p.kind])}</td>
 <td>${formatCzk(p.priceHellers)}</td>
 <td>${p.stock}</td>
-<td><a href="/admin/products/${p.id}/edit">Edit</a></td>
+<td><a href="/admin/products/${p.id}/edit">Edit</a>
+<form method="post" action="/admin/products/${p.id}/${p.hidden ? "show" : "hide"}" style="display:inline"><button type="submit">${p.hidden ? "Show" : "Hide"}</button></form></td>
 </tr>`,
     )
     .join("\n");
@@ -420,6 +422,13 @@ const editProductPage: Handler = ({ app, res, params }) => {
     200,
     page(`Edit ${p.name}`, `<h1>Edit ${esc(p.name)}</h1>\n${editFormHtml(p, v, {})}\n<p><a href="/admin">Back</a></p>`),
   );
+};
+
+const hideShow: Handler = ({ app, res, params }) => {
+  const p = adminProduct(app, params[0]!);
+  if (!p) return notFound(res);
+  setHidden(app.db, p.id, params[1] === "hide");
+  redirect(res, {}, "/admin");
 };
 
 const saveProduct: Handler = async ({ app, req, res, params }) => {
@@ -553,6 +562,7 @@ const routes: { method: string; pattern: RegExp; handler: Handler }[] = [
   { method: "POST", pattern: /^\/admin\/products$/, handler: createProduct },
   { method: "GET", pattern: /^\/admin\/products\/([^/]+)\/edit$/, handler: editProductPage },
   { method: "POST", pattern: /^\/admin\/products\/([^/]+)$/, handler: saveProduct },
+  { method: "POST", pattern: /^\/admin\/products\/([^/]+)\/(hide|show)$/, handler: hideShow },
   { method: "GET", pattern: /^\/photos\/([^/]+)$/, handler: photo },
 ];
 
