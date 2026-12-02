@@ -8,6 +8,16 @@
 
 **Input**: User description: "Build the whole Kettlebird store described in IDEA.md."
 
+## Clarifications
+
+### Session 2026-12-02
+
+- Q: When two customers compete for the last unit, what happens to the late order? → A: Items are held for about 15 minutes once a customer starts paying; if a payment still lands on stock that is gone, it is automatically refunded and the customer is told.
+- Q: Are prices tax-inclusive or is tax added at checkout? → A: Prices include tax; the checkout total is item prices plus shipping, with no separate tax line.
+- Q: How do owners sign in to the back office? → A: Email and password, with a "forgot password" reset sent to the owner's email.
+- Q: How does an owner learn of a new paid order? → A: Each paid order sends an email to both owners with a link to the order.
+- Q: Do past orders keep a product's name and price as at purchase? → A: Yes; past orders keep the name and price as at purchase, whatever changes later.
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - Browse the teas (Priority: P1)
@@ -80,7 +90,7 @@ An owner opens the back office, sees new orders with what was ordered, the custo
 
 ### Edge Cases
 
-- Two customers try to buy the last unit at the same time: only one order succeeds; the other is told it is out of stock.
+- Two customers try to buy the last unit at the same time: the first to start paying holds the unit for about 15 minutes; the other is told it is out of stock. If the hold lapses and the unit is taken, a late payment is automatically refunded in full and the customer is told by email and on screen.
 - A product is hidden or sold out while sitting in someone's basket: the customer is told at checkout and the item cannot be bought.
 - The confirmation email fails to send: the order stays valid and visible to the owners, and the failure is visible to them.
 - Payment succeeds but the customer closes the browser before returning: the order is still recorded as paid.
@@ -105,10 +115,11 @@ An owner opens the back office, sees new orders with what was ordered, the custo
 - **FR-005**: Visitors MUST be able to add products to a basket, change quantities and remove items, without an account.
 - **FR-006**: Checkout MUST collect only a name, a delivery address and an email address, and MUST validate them.
 - **FR-007**: The store MUST accept delivery addresses inside the country only and MUST refuse others with a clear message before payment.
-- **FR-008**: Before paying, the customer MUST see the item total, the shipping charge and the final total, and MUST be charged exactly that total.
+- **FR-008**: All displayed prices MUST include sales tax. Before paying, the customer MUST see the item total, the shipping charge and the final total (item prices plus shipping, with no separate tax line), and MUST be charged exactly that total.
 - **FR-009**: Payment MUST be taken online through a third-party payment provider; the store MUST NOT receive or store card details.
 - **FR-010**: An order MUST be marked paid only after the payment provider confirms payment, and MUST be recorded exactly once per payment.
 - **FR-011**: The store MUST never accept an order for more units than are in stock, including under simultaneous purchases; stock MUST be reduced when an order is paid.
+- **FR-011a**: When a customer starts paying, the store MUST hold the basket's items for about 15 minutes so others cannot buy them; an abandoned or expired hold MUST release the items automatically. If a payment nevertheless completes for stock that is no longer available, the store MUST automatically refund it in full, record no paid order, and tell the customer.
 - **FR-012**: After a paid order, the customer MUST see a confirmation and receive an email confirming the order, with items, quantities, totals and delivery address.
 - **FR-013**: A failed or cancelled payment MUST NOT create a paid order and MUST keep the basket.
 
@@ -116,10 +127,11 @@ An owner opens the back office, sees new orders with what was ordered, the custo
 
 - **FR-014**: The back office MUST be accessible only to the two owners after signing in; every page and action MUST require sign-in.
 - **FR-015**: Owners MUST be able to add a product (kind, name, short text, photo, price, stock) and edit its text, photo, price and stock.
-- **FR-016**: Owners MUST be able to hide a product and show it again, without deleting its past orders.
+- **FR-016**: Owners MUST be able to hide a product and show it again, without deleting or altering its past orders, which keep the product name and price as at purchase.
 - **FR-017**: Owners MUST be able to see new orders with items, quantities, totals, customer name, address and email, and mark an order as shipped.
+- **FR-017a**: For each paid order, the store MUST email both owners a notice with a link to the order in the back office.
 - **FR-018**: Owners MUST be able to set the shipping charge themselves, without a developer.
-- **FR-019**: Owners MUST be able to add or change the owner sign-in credentials without a developer (for example if one forgets a password).
+- **FR-019**: Owners MUST sign in with an email address and password. An owner who forgets their password MUST be able to reset it themselves through a reset link sent to their email, and the owners MUST be able to change the owner email addresses and passwords without a developer.
 
 **Operation and data**
 
@@ -132,7 +144,7 @@ An owner opens the back office, sees new orders with what was ordered, the custo
 - **Product**: A thing for sale. Has a kind (green, black, oolong, herbal, teapot, cup), name, short text, photo, price, stock count, and a visible/hidden state.
 - **Basket**: A visitor's temporary selection of products with quantities; belongs to no account.
 - **Order**: A purchase by one customer. Has customer name, delivery address, email, a snapshot of items with quantities and unit prices, shipping charge, total, payment status, and status (new, shipped) with timestamps.
-- **Order Line**: One product, quantity and unit price as at the time of the order.
+- **Order Line**: One product, quantity, product name and unit price as at the time of the order; later edits, price changes or hiding of the product never alter it.
 - **Owner**: One of the two people allowed into the back office, with sign-in credentials.
 - **Shop Settings**: Values the owners control, such as the shipping charge.
 
@@ -157,8 +169,8 @@ An owner opens the back office, sees new orders with what was ordered, the custo
 - **Shipping charge**: The owners do not know what to charge, so the charge is a single flat amount per order, set by the owners in the back office (FR-018), with a sensible starting value to be agreed before launch. Tiered or free-shipping rules are out of scope.
 - **Payment**: Customers pay by card (and similar methods the provider offers) via a hosted payment page of a third-party provider; the choice of provider is made during planning.
 - **Owners**: Exactly two people sign in, each with their own credentials; there are no other staff roles.
-- **Orders**: Shipped is the only status after new; cancellations and refunds are handled by the owners with the payment provider outside the store for now. No order tracking for customers.
+- **Orders**: Shipped is the only status after new; customer-requested cancellations and refunds are handled by the owners with the payment provider outside the store for now (the only automatic refund is the out-of-stock case in FR-011a). No order tracking for customers.
 - **Content**: Owners provide product photos and text; one photo per product.
-- **Email**: Only an order confirmation email is sent; shipping notification emails are out of scope.
+- **Email**: Emails sent are the customer's order confirmation, the owners' new-order notice, owner password resets, and the out-of-stock refund notice; shipping notification emails are out of scope.
 - **Language**: The store is in a single language, chosen by the owners.
 - **Legal pages**: Required legal and privacy notices are supplied by the owners and shown in the store.
