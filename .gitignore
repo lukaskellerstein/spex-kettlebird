@@ -27,3 +27,6 @@ build/
 .beads-credential-key
 .beads/proxieddb/
 *.gate.lock*
+
+# Shop data (database, photos, emails)
+data/
