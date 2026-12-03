@@ -1,0 +1,37 @@
+# Fly.io configuration for Kettlebird (one app, one machine, one volume).
+# Replace "kettlebird-shop" with the app name you create (see docs/runbooks/deploy.md).
+app = "kettlebird-shop"
+primary_region = "ams"
+
+[build]
+  dockerfile = "Dockerfile"
+
+[env]
+  DATABASE_PATH = "/data/db.sqlite3"
+  MEDIA_ROOT = "/data/media"
+  # Non-secret settings. Secrets (SECRET_KEY, STRIPE_*, EMAIL_*) are set with `fly secrets set`.
+  SHIP_TO_COUNTRY = "Czechia"
+  CURRENCY = "eur"
+  SITE_URL = "https://kettlebird-shop.fly.dev"
+  ALLOWED_HOSTS = "kettlebird-shop.fly.dev"
+  CSRF_TRUSTED_ORIGINS = "https://kettlebird-shop.fly.dev"
+  HOLD_MINUTES = "15"
+
+[mounts]
+  source = "kettlebird_data"
+  destination = "/data"
+
+[http_service]
+  internal_port = 8000
+  force_https = true            # HTTPS only (Constitution III)
+  auto_stop_machines = false    # keep the single machine running so webhooks always land
+  auto_start_machines = true
+  min_machines_running = 1
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "512mb"
+
+# The nightly backup (02:30 UTC) is started by deploy/entrypoint.sh inside the same machine.
+# Off-site copy needs the secrets BACKUP_S3_URL, AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY
+# (see docs/runbooks/backup.md).

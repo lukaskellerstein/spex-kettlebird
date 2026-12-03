@@ -1,0 +1,8 @@
+{% load money %}{% autoescape off %}We are sorry: the items in your order were sold out while your payment was being processed.
+
+Your payment of {{ order.total|money }} has been refunded in full. It can take a few days to appear on your statement.
+
+Order number: {{ order.pk }}
+
+You are welcome to try again once the items are back in stock.
+{% endautoescape %}

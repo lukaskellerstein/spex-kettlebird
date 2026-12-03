@@ -1,0 +1,41 @@
+{% extends "shop/base.html" %}
+{% load money %}
+{% block title %}Checkout · Kettlebird{% endblock %}
+{% block content %}
+<h1>Checkout</h1>
+<h2>Your items</h2>
+<div class="table-wrap">
+<table>
+  <tbody>
+  {% for line in lines %}
+  <tr><td>{{ line.quantity }} × {{ line.product.name }}</td><td>{{ line.line_total|money }}</td></tr>
+  {% endfor %}
+  <tr><td>Items</td><td>{{ items_total|money }}</td></tr>
+  <tr><td>Shipping</td><td>{{ shipping|money }}</td></tr>
+  <tr><td><strong>Total (tax included)</strong></td><td><strong id="order-total">{{ total|money }}</strong></td></tr>
+  </tbody>
+</table>
+</div>
+
+<h2>Where should we send it?</h2>
+<p class="muted">We ship only inside {{ ship_to_country }}. You pay on Stripe's secure page; we never see your card.</p>
+<form method="post" action="/checkout/pay/" class="stack" novalidate>
+  {% csrf_token %}
+  <input type="hidden" name="expected_total" value="{{ total }}">
+  {{ form.non_field_errors }}
+  <label for="id_name">Full name</label>
+  {{ form.name.errors }}
+  <input type="text" name="name" id="id_name" value="{{ form.name.value|default_if_none:'' }}" autocomplete="name" required>
+  <label for="id_address">Delivery address</label>
+  {{ form.address.errors }}
+  <textarea name="address" id="id_address" rows="3" autocomplete="street-address" required>{{ form.address.value|default_if_none:'' }}</textarea>
+  <label for="id_country">Country</label>
+  {{ form.country.errors }}
+  <input type="text" name="country" id="id_country" value="{{ form.country.value|default_if_none:ship_to_country }}" autocomplete="country-name" required>
+  <label for="id_email">Email (for your order confirmation)</label>
+  {{ form.email.errors }}
+  <input type="email" name="email" id="id_email" value="{{ form.email.value|default_if_none:'' }}" autocomplete="email" required>
+  <p><button type="submit">Pay {{ total|money }}</button></p>
+</form>
+<p><a href="/basket/">Back to basket</a></p>
+{% endblock %}

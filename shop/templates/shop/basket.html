@@ -1,0 +1,43 @@
+{% extends "shop/base.html" %}
+{% load money %}
+{% block title %}Your basket · Kettlebird{% endblock %}
+{% block content %}
+<h1>Your basket</h1>
+{% if lines %}
+<div class="table-wrap">
+<table>
+  <thead><tr><th>Item</th><th>Price</th><th>Quantity</th><th>Total</th><th></th></tr></thead>
+  <tbody>
+  {% for line in lines %}
+  <tr>
+    <td>{{ line.product.name }}{% if line.problem %}<br><span class="stock-out">{{ line.problem }}</span>{% endif %}</td>
+    <td>{{ line.unit_price|money }}</td>
+    <td>
+      <form method="post" action="/basket/update/" class="inline-form">{% csrf_token %}
+        <input type="hidden" name="product_id" value="{{ line.product.pk }}">
+        <input type="number" name="quantity" value="{{ line.quantity }}" min="1" max="99" style="width:4.5rem" aria-label="Quantity for {{ line.product.name }}">
+        <button class="secondary" type="submit">Update</button>
+      </form>
+    </td>
+    <td>{{ line.line_total|money }}</td>
+    <td>
+      <form method="post" action="/basket/remove/" class="inline-form">{% csrf_token %}
+        <input type="hidden" name="product_id" value="{{ line.product.pk }}">
+        <button class="secondary" type="submit">Remove</button>
+      </form>
+    </td>
+  </tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+<p>Items: <strong>{{ items_total|money }}</strong> <span class="muted">(prices include tax; shipping is added at checkout)</span></p>
+{% if has_problem %}
+<p class="notice warn">Please remove or change the items marked above before checking out.</p>
+{% else %}
+<p><a class="btn" href="/checkout/">Check out</a></p>
+{% endif %}
+{% else %}
+<p>Your basket is empty. <a href="/">Browse our teas</a>.</p>
+{% endif %}
+{% endblock %}

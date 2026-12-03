@@ -1,0 +1,6 @@
+-r requirements.txt
+pytest
+pytest-django
+playwright
+pytest-playwright
+ruff

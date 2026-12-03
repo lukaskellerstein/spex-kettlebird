@@ -20,3 +20,15 @@ build/
 .DS_Store
 *.swp
 *~
+
+# Python / Django (Kettlebird)
+.venv/
+venv/
+db.sqlite3*
+media/
+staticfiles/
+__pycache__/
+*.pyc
+backups/
+.pytest_cache/
+.ruff_cache/

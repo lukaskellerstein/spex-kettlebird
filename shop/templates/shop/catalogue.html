@@ -1,0 +1,26 @@
+{% extends "shop/base.html" %}
+{% load money %}
+{% block title %}Kettlebird: loose-leaf tea{% endblock %}
+{% block content %}
+<h1>Loose-leaf tea, teapots and cups</h1>
+{% for group in groups %}
+<section id="kind-{{ group.key }}">
+  <h2>{{ group.label }}</h2>
+  <ul class="grid">
+    {% for item in group.items %}
+    <li class="card">
+      <a href="/products/{{ item.product.pk }}/"><img src="{{ item.product.photo.url }}" alt="{{ item.product.name }}"></a>
+      <div class="body">
+        <h3><a href="/products/{{ item.product.pk }}/">{{ item.product.name }}</a></h3>
+        <p>{{ item.product.short_text }}</p>
+        <p class="price">{{ item.product.price|money }}</p>
+        {% if item.in_stock %}<p class="stock-in">In stock</p>{% else %}<p class="stock-out">Out of stock</p>{% endif %}
+      </div>
+    </li>
+    {% endfor %}
+  </ul>
+</section>
+{% empty %}
+<p>Our shelves are being restocked. Please check back soon.</p>
+{% endfor %}
+{% endblock %}

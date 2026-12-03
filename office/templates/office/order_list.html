@@ -1,0 +1,28 @@
+{% extends "office/base.html" %}
+{% load money %}
+{% block title %}{{ title }}{% endblock %}
+{% block content %}
+<h1>{{ title }}</h1>
+{% if orders %}
+<div class="table-wrap">
+<table>
+  <thead><tr><th>Order</th><th>Paid</th><th>Customer</th><th>Total</th><th>Status</th><th></th></tr></thead>
+  <tbody>
+  {% for order in orders %}
+  <tr>
+    <td>#{{ order.pk }}</td>
+    <td>{{ order.paid_at|date:"j M Y H:i" }}</td>
+    <td>{{ order.customer_name }}</td>
+    <td>{{ order.total|money }}</td>
+    <td>{% if order.status == "shipped" %}<span class="badge">Shipped</span>{% else %}<strong>New</strong>{% endif %}
+      {% if order.customer_email_error or order.owner_email_error %}<br><span class="stock-out">Email problem</span>{% endif %}</td>
+    <td><a href="/office/orders/{{ order.token }}/">Open</a></td>
+  </tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{% else %}
+<p>{% if title == "New orders" %}No new orders to ship. 🎉{% else %}No orders yet.{% endif %}</p>
+{% endif %}
+{% endblock %}

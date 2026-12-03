@@ -1,0 +1,31 @@
+{% extends "office/base.html" %}
+{% block title %}{% if product %}Edit {{ product.name }}{% else %}Add a product{% endif %}{% endblock %}
+{% block content %}
+<h1>{% if product %}Edit “{{ product.name }}”{% else %}Add a product{% endif %}</h1>
+<form method="post" enctype="multipart/form-data" class="stack">
+  {% csrf_token %}
+  {{ form.non_field_errors }}
+  <label for="id_kind">Kind</label>
+  {{ form.kind.errors }}
+  <select name="kind" id="id_kind">
+    {% for value, label in form.fields.kind.choices %}<option value="{{ value }}" {% if form.kind.value == value %}selected{% endif %}>{{ label }}</option>{% endfor %}
+  </select>
+  <label for="id_name">Name</label>
+  {{ form.name.errors }}
+  <input type="text" name="name" id="id_name" maxlength="120" value="{{ form.name.value|default_if_none:'' }}">
+  <label for="id_short_text">Short text</label>
+  {{ form.short_text.errors }}
+  <textarea name="short_text" id="id_short_text" rows="3" maxlength="500">{{ form.short_text.value|default_if_none:'' }}</textarea>
+  <label for="id_photo">Photo{% if product %} (leave empty to keep the current one){% endif %}</label>
+  {{ form.photo.errors }}
+  {% if product and product.photo %}<p><img src="{{ product.photo.url }}" alt="" style="max-width:12rem;border-radius:.4rem"></p>{% endif %}
+  <input type="file" name="photo" id="id_photo" accept="image/*">
+  <label for="id_price">Price, tax included (e.g. 12.50)</label>
+  {{ form.price.errors }}
+  <input type="text" name="price" id="id_price" inputmode="decimal" value="{{ form.price.value|default_if_none:'' }}">
+  <label for="id_stock">Stock (units on the shelf)</label>
+  {{ form.stock.errors }}
+  <input type="number" name="stock" id="id_stock" min="0" value="{{ form.stock.value|default_if_none:'' }}">
+  <p><button type="submit">Save</button> <a href="/office/products/">Cancel</a></p>
+</form>
+{% endblock %}

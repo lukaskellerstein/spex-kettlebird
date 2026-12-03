@@ -1,0 +1,26 @@
+{% extends "shop/base.html" %}
+{% load money %}
+{% block title %}Your order · Kettlebird{% endblock %}
+{% block content %}
+{% if order.payment_status == "paid" %}
+<h1>Thank you! Your order is confirmed</h1>
+<p>Order number <strong>{{ order.pk }}</strong>. We have emailed a confirmation to you.</p>
+<div class="table-wrap"><table><tbody>
+  {% for line in lines %}<tr><td>{{ line.quantity }} × {{ line.product_name }}</td><td>{{ line.line_total|money }}</td></tr>{% endfor %}
+  <tr><td>Shipping</td><td>{{ order.shipping|money }}</td></tr>
+  <tr><td><strong>Total</strong></td><td><strong>{{ order.total|money }}</strong></td></tr>
+</tbody></table></div>
+<p>We will ship to {{ order.customer_name }}, {{ order.address }}.</p>
+{% elif order.payment_status == "refunded" %}
+<h1>Sorry, those items sold out</h1>
+<p class="notice warn">Your payment arrived after the items sold out, so we have refunded it in full. Nothing was ordered.</p>
+<p><a class="btn" href="/">Back to the shop</a></p>
+{% elif order.payment_status == "failed" %}
+<h1>This payment was not completed</h1>
+<p>No order was placed. <a href="/basket/">Return to your basket</a>.</p>
+{% else %}
+<meta http-equiv="refresh" content="5">
+<h1>We are confirming your payment</h1>
+<p>This usually takes a few seconds. This page will refresh by itself. You will get an email once your order is confirmed.</p>
+{% endif %}
+{% endblock %}

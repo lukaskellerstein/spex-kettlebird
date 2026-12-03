@@ -1,0 +1,32 @@
+{% extends "office/base.html" %}
+{% load money %}
+{% block title %}Order #{{ order.pk }}{% endblock %}
+{% block content %}
+<h1>Order #{{ order.pk }} {% if order.status == "shipped" %}<span class="badge">Shipped</span>{% else %}<span class="badge">New</span>{% endif %}</h1>
+
+{% if order.customer_email_error %}
+<div class="notice warn"><strong>The customer's email was not sent.</strong> {{ order.customer_email_error }}</div>
+{% endif %}
+{% if order.owner_email_error %}
+<div class="notice warn"><strong>The owners' notice email was not sent.</strong> {{ order.owner_email_error }}</div>
+{% endif %}
+{% if order.customer_email_error or order.owner_email_error %}
+<form method="post" action="/office/orders/{{ order.token }}/resend-email/">{% csrf_token %}<button type="submit" class="secondary">Send the email again</button></form>
+{% endif %}
+
+<h2>Ship to</h2>
+<p>{{ order.customer_name }}<br>{{ order.address|linebreaksbr }}<br>{{ order.country }}<br>{{ order.email }}</p>
+
+<h2>Items</h2>
+<div class="table-wrap"><table><tbody>
+  {% for line in lines %}<tr><td>{{ line.quantity }} × {{ line.product_name }}</td><td>{{ line.unit_price|money }} each</td><td>{{ line.line_total|money }}</td></tr>{% endfor %}
+  <tr><td colspan="2">Shipping</td><td>{{ order.shipping|money }}</td></tr>
+  <tr><td colspan="2"><strong>Total</strong></td><td><strong>{{ order.total|money }}</strong></td></tr>
+</tbody></table></div>
+<p class="muted">Paid {{ order.paid_at|date:"j M Y H:i" }}{% if order.shipped_at %} · Shipped {{ order.shipped_at|date:"j M Y H:i" }}{% endif %}</p>
+
+{% if order.status != "shipped" %}
+<form method="post" action="/office/orders/{{ order.token }}/ship/">{% csrf_token %}<button type="submit">Mark as shipped</button></form>
+{% endif %}
+<p><a href="/office/">Back to new orders</a></p>
+{% endblock %}

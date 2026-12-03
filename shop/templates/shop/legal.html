@@ -1,0 +1,6 @@
+{% extends "shop/base.html" %}
+{% block title %}{{ title }} · Kettlebird{% endblock %}
+{% block content %}
+<h1>{{ title }}</h1>
+{% if text %}{{ text|linebreaks }}{% else %}<p class="muted">This notice has not been written yet.</p>{% endif %}
+{% endblock %}

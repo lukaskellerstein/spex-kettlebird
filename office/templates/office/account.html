@@ -1,0 +1,24 @@
+{% extends "office/base.html" %}
+{% block title %}My account{% endblock %}
+{% block content %}
+<h1>My account</h1>
+<form method="post" class="stack">
+  {% csrf_token %}
+  {{ form.non_field_errors }}
+  <label for="id_email">Email</label>
+  {{ form.email.errors }}
+  <input type="email" name="email" id="id_email" value="{{ form.email.value|default_if_none:'' }}" required>
+  <h2>Change password</h2>
+  <p class="muted">Leave these empty to keep your password. Your current password is needed to change your email or password.</p>
+  <label for="id_current_password">Current password</label>
+  {{ form.current_password.errors }}
+  <input type="password" name="current_password" id="id_current_password" autocomplete="current-password">
+  <label for="id_new_password">New password</label>
+  {{ form.new_password.errors }}
+  <input type="password" name="new_password" id="id_new_password" autocomplete="new-password">
+  <label for="id_new_password_again">New password (again)</label>
+  {{ form.new_password_again.errors }}
+  <input type="password" name="new_password_again" id="id_new_password_again" autocomplete="new-password">
+  <p><button type="submit">Save</button></p>
+</form>
+{% endblock %}

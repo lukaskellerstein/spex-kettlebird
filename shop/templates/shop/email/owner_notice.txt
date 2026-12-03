@@ -1,0 +1,10 @@
+{% load money %}{% autoescape off %}A new paid order has arrived.
+
+Order number: {{ order.pk }}
+Total: {{ order.total|money }}
+
+{% for line in lines %}{{ line.quantity }} x {{ line.product_name }}
+{% endfor %}
+See it and mark it shipped:
+{{ site_url }}/office/orders/{{ order.token }}/
+{% endautoescape %}

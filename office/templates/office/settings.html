@@ -1,0 +1,19 @@
+{% extends "office/base.html" %}
+{% block title %}Settings{% endblock %}
+{% block content %}
+<h1>Settings</h1>
+<form method="post" class="stack">
+  {% csrf_token %}
+  {{ form.non_field_errors }}
+  <label for="id_shipping_charge">Shipping charge, flat per order (e.g. 5.00)</label>
+  {{ form.shipping_charge.errors }}
+  <input type="text" name="shipping_charge" id="id_shipping_charge" inputmode="decimal" value="{{ form.shipping_charge.value|default_if_none:'' }}">
+  <label for="id_terms_text">Terms of sale (shown at /legal/terms/)</label>
+  {{ form.terms_text.errors }}
+  <textarea name="terms_text" id="id_terms_text" rows="8">{{ form.terms_text.value|default_if_none:'' }}</textarea>
+  <label for="id_privacy_text">Privacy notice (shown at /legal/privacy/)</label>
+  {{ form.privacy_text.errors }}
+  <textarea name="privacy_text" id="id_privacy_text" rows="8">{{ form.privacy_text.value|default_if_none:'' }}</textarea>
+  <p><button type="submit">Save settings</button></p>
+</form>
+{% endblock %}

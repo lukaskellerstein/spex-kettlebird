@@ -1,0 +1,24 @@
+{% extends "shop/base.html" %}
+{% load money %}
+{% block title %}{{ product.name }} · Kettlebird{% endblock %}
+{% block content %}
+<article>
+  <img src="{{ product.photo.url }}" alt="{{ product.name }}" style="max-width:100%;height:auto;border-radius:.5rem">
+  <h1>{{ product.name }}</h1>
+  <p>{{ product.short_text }}</p>
+  <p class="price">{{ product.price|money }} <span class="muted">incl. tax, plus shipping</span></p>
+  {% if in_stock %}
+  <p class="stock-in">In stock</p>
+  <form method="post" action="/basket/add/" class="stack">
+    {% csrf_token %}
+    <input type="hidden" name="product_id" value="{{ product.pk }}">
+    <label for="qty">Quantity</label>
+    <input type="number" id="qty" name="quantity" value="1" min="1" max="99">
+    <p><button type="submit">Add to basket</button></p>
+  </form>
+  {% else %}
+  <p class="stock-out">Out of stock</p>
+  <p><button type="button" disabled>Add to basket</button></p>
+  {% endif %}
+</article>
+{% endblock %}

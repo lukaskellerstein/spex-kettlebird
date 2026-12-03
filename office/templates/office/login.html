@@ -1,0 +1,18 @@
+{% extends "office/base.html" %}
+{% block title %}Sign in{% endblock %}
+{% block content %}
+<h1>Sign in</h1>
+<form method="post" class="stack">
+  {% csrf_token %}
+  {{ form.non_field_errors }}
+  <label for="id_username">Email</label>
+  {{ form.username.errors }}
+  <input type="email" name="username" id="id_username" autocomplete="username" required autofocus>
+  <label for="id_password">Password</label>
+  {{ form.password.errors }}
+  <input type="password" name="password" id="id_password" autocomplete="current-password" required>
+  <input type="hidden" name="next" value="{{ next }}">
+  <p><button type="submit">Sign in</button></p>
+</form>
+<p><a href="/office/password-reset/">Forgot your password?</a></p>
+{% endblock %}

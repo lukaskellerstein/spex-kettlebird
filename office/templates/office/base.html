@@ -1,0 +1,29 @@
+{% load static %}<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>{% block title %}Back office{% endblock %} · Kettlebird</title>
+  <link rel="stylesheet" href="{% static 'shop/site.css' %}">
+</head>
+<body>
+<header class="office">
+  <a class="brand" href="/office/">Kettlebird back office</a>
+  {% if user.is_authenticated %}
+  <nav>
+    <a href="/office/">New orders{% if new_orders_count %} ({{ new_orders_count }}){% endif %}</a>
+    <a href="/office/orders/">All orders</a>
+    <a href="/office/products/">Products</a>
+    <a href="/office/settings/">Settings</a>
+    <a href="/office/account/">My account</a>
+  </nav>
+  <form class="inline-form" method="post" action="/office/logout/">{% csrf_token %}<button class="secondary" type="submit">Sign out</button></form>
+  {% endif %}
+</header>
+<main>
+  {% if messages %}{% for message in messages %}<div class="notice">{{ message }}</div>{% endfor %}{% endif %}
+  {% block content %}{% endblock %}
+</main>
+</body>
+</html>

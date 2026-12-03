@@ -1,0 +1,12 @@
+{% extends "shop/base.html" %}
+{% block title %}Payment cancelled · Kettlebird{% endblock %}
+{% block content %}
+{% if order.payment_status == "paid" %}
+<h1>Your order is already paid</h1>
+<p><a href="/checkout/return/?o={{ order.token }}">See your order</a>.</p>
+{% else %}
+<h1>Payment cancelled</h1>
+<p>No payment was taken and no order was placed. Your basket is still here.</p>
+<p><a class="btn" href="/basket/">Back to your basket</a></p>
+{% endif %}
+{% endblock %}
